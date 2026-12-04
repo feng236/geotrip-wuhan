@@ -1,64 +1,45 @@
-# 「智迹·武汉（GeoTrip-Wuhan）」
+# 「智迹·武汉（GeoTrip-Wuhan）」——简化冲刺版
 
-> **《信息系统集成与管理》课程设计项目**：基于 AI 智能体（Tool-Calling Agent）、高德 LBS 与 PostgreSQL/PostGIS 的武汉空间感知旅游规划系统。
-
----
-
-## 一、项目核心特色
-
-1. **“两江三镇”防跨江约束空间算法**：针对武汉武昌、汉口、汉阳三镇隔江相望格局，在景点聚类中引入江岸惩罚权重与真实路网距离矩阵，结合单日 TSP（精确枚举 / 2-Opt）路径优化，消除无意义跨江折返。
-2. **武汉本地 PostGIS 空间库 + 高德 LBS 双源融合**：沉淀武汉三镇边界多边形（`wuhan_zones`）与核心景区/过早/地铁/酒店空间底账（`wuhan_pois`），支持 `ST_Contains`、`ST_DWithin` 1 km 缓冲区、地理重心 `ST_Centroid` 及 `<->` 室内替补最近邻查询。
-3. **武汉特色时空场景感知**：支持“过早”时段（07:00-09:30）优先挂载老字号早点，支持武汉实时天气联动雨天室内替补。
-4. **真 AI 智能体 + 地图双向联动**：7 个标准工具调用 + 武汉高频简称消歧 + SSE 流式思考链卡片 + `map_actions` 地图自动联动 + 左侧时间轴拖拽 3 秒路径重算 + 多平台深链与 Excel/PDF 导出。
+> **《信息系统集成与管理》课程设计项目（DDL：2026-12-10）**：基于**单轮结构化大模型（AI 防幻觉）+ 高德 LBS + PostgreSQL/PostGIS** 的武汉空间感知旅游规划系统。
+> 专为 **6 天冲刺** 精简设计：**6 大核心功能 · 5 张 PostGIS 表 · 8 个普通 JSON 接口 · 全本地直跑**。
 
 ---
 
-## 二、团队四人分工与独立代码边界
+## 一、核心功能与亮点（答辩 3 分钟稳妥演示）
 
-| 成员 | 角色定位 | 独占代码目录 | 核心交付与个人报告重点 |
+1. **账号登录与行程保存**：JWT 注册登录，支持行程一键保存、历史列表切换与删除。
+2. **AI 一句话生成武汉防跨江多日游**：输入“武汉 3 天、带父母、预算 2000、想吃地道过早”，AI 提取需求后通过本地库与高德校验真实坐标，调用 **“两江三镇”跨江惩罚聚类 + 单日 TSP** 排程，并挂载 08:00 过早、1 km 餐厅与重心近地铁酒店。
+3. **小红书/游记文案“抄作业”一键成图**：粘贴攻略自动抽取消歧（`省博`、`武大`、`赵师傅` 等简称标准化）并排成连贯路线。
+4. **左表右图双向联动与按钮微调**：左侧按天卡片支持 **【上移 / 下移 / 删除 / 换一家周边餐厅】**，调整完点【重新算路】刷新高德真实道路折线；地图与卡片支持互相点击高亮定位。
+5. **预算汇总 + 高德/美团/携程纯超链接**：左侧统计预估花销与预算对比；每个节点附带【高德导航】和【美团/携程查看】直达链接。
+6. **一键导出单表 Excel**：下载中文无乱码 `.xlsx` 行程计划表（PDF 可直接用浏览器打印存 PDF）。
+
+---
+
+## 二、团队四人简化分工速查表
+
+| 成员 | 负责内容（分支） | 独占目录/文件 | 交付结果 |
 |---|---|---|---|
-| **成员 A** | 武汉空间数据库与排程算法 | `db/`、`backend/app/spatial_engine/`、`backend/app/routers/spatial.py` | 坐标纠偏（WGS84→GCJ02）、PostGIS 索引、防跨江聚类+TSP、1km 过早餐饮/重心地铁酒店推荐及对比实验 |
-| **成员 B** | AI 智能体编排与游记抽取 | `backend/app/agent_service/`、`backend/app/routers/agent.py` | 7 个 Tool Schema、状态流转编排、SSE 推送、防空间幻觉 Grounding、游记实体抽取及 F1/准确率评测 |
-| **成员 C** | 后端核心业务、集成与部署 | `backend/app/core/`、`backend/app/routers/auth.py` & `trips.py`、`docker/` | FastAPI 骨架、JWT 鉴权、CRUD、OTA 深链、Excel/PDF 中文导出、Docker Compose 与压测日志 |
-| **成员 D** | WebGIS 地图与前端交互 | `frontend/` | Vue 3 分屏界面、高德 JS API 2.0 渲染、Pinia 双向拖拽同步、SSE 思考链与 `map_actions` 执行、预算图表与扫码导航 |
+| **成员 A** | **数据采集（50条）+ 高德 API + 防跨江算法**（`feat/a-spatial`） | `db/*`、`backend/app/models/spatial.py`、`backend/app/spatial_engine/*`、`backend/app/routers/spatial.py` | 50 条武汉 POI 入库 + 真实折线代理 + `POST /api/spatial/optimize` & `GET /api/spatial/nearby` |
+| **成员 B** | **单轮结构化 AI + 游记抽地名**（`feat/b-agent`） | `backend/app/agent_service/*`、`backend/app/routers/agent.py` | `POST /api/ai/generate-trip` & `POST /api/ai/extract-pois`（防幻觉校验） |
+| **成员 C** | **业务后端 + CRUD + Excel 导出 + 联调总控**（`feat/c-core-infra`） | `backend/app/main.py`、`core/*`、`schemas/*`、`routers/auth.py` & `trips.py` | 5 张表服务 + JWT 登录 + 行程保存/删除 + 单表 Excel 导出 + 组织周日/周二 2 次联调 |
+| **成员 D** | **Vue 3 登录页与左表右图工作台**（`feat/d-frontend`） | `frontend/` 全部文件 | 登录页 + 左表右图工作台 + 高德分日彩色折线 + 上下移/重算/预算/导出页面 |
 
 ---
 
-## 三、完整设计文档导航
+## 三、设计文档导航（以简化版为准）
 
-- [01_完整项目方案书.md](./docs/01_完整项目方案书.md) —— 项目定位、工作流程、6大模块功能要求、库表与JSON格式规范、14个API契约与分工指南
-- [02_Python_PostGIS_完整工作设计.md](./docs/02_Python_PostGIS_完整工作设计.md) —— Monorepo目录规范、PostGIS 建表 DDL 与空间 SQL 模板、跨江算法数学模型、Nginx防SSE缓冲、8阶段WBS与实验方案
-- [03_六天冲刺分工与开发顺序指南.md](./docs/03_六天冲刺分工与开发顺序指南.md) —— 面向 12/10 DDL 的 6 大板块精准分工、功能先后开发顺序、每日进度表与 3 次前后端联调清单
-- **四人独立个人任务书（各人直接按单勾选开发）**：
-  - [成员A_数据采集与空间算法任务书.md](./docs/tasks/成员A_数据采集与空间算法任务书.md)
-  - [成员B_AI智能体与游记抽取任务书.md](./docs/tasks/成员B_AI智能体与游记抽取任务书.md)
-  - [成员C_业务后端与联调总控任务书.md](./docs/tasks/成员C_业务后端与联调总控任务书.md)
-  - [成员D_前端WebGIS与交互任务书.md](./docs/tasks/成员D_前端WebGIS与交互任务书.md)
+- **[01_简化版_系统设计文档.md](./docs/01_简化版_系统设计文档.md)** —— 6 大功能、8 项砍掉的过度设计、5 张 PostGIS 建表 DDL、3 条空间 SQL、8 个普通 JSON 接口与数据结构
+- **[02_简化版_四人分工与6天排期.md](./docs/02_简化版_四人分工与6天排期.md)** —— 四人包圆责任表、12/4~12/10 逐日分工排期、各自勾选任务单、6 项最终验收与报告切分
+- *前期全量扩展参考版已归档至 [`docs/archive/`](./docs/archive/)，供报告架构部分参考，冲刺开发请严格遵循上述两份简化版文档。*
 
 ---
 
-## 四、快速启动指南
+## 四、本地开发快速启动（推荐无 Docker 直跑）
 
-### 方式 A：Docker Compose 一键启动（推荐部署与联调）
-
-1. 复制环境变量并填写高德双密钥与大模型密钥：
-   ```bash
-   cp .env.example .env
-   ```
-2. 启动 PostGIS + FastAPI 后端 + Vue/Nginx 前端：
-   ```bash
-   docker compose -f docker/docker-compose.yml up -d --build
-   ```
-3. 导入武汉 5 片区边界与 30 个核心种子 POI（在宿主机或 backend 容器内执行）：
-   ```bash
-   docker compose -f docker/docker-compose.yml exec backend python /app/db/03_seed_wuhan_pois.py
-   ```
-4. 浏览器访问 `http://localhost`（接口文档：`http://localhost:8000/docs`）。
-
-### 方式 B：无 Docker 本地开发模式（Windows / macOS）
-
-1. **启动 PostgreSQL 16 + PostGIS 3.4**：本地新建数据库 `geotrip_wuhan`，依次执行 `db/01_init_schema.sql` 与 `db/02_seed_wuhan_zones.sql`。
-2. **启动 Python 后端**（Python 3.11+）：
+1. **准备 PostgreSQL 16 + PostGIS 3.4**：新建数据库 `geotrip_wuhan`，依次执行 `db/01_init_schema.sql` 与 `db/02_seed_wuhan_zones.sql`。
+2. **配置环境变量**：复制 `.env.example` 为 `.env`，填入数据库连接、高德双 Key 与 DeepSeek/通义千问 Key。
+3. **启动 Python 后端**（Python 3.11+）：
    ```powershell
    cd backend
    python -m venv .venv
@@ -68,28 +49,17 @@
    python db/03_seed_wuhan_pois.py
    uvicorn app.main:app --app-dir backend --reload --port 8000
    ```
-3. **启动 Vue 3 前端**（Node 20+）：
+4. **启动 Vue 3 前端**（Node 20+）：
    ```powershell
    cd frontend
    npm install
    npm run dev
    ```
-4. 访问 `http://localhost:5173`。
+5. 访问 `http://localhost:5173`（后端 Swagger 接口文档：`http://localhost:8000/docs`）。
 
-### 离线单元测试与实验预览（无需数据库与外网 Key）
+### 离线单元测试与算法实验
 
 ```powershell
-# 运行纯 Python 核心算法与工具单元测试
 python -m unittest discover -s backend/tests -v
-
-# 运行成员 A 武汉防跨江聚类对比基线实验
 python experiments/exp_a_routing_benchmark.py
 ```
-
----
-
-## 五、Git 协作规范
-
-- `main`：稳定演示分支（通过 12 项全栈联调测试后合入）
-- `dev`：团队集成联调分支
-- 个人分支：`feat/a-spatial`、`feat/b-agent`、`feat/c-core-infra`、`feat/d-frontend`
