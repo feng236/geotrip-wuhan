@@ -1,0 +1,38 @@
+# 「智迹·武汉（GeoTrip-Wuhan）」后端依赖（兼容 Python 3.11 ~ 3.13）
+
+# Web 框架与配置
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.10.0
+pydantic-settings>=2.6.0
+
+# 异步数据库与 PostgreSQL / PostGIS 空间扩展
+sqlalchemy[asyncio]>=2.0.36
+asyncpg>=0.30.0
+psycopg2-binary>=2.9.10
+geoalchemy2>=0.15.2
+shapely>=2.0.6
+alembic>=1.14.0
+
+# 认证与安全
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+python-multipart>=0.0.19
+
+# 异步 HTTP 与 AI 智能体编排
+httpx>=0.28.0
+openai>=1.57.0
+langgraph>=0.2.55
+
+# 空间排程算法与矩阵计算
+numpy>=2.1.0
+scikit-learn>=1.5.2
+
+# 计划表导出（Excel / PDF）
+openpyxl>=3.1.5
+reportlab>=4.2.5
+
+# 测试与压测
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
+locust>=2.32.0

@@ -1,0 +1,51 @@
+# 「智迹·武汉（GeoTrip-Wuhan）」全栈容器编排（成员 C 负责）
+services:
+  postgis:
+    image: postgis/postgis:16-3.4
+    container_name: geotrip-postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-geotrip_wuhan}
+      POSTGRES_USER: ${POSTGRES_USER:-geotrip}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_strong_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../db/01_init_schema.sql:/docker-entrypoint-initdb.d/01_init_schema.sql:ro
+      - ../db/02_seed_wuhan_zones.sql:/docker-entrypoint-initdb.d/02_seed_wuhan_zones.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-geotrip} -d ${POSTGRES_DB:-geotrip_wuhan}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+    container_name: geotrip-backend
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-geotrip}:${POSTGRES_PASSWORD:-change_me_strong_password}@postgis:5432/${POSTGRES_DB:-geotrip_wuhan}
+    depends_on:
+      postgis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/frontend.Dockerfile
+    container_name: geotrip-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  pgdata:
