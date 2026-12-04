@@ -1,8 +1,7 @@
-"""武汉核心种子 POI（30 个经典景区/过早/室内/酒店/地铁）入库脚本（成员 A 负责）.
+"""武汉核心空间节点（含地理位置、门票费、游览时长、攻略建议文字）与攻略模板入库脚本（成员 A 负责）.
 
 运行方式：
     python db/03_seed_wuhan_pois.py
-依赖环境变量 DATABASE_URL（支持自动剥离 +asyncpg 转为标准 postgresql:// 供 psycopg2 连接）。
 """
 
 import json
@@ -16,19 +15,22 @@ sys.path.insert(0, str(ROOT_DIR))
 
 from db.coord_transform import is_in_wuhan_bbox  # noqa: E402
 
-# 30 条覆盖武汉三镇的真实代表性 POI 种子数据（GCJ-02 基准坐标）
+# 30 条多源整理（高德/美团/携程/百度）的武汉核心 POI 空间节点
 WUHAN_SEED_POIS: List[Dict[str, Any]] = [
-    # --- 武昌片区 (WUCHANG) ---
     {
         "amap_poi_id": "WH_SEED_001",
         "name": "黄鹤楼公园",
         "category": "SCENIC",
         "tags": ["历史文化", "地标", "父母友好"],
+        "source_platforms": ["高德", "携程", "美团"],
+        "ticket_price": 70.0,
+        "visit_duration_min": 120,
+        "guide_text": "建议上午入园避开旅行团，西门进可乘电梯登楼，俯瞰长江大桥与武昌古城全景。",
         "is_indoor": False,
         "avg_cost": 70.0,
         "rating": 4.8,
         "open_hours": "08:30-18:00",
-        "nearest_subway": "黄鹤楼站",
+        "nearest_subway": "司门口黄鹤楼站",
         "subway_dist_m": 420,
         "address": "武汉市武昌区蛇山西山坡特1号",
         "lng": 114.302556,
@@ -39,6 +41,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "湖北省博物馆",
         "category": "SCENIC",
         "tags": ["历史文化", "室内", "雨天备选", "免费预约"],
+        "source_platforms": ["高德", "携程", "百度"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 150,
+        "guide_text": "必提前 3 天预约！重点看越王勾践剑、曾侯乙编钟（可购编钟演出票），周一闭馆。",
         "is_indoor": True,
         "avg_cost": 0.0,
         "rating": 4.9,
@@ -53,7 +59,11 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "amap_poi_id": "WH_SEED_003",
         "name": "武汉大学（樱花大道）",
         "category": "SCENIC",
-        "tags": ["高校", "赏樱", "人文"],
+        "tags": ["高校", "赏樱", "人文", "拍照"],
+        "source_platforms": ["高德", "百度", "美团"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 120,
+        "guide_text": "樱花季需在公众号实名预约入校；日常可从凌波门或牌坊游览老斋舍与行政楼。",
         "is_indoor": False,
         "avg_cost": 0.0,
         "rating": 4.9,
@@ -69,6 +79,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "昙华林历史文化街区",
         "category": "SCENIC",
         "tags": ["街区", "拍照", "文艺"],
+        "source_platforms": ["高德", "美团"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 90,
+        "guide_text": "百年老建筑与文艺小店聚集地，傍晚登上城墙观景台可拍武昌夜景。",
         "is_indoor": False,
         "avg_cost": 30.0,
         "rating": 4.6,
@@ -84,6 +98,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "天天红油赵师傅热干面（粮道街店）",
         "category": "BREAKFAST",
         "tags": ["过早", "热干面", "油饼包烧麦", "粮道街"],
+        "source_platforms": ["高德", "美团"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 45,
+        "guide_text": "武汉过早顶流，招牌油饼包烧麦配红油热干面，建议 8 点前到店避开长队。",
         "is_indoor": True,
         "avg_cost": 25.0,
         "rating": 4.7,
@@ -99,6 +117,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "户部巷美食街",
         "category": "FOOD",
         "tags": ["过早", "小吃", "热干面"],
+        "source_platforms": ["高德", "美团", "携程"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 60,
+        "guide_text": "紧邻黄鹤楼与中华路码头，可顺路打卡糊汤粉、鲜鱼糊汤粉与烤面筋。",
         "is_indoor": False,
         "avg_cost": 45.0,
         "rating": 4.2,
@@ -114,6 +136,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "楚河汉街商业街",
         "category": "FOOD",
         "tags": ["正餐", "夜景", "鄂菜", "雨天备选"],
+        "source_platforms": ["高德", "美团"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 90,
+        "guide_text": "距省博和东湖很近，晚餐可选来菜/夏氏砂锅吃正宗湖北莲藕排骨汤。",
         "is_indoor": False,
         "avg_cost": 85.0,
         "rating": 4.6,
@@ -129,6 +155,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "湖北美术馆",
         "category": "SCENIC",
         "tags": ["艺术", "室内", "雨天备选", "免费"],
+        "source_platforms": ["高德", "百度"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 90,
+        "guide_text": "就在湖北省博物馆正对面，免费免预约或现场扫码入馆，适合逛完省博顺路游览。",
         "is_indoor": True,
         "avg_cost": 0.0,
         "rating": 4.8,
@@ -144,6 +174,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "武汉楚河汉街地铁站亚朵酒店",
         "category": "HOTEL",
         "tags": ["舒适型", "近地铁", "父母友好"],
+        "source_platforms": ["携程", "美团", "高德"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 30,
+        "guide_text": "位于武昌几何重心且紧邻 4 号线地铁口，去省博、黄鹤楼、东湖均十分便捷。",
         "is_indoor": True,
         "avg_cost": 390.0,
         "rating": 4.8,
@@ -157,8 +191,12 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
     {
         "amap_poi_id": "WH_SEED_010",
         "name": "中华路轮渡码头",
-        "category": "FERRY",
+        "category": "SCENIC",
         "tags": ["轮渡", "跨江体验", "夜景"],
+        "source_platforms": ["高德", "美团"],
+        "ticket_price": 1.5,
+        "visit_duration_min": 40,
+        "guide_text": "刷公交卡或扫码 1.5 元乘武中线轮渡直达汉口武汉关，日落前乘船风景绝佳。",
         "is_indoor": False,
         "avg_cost": 1.5,
         "rating": 4.7,
@@ -169,14 +207,17 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "lng": 114.294800,
         "lat": 30.550600,
     },
-    # --- 东湖与光谷片区 (EAST_LAKE / OPTICS_VALLEY) ---
     {
         "amap_poi_id": "WH_SEED_011",
         "name": "东湖生态旅游风景区（听涛景区）",
         "category": "SCENIC",
         "tags": ["湖泊", "绿道", "骑行", "自然风光"],
+        "source_platforms": ["高德", "携程", "百度"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 150,
+        "guide_text": "8 号线梨园站出即达绿道入口，推荐租双人自行车沿湖骑行至磨山，轻松不累。",
         "is_indoor": False,
-        "avg_cost": 0.0,
+        "avg_cost": 20.0,
         "rating": 4.8,
         "open_hours": "全天",
         "nearest_subway": "梨园站",
@@ -190,6 +231,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "东湖磨山樱花园",
         "category": "SCENIC",
         "tags": ["赏樱", "自然风光", "拍照"],
+        "source_platforms": ["高德", "美团", "携程"],
+        "ticket_price": 60.0,
+        "visit_duration_min": 120,
+        "guide_text": "世界三大赏樱胜地之一，3 月中下旬可看夜樱灯光秀，建议从听涛坐电瓶车抵达。",
         "is_indoor": False,
         "avg_cost": 60.0,
         "rating": 4.8,
@@ -205,6 +250,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "光谷步行街",
         "category": "SCENIC",
         "tags": ["商圈", "夜景", "美食"],
+        "source_platforms": ["高德", "美团"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 90,
+        "guide_text": "西班牙风情街与意大利教堂广场适合夜晚拍照逛吃，餐饮选择极多。",
         "is_indoor": False,
         "avg_cost": 60.0,
         "rating": 4.5,
@@ -220,6 +269,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "光谷空轨旅游线（九峰山站）",
         "category": "SCENIC",
         "tags": ["科技", "地标", "室内观光"],
+        "source_platforms": ["高德", "携程"],
+        "ticket_price": 30.0,
+        "visit_duration_min": 60,
+        "guide_text": "全国首条悬挂式空轨列车，车厢底部透明玻璃俯瞰光谷绿廊，科技感拉满。",
         "is_indoor": True,
         "avg_cost": 30.0,
         "rating": 4.7,
@@ -230,14 +283,17 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "lng": 114.482000,
         "lat": 30.491000,
     },
-    # --- 汉口片区 (HANKOU) ---
     {
         "amap_poi_id": "WH_SEED_015",
         "name": "古德寺",
         "category": "SCENIC",
         "tags": ["建筑", "拍照", "宗教文化"],
+        "source_platforms": ["高德", "携程", "百度"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 75,
+        "guide_text": "融合哥特式与东南亚风格的独一无二建筑，需在门口购买香火券（或免票预约），上午光线最出片。",
         "is_indoor": False,
-        "avg_cost": 0.0,
+        "avg_cost": 15.0,
         "rating": 4.8,
         "open_hours": "08:30-16:30",
         "nearest_subway": "头道街站",
@@ -251,6 +307,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "汉口江滩公园",
         "category": "SCENIC",
         "tags": ["江景", "夜景", "散步", "父母友好"],
+        "source_platforms": ["高德", "百度"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 100,
+        "guide_text": "两江四岸灯光秀最佳观赏地，平坦开阔非常适合饭后带长辈散步吹江风。",
         "is_indoor": False,
         "avg_cost": 0.0,
         "rating": 4.8,
@@ -266,6 +326,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "江汉路步行街",
         "category": "SCENIC",
         "tags": ["百年老街", "商圈", "夜景"],
+        "source_platforms": ["高德", "美团", "携程"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 90,
+        "guide_text": "百年民国建筑与现代商业交织，可一路走到江汉关大楼与水塔美食街。",
         "is_indoor": False,
         "avg_cost": 50.0,
         "rating": 4.7,
@@ -280,7 +344,11 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "amap_poi_id": "WH_SEED_018",
         "name": "黎黄陂路历史风貌街",
         "category": "SCENIC",
-        "tags": ["租界建筑", "咖啡", "CityWalk"],
+        "tags": ["租界建筑", "咖啡", "拍照"],
+        "source_platforms": ["高德", "美团"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 90,
+        "guide_text": "武汉街头博物馆，巴公房子打卡必去，沿街咖啡馆密度极高。",
         "is_indoor": False,
         "avg_cost": 40.0,
         "rating": 4.7,
@@ -296,6 +364,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "武汉美术馆（汉口馆）",
         "category": "SCENIC",
         "tags": ["艺术", "室内", "雨天备选", "免费"],
+        "source_platforms": ["高德", "百度"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 90,
+        "guide_text": "金城银行旧址改建，建筑中庭极富空间美感，雨天绝佳室内去处。",
         "is_indoor": True,
         "avg_cost": 0.0,
         "rating": 4.8,
@@ -311,6 +383,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "江汉关博物馆",
         "category": "SCENIC",
         "tags": ["历史文化", "室内", "雨天备选"],
+        "source_platforms": ["高德", "携程"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 75,
+        "guide_text": "武汉百年开埠历史地标，整点钟楼钟声回荡江面，免费领票参观。",
         "is_indoor": True,
         "avg_cost": 0.0,
         "rating": 4.8,
@@ -326,6 +402,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "山海关路过早美食街（老字号集群）",
         "category": "BREAKFAST",
         "tags": ["过早", "豆皮", "鸡冠饺", "牛肉面"],
+        "source_platforms": ["高德", "美团"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 50,
+        "guide_text": "本地人最爱的汉口过早街，汪记鲜鱼糊汤粉、李氏酥饺、毛氏汽水包一条街吃齐。",
         "is_indoor": False,
         "avg_cost": 30.0,
         "rating": 4.7,
@@ -341,6 +421,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "水塔街美食街（三鲜豆皮/藕汤）",
         "category": "FOOD",
         "tags": ["过早", "正餐", "豆皮", "鄂菜"],
+        "source_platforms": ["高德", "美团"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 60,
+        "guide_text": "江汉路正中心，中午或晚上逛街顺路吃严老幺烧麦、三鲜豆皮或正宗鄂菜。",
         "is_indoor": False,
         "avg_cost": 55.0,
         "rating": 4.6,
@@ -356,6 +440,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "全季酒店（武汉江汉路步行街地铁站店）",
         "category": "HOTEL",
         "tags": ["舒适型", "近地铁"],
+        "source_platforms": ["携程", "美团", "高德"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 30,
+        "guide_text": "位于 2/6 号线交汇处，汉口住这里逛江汉路、黎黄陂路、古德寺和坐轮渡最省心。",
         "is_indoor": True,
         "avg_cost": 340.0,
         "rating": 4.7,
@@ -366,12 +454,15 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "lng": 114.286900,
         "lat": 30.583100,
     },
-    # --- 汉阳片区 (HANYANG) ---
     {
         "amap_poi_id": "WH_SEED_024",
         "name": "晴川阁",
         "category": "SCENIC",
         "tags": ["历史文化", "江景", "拍照"],
+        "source_platforms": ["高德", "携程"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 75,
+        "guide_text": "免费开放的楚天第一名楼，与对岸黄鹤楼隔江相望，拍摄武汉长江大桥全景绝佳机位。",
         "is_indoor": False,
         "avg_cost": 0.0,
         "rating": 4.7,
@@ -387,6 +478,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "归元禅寺",
         "category": "SCENIC",
         "tags": ["寺庙", "文化", "父母友好"],
+        "source_platforms": ["高德", "美团", "携程"],
+        "ticket_price": 10.0,
+        "visit_duration_min": 90,
+        "guide_text": "汉阳清净古刹，罗汉堂闻名全国，非常适合陪同父母祈福游览，门口素面不错。",
         "is_indoor": False,
         "avg_cost": 10.0,
         "rating": 4.8,
@@ -402,6 +497,10 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "name": "琴台大剧院",
         "category": "SCENIC",
         "tags": ["建筑", "室内", "雨天备选"],
+        "source_platforms": ["高德", "百度"],
+        "ticket_price": 0.0,
+        "visit_duration_min": 60,
+        "guide_text": "月湖公园旁的现代文化地标，紧邻古琴台，适合下午散步赏月湖。",
         "is_indoor": True,
         "avg_cost": 0.0,
         "rating": 4.7,
@@ -412,73 +511,47 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "lng": 114.264500,
         "lat": 30.560500,
     },
-    # --- 核心地铁站点 (SUBWAY) ---
+]
+
+# 3 条整合自高德/美团/小红书的武汉经典攻略模板
+WUHAN_GUIDE_TEMPLATES: List[Dict[str, Any]] = [
     {
-        "amap_poi_id": "WH_SUB_001",
-        "name": "楚河汉街地铁站",
-        "category": "SUBWAY",
-        "tags": ["地铁4号线"],
-        "is_indoor": True,
-        "avg_cost": 0.0,
-        "rating": 4.5,
-        "open_hours": "06:00-23:00",
-        "nearest_subway": "楚河汉街站",
-        "subway_dist_m": 0,
-        "address": "武汉市武昌区中北路",
-        "lng": 114.342800,
-        "lat": 30.557100,
+        "title": "武汉3日带父母舒心文化过早游",
+        "days_count": 3,
+        "target_audience": "父母亲子",
+        "template_text": (
+            "Day1 武昌古城线（粮道街过早→黄鹤楼西门乘梯→昙华林）；"
+            "Day2 东湖省博线（湖北省博物馆→湖北美术馆→东湖听涛骑行）；"
+            "Day3 汉口风情线（山海关路过早→古德寺→黎黄陂路→汉口江滩灯光秀）。全程分片区不跨江折返。"
+        ),
+        "poi_ids_json": ["WH_SEED_005", "WH_SEED_001", "WH_SEED_002", "WH_SEED_011", "WH_SEED_015", "WH_SEED_016"],
     },
     {
-        "amap_poi_id": "WH_SUB_002",
-        "name": "江汉路地铁站",
-        "category": "SUBWAY",
-        "tags": ["地铁2号线", "地铁6号线"],
-        "is_indoor": True,
-        "avg_cost": 0.0,
-        "rating": 4.5,
-        "open_hours": "06:00-23:00",
-        "nearest_subway": "江汉路站",
-        "subway_dist_m": 0,
-        "address": "武汉市江汉区江汉路",
-        "lng": 114.288100,
-        "lat": 30.581800,
+        "title": "春季武大东湖赏樱2日经典线",
+        "days_count": 2,
+        "target_audience": "学生情侣",
+        "template_text": (
+            "Day1 珞珈樱花线（武汉大学樱花大道→东湖听涛→东湖磨山樱花园夜樱）；"
+            "Day2 百年汉口线（黎黄陂路咖啡→武汉美术馆→江汉路步行街→中华路轮渡看日落）。"
+        ),
+        "poi_ids_json": ["WH_SEED_003", "WH_SEED_012", "WH_SEED_018", "WH_SEED_019", "WH_SEED_017"],
     },
     {
-        "amap_poi_id": "WH_SUB_003",
-        "name": "司门口黄鹤楼地铁站",
-        "category": "SUBWAY",
-        "tags": ["地铁5号线"],
-        "is_indoor": True,
-        "avg_cost": 0.0,
-        "rating": 4.6,
-        "open_hours": "06:00-23:00",
-        "nearest_subway": "司门口黄鹤楼站",
-        "subway_dist_m": 0,
-        "address": "武汉市武昌区解放路",
-        "lng": 114.299500,
-        "lat": 30.546900,
-    },
-    {
-        "amap_poi_id": "WH_SUB_004",
-        "name": "钟家村地铁站",
-        "category": "SUBWAY",
-        "tags": ["地铁4号线", "地铁6号线"],
-        "is_indoor": True,
-        "avg_cost": 0.0,
-        "rating": 4.5,
-        "open_hours": "06:00-23:00",
-        "nearest_subway": "钟家村站",
-        "subway_dist_m": 0,
-        "address": "武汉市汉阳区汉阳大道",
-        "lng": 114.269000,
-        "lat": 30.548500,
+        "title": "武汉特种兵2日精华打卡线",
+        "days_count": 2,
+        "target_audience": "年轻人特种兵",
+        "template_text": (
+            "Day1 江南历史+科技（粮道街→黄鹤楼→湖北省博物馆→光谷空轨+步行街）；"
+            "Day2 江北江汉线（山海关路→古德寺→江汉关博物馆→汉口江滩→晴川阁）。"
+        ),
+        "poi_ids_json": ["WH_SEED_005", "WH_SEED_001", "WH_SEED_002", "WH_SEED_014", "WH_SEED_015", "WH_SEED_024"],
     },
 ]
 
 
-def seed_wuhan_pois() -> None:
-    """将 30 条武汉种子 POI 幂等写入 PostGIS，并通过 ST_Contains 自动填片区编码."""
-    import psycopg2  # 延迟导入以保证离线单元测试可单独导入数据常量
+def seed_wuhan_data() -> None:
+    """将核心 POI 与攻略模板幂等写入 PostGIS."""
+    import psycopg2
 
     raw_url = os.getenv(
         "DATABASE_URL",
@@ -489,7 +562,6 @@ def seed_wuhan_pois() -> None:
     conn = psycopg2.connect(sync_url)
     try:
         with conn.cursor() as cur:
-            inserted = 0
             for poi in WUHAN_SEED_POIS:
                 lng, lat = poi["lng"], poi["lat"]
                 if not is_in_wuhan_bbox(lng, lat):
@@ -498,7 +570,8 @@ def seed_wuhan_pois() -> None:
                 cur.execute(
                     """
                     INSERT INTO wuhan_pois (
-                        amap_poi_id, name, category, zone_code, tags, is_indoor,
+                        amap_poi_id, name, category, zone_code, tags, source_platforms,
+                        ticket_price, visit_duration_min, guide_text, is_indoor,
                         avg_cost, rating, open_hours, nearest_subway, subway_dist_m,
                         address, geom
                     )
@@ -509,7 +582,8 @@ def seed_wuhan_pois() -> None:
                             WHERE ST_Contains(geom, ST_SetSRID(ST_MakePoint(%(lng)s, %(lat)s), 4326))
                             LIMIT 1
                         ), ''),
-                        %(tags)s::jsonb, %(is_indoor)s,
+                        %(tags)s::jsonb, %(source_platforms)s::jsonb,
+                        %(ticket_price)s, %(visit_duration_min)s, %(guide_text)s, %(is_indoor)s,
                         %(avg_cost)s, %(rating)s, %(open_hours)s,
                         %(nearest_subway)s, %(subway_dist_m)s,
                         %(address)s, ST_SetSRID(ST_MakePoint(%(lng)s, %(lat)s), 4326)
@@ -519,6 +593,10 @@ def seed_wuhan_pois() -> None:
                         category = EXCLUDED.category,
                         zone_code = EXCLUDED.zone_code,
                         tags = EXCLUDED.tags,
+                        source_platforms = EXCLUDED.source_platforms,
+                        ticket_price = EXCLUDED.ticket_price,
+                        visit_duration_min = EXCLUDED.visit_duration_min,
+                        guide_text = EXCLUDED.guide_text,
                         is_indoor = EXCLUDED.is_indoor,
                         avg_cost = EXCLUDED.avg_cost,
                         rating = EXCLUDED.rating,
@@ -532,14 +610,34 @@ def seed_wuhan_pois() -> None:
                     {
                         **poi,
                         "tags": json.dumps(poi["tags"], ensure_ascii=False),
+                        "source_platforms": json.dumps(poi["source_platforms"], ensure_ascii=False),
                     },
                 )
-                inserted += 1
+
+            for tpl in WUHAN_GUIDE_TEMPLATES:
+                cur.execute(
+                    """
+                    INSERT INTO guide_templates (title, days_count, target_audience, template_text, poi_ids_json)
+                    VALUES (%(title)s, %(days_count)s, %(target_audience)s, %(template_text)s, %(poi_ids_json)s::jsonb)
+                    ON CONFLICT (title) DO UPDATE SET
+                        days_count = EXCLUDED.days_count,
+                        target_audience = EXCLUDED.target_audience,
+                        template_text = EXCLUDED.template_text,
+                        poi_ids_json = EXCLUDED.poi_ids_json;
+                    """,
+                    {
+                        **tpl,
+                        "poi_ids_json": json.dumps(tpl["poi_ids_json"], ensure_ascii=False),
+                    },
+                )
         conn.commit()
-        print(f"[OK] 成功幂等写入 {inserted} 条武汉核心种子 POI 至 wuhan_pois。")
+        print(
+            f"[OK] 成功写入 {len(WUHAN_SEED_POIS)} 条武汉空间节点与 "
+            f"{len(WUHAN_GUIDE_TEMPLATES)} 条攻略模板。"
+        )
     finally:
         conn.close()
 
 
 if __name__ == "__main__":
-    seed_wuhan_pois()
+    seed_wuhan_data()

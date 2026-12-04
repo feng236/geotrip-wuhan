@@ -17,7 +17,7 @@ class GeoTripUser(HttpUser):
     @task(2)
     def optimize_wuhan_trip(self) -> None:
         self.client.post(
-            "/api/spatial/optimize-trip",
+            "/api/spatial/plan-route",
             json={
                 "daysCount": 3,
                 "transportMode": "transit",

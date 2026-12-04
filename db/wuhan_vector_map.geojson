@@ -1,0 +1,918 @@
+{
+  "type": "FeatureCollection",
+  "name": "GeoTrip-Wuhan-VectorMap",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "zone",
+        "zoneCode": "WUCHANG",
+        "zoneName": "武昌古城片区",
+        "riverBank": "SOUTH_EAST",
+        "fill": "#E6F7FF"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              114.288,
+              30.505
+            ],
+            [
+              114.375,
+              30.505
+            ],
+            [
+              114.375,
+              30.585
+            ],
+            [
+              114.325,
+              30.585
+            ],
+            [
+              114.288,
+              30.555
+            ],
+            [
+              114.288,
+              30.505
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "zone",
+        "zoneCode": "EAST_LAKE",
+        "zoneName": "东湖生态风景区",
+        "riverBank": "SOUTH_EAST",
+        "fill": "#F6FFED"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              114.376,
+              30.53
+            ],
+            [
+              114.48,
+              30.53
+            ],
+            [
+              114.48,
+              30.61
+            ],
+            [
+              114.376,
+              30.61
+            ],
+            [
+              114.376,
+              30.53
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "zone",
+        "zoneCode": "OPTICS_VALLEY",
+        "zoneName": "光谷片区",
+        "riverBank": "SOUTH_EAST",
+        "fill": "#FFF7E6"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              114.376,
+              30.44
+            ],
+            [
+              114.52,
+              30.44
+            ],
+            [
+              114.52,
+              30.529
+            ],
+            [
+              114.376,
+              30.529
+            ],
+            [
+              114.376,
+              30.44
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "zone",
+        "zoneCode": "HANKOU",
+        "zoneName": "汉口租界江滩片区",
+        "riverBank": "NORTH_WEST",
+        "fill": "#F9F0FF"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              114.18,
+              30.566
+            ],
+            [
+              114.295,
+              30.566
+            ],
+            [
+              114.34,
+              30.6
+            ],
+            [
+              114.34,
+              30.68
+            ],
+            [
+              114.18,
+              30.68
+            ],
+            [
+              114.18,
+              30.566
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "zone",
+        "zoneCode": "HANYANG",
+        "zoneName": "汉阳古城片区",
+        "riverBank": "WEST",
+        "fill": "#FFF0F6"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              114.18,
+              30.5
+            ],
+            [
+              114.282,
+              30.5
+            ],
+            [
+              114.282,
+              30.565
+            ],
+            [
+              114.18,
+              30.565
+            ],
+            [
+              114.18,
+              30.5
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "river",
+        "name": "长江"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            114.245,
+            30.49
+          ],
+          [
+            114.283,
+            30.545
+          ],
+          [
+            114.292,
+            30.562
+          ],
+          [
+            114.315,
+            30.585
+          ],
+          [
+            114.348,
+            30.618
+          ],
+          [
+            114.395,
+            30.648
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "river",
+        "name": "汉江"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            114.205,
+            30.578
+          ],
+          [
+            114.252,
+            30.567
+          ],
+          [
+            114.283,
+            30.562
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_001",
+        "name": "黄鹤楼公园",
+        "category": "SCENIC",
+        "ticketPrice": 70.0,
+        "visitDurationMin": 120,
+        "guideText": "建议上午入园避开旅行团，西门进可乘电梯登楼，俯瞰长江大桥与武昌古城全景。",
+        "rating": 4.8,
+        "tags": [
+          "历史文化",
+          "地标",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.302556,
+          30.544639
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_002",
+        "name": "湖北省博物馆",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 150,
+        "guideText": "必提前 3 天预约！重点看越王勾践剑、曾侯乙编钟（可购编钟演出票），周一闭馆。",
+        "rating": 4.9,
+        "tags": [
+          "历史文化",
+          "室内",
+          "雨天备选",
+          "免费预约"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.36531,
+          30.56122
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_003",
+        "name": "武汉大学（樱花大道）",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 120,
+        "guideText": "樱花季需在公众号实名预约入校；日常可从凌波门或牌坊游览老斋舍与行政楼。",
+        "rating": 4.9,
+        "tags": [
+          "高校",
+          "赏樱",
+          "人文",
+          "拍照"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.3645,
+          30.5363
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_004",
+        "name": "昙华林历史文化街区",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "百年老建筑与文艺小店聚集地，傍晚登上城墙观景台可拍武昌夜景。",
+        "rating": 4.6,
+        "tags": [
+          "街区",
+          "拍照",
+          "文艺"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.3078,
+          30.5536
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_005",
+        "name": "天天红油赵师傅热干面（粮道街店）",
+        "category": "BREAKFAST",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 45,
+        "guideText": "武汉过早顶流，招牌油饼包烧麦配红油热干面，建议 8 点前到店避开长队。",
+        "rating": 4.7,
+        "tags": [
+          "过早",
+          "热干面",
+          "油饼包烧麦",
+          "粮道街"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.310654,
+          30.54712
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_006",
+        "name": "户部巷美食街",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 60,
+        "guideText": "紧邻黄鹤楼与中华路码头，可顺路打卡糊汤粉、鲜鱼糊汤粉与烤面筋。",
+        "rating": 4.2,
+        "tags": [
+          "过早",
+          "小吃",
+          "热干面"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2999,
+          30.5482
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_007",
+        "name": "楚河汉街商业街",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "距省博和东湖很近，晚餐可选来菜/夏氏砂锅吃正宗湖北莲藕排骨汤。",
+        "rating": 4.6,
+        "tags": [
+          "正餐",
+          "夜景",
+          "鄂菜",
+          "雨天备选"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.3422,
+          30.5561
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_008",
+        "name": "湖北美术馆",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "就在湖北省博物馆正对面，免费免预约或现场扫码入馆，适合逛完省博顺路游览。",
+        "rating": 4.8,
+        "tags": [
+          "艺术",
+          "室内",
+          "雨天备选",
+          "免费"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.3672,
+          30.5628
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_009",
+        "name": "武汉楚河汉街地铁站亚朵酒店",
+        "category": "HOTEL",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 30,
+        "guideText": "位于武昌几何重心且紧邻 4 号线地铁口，去省博、黄鹤楼、东湖均十分便捷。",
+        "rating": 4.8,
+        "tags": [
+          "舒适型",
+          "近地铁",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.343512,
+          30.556891
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_010",
+        "name": "中华路轮渡码头",
+        "category": "SCENIC",
+        "ticketPrice": 1.5,
+        "visitDurationMin": 40,
+        "guideText": "刷公交卡或扫码 1.5 元乘武中线轮渡直达汉口武汉关，日落前乘船风景绝佳。",
+        "rating": 4.7,
+        "tags": [
+          "轮渡",
+          "跨江体验",
+          "夜景"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2948,
+          30.5506
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_011",
+        "name": "东湖生态旅游风景区（听涛景区）",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 150,
+        "guideText": "8 号线梨园站出即达绿道入口，推荐租双人自行车沿湖骑行至磨山，轻松不累。",
+        "rating": 4.8,
+        "tags": [
+          "湖泊",
+          "绿道",
+          "骑行",
+          "自然风光"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.3885,
+          30.5682
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_012",
+        "name": "东湖磨山樱花园",
+        "category": "SCENIC",
+        "ticketPrice": 60.0,
+        "visitDurationMin": 120,
+        "guideText": "世界三大赏樱胜地之一，3 月中下旬可看夜樱灯光秀，建议从听涛坐电瓶车抵达。",
+        "rating": 4.8,
+        "tags": [
+          "赏樱",
+          "自然风光",
+          "拍照"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.4121,
+          30.5468
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_013",
+        "name": "光谷步行街",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "西班牙风情街与意大利教堂广场适合夜晚拍照逛吃，餐饮选择极多。",
+        "rating": 4.5,
+        "tags": [
+          "商圈",
+          "夜景",
+          "美食"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.4018,
+          30.5048
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_014",
+        "name": "光谷空轨旅游线（九峰山站）",
+        "category": "SCENIC",
+        "ticketPrice": 30.0,
+        "visitDurationMin": 60,
+        "guideText": "全国首条悬挂式空轨列车，车厢底部透明玻璃俯瞰光谷绿廊，科技感拉满。",
+        "rating": 4.7,
+        "tags": [
+          "科技",
+          "地标",
+          "室内观光"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.482,
+          30.491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_015",
+        "name": "古德寺",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 75,
+        "guideText": "融合哥特式与东南亚风格的独一无二建筑，需在门口购买香火券（或免票预约），上午光线最出片。",
+        "rating": 4.8,
+        "tags": [
+          "建筑",
+          "拍照",
+          "宗教文化"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.294312,
+          30.61845
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_016",
+        "name": "汉口江滩公园",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 100,
+        "guideText": "两江四岸灯光秀最佳观赏地，平坦开阔非常适合饭后带长辈散步吹江风。",
+        "rating": 4.8,
+        "tags": [
+          "江景",
+          "夜景",
+          "散步",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.30711,
+          30.58821
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_017",
+        "name": "江汉路步行街",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "百年民国建筑与现代商业交织，可一路走到江汉关大楼与水塔美食街。",
+        "rating": 4.7,
+        "tags": [
+          "百年老街",
+          "商圈",
+          "夜景"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2875,
+          30.5821
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_018",
+        "name": "黎黄陂路历史风貌街",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "武汉街头博物馆，巴公房子打卡必去，沿街咖啡馆密度极高。",
+        "rating": 4.7,
+        "tags": [
+          "租界建筑",
+          "咖啡",
+          "拍照"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2995,
+          30.592
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_019",
+        "name": "武汉美术馆（汉口馆）",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "金城银行旧址改建，建筑中庭极富空间美感，雨天绝佳室内去处。",
+        "rating": 4.8,
+        "tags": [
+          "艺术",
+          "室内",
+          "雨天备选",
+          "免费"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2923,
+          30.5815
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_020",
+        "name": "江汉关博物馆",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 75,
+        "guideText": "武汉百年开埠历史地标，整点钟楼钟声回荡江面，免费领票参观。",
+        "rating": 4.8,
+        "tags": [
+          "历史文化",
+          "室内",
+          "雨天备选"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2975,
+          30.5768
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_021",
+        "name": "山海关路过早美食街（老字号集群）",
+        "category": "BREAKFAST",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 50,
+        "guideText": "本地人最爱的汉口过早街，汪记鲜鱼糊汤粉、李氏酥饺、毛氏汽水包一条街吃齐。",
+        "rating": 4.7,
+        "tags": [
+          "过早",
+          "豆皮",
+          "鸡冠饺",
+          "牛肉面"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.3035,
+          30.6062
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_022",
+        "name": "水塔街美食街（三鲜豆皮/藕汤）",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 60,
+        "guideText": "江汉路正中心，中午或晚上逛街顺路吃严老幺烧麦、三鲜豆皮或正宗鄂菜。",
+        "rating": 4.6,
+        "tags": [
+          "过早",
+          "正餐",
+          "豆皮",
+          "鄂菜"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2862,
+          30.5842
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_023",
+        "name": "全季酒店（武汉江汉路步行街地铁站店）",
+        "category": "HOTEL",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 30,
+        "guideText": "位于 2/6 号线交汇处，汉口住这里逛江汉路、黎黄陂路、古德寺和坐轮渡最省心。",
+        "rating": 4.7,
+        "tags": [
+          "舒适型",
+          "近地铁"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2869,
+          30.5831
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_024",
+        "name": "晴川阁",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 75,
+        "guideText": "免费开放的楚天第一名楼，与对岸黄鹤楼隔江相望，拍摄武汉长江大桥全景绝佳机位。",
+        "rating": 4.7,
+        "tags": [
+          "历史文化",
+          "江景",
+          "拍照"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2798,
+          30.5572
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_025",
+        "name": "归元禅寺",
+        "category": "SCENIC",
+        "ticketPrice": 10.0,
+        "visitDurationMin": 90,
+        "guideText": "汉阳清净古刹，罗汉堂闻名全国，非常适合陪同父母祈福游览，门口素面不错。",
+        "rating": 4.8,
+        "tags": [
+          "寺庙",
+          "文化",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2638,
+          30.5489
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_026",
+        "name": "琴台大剧院",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 60,
+        "guideText": "月湖公园旁的现代文化地标，紧邻古琴台，适合下午散步赏月湖。",
+        "rating": 4.7,
+        "tags": [
+          "建筑",
+          "室内",
+          "雨天备选"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.2645,
+          30.5605
+        ]
+      }
+    }
+  ]
+}

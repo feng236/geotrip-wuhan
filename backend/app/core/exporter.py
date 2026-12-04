@@ -1,0 +1,106 @@
+"""多格式行程成果导出器（Excel 表格 / 纯攻略文本 TXT / 内置矢量路线成图 SVG，成员 D 负责）."""
+
+from io import BytesIO
+from typing import Any, Dict
+
+from app.spatial_engine.vector_map import render_route_svg
+
+
+def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
+    """导出结构化单表 Excel (.xlsx) 行程计划表（含门票费、游览时长、攻略建议与高德链接）."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "武汉行程计划表"
+
+    headers = [
+        "天数", "序号", "开始时间", "类型", "景点/地点名称", "所属片区",
+        "门票费(元)", "预计游览时长(分)", "预估消费(元)", "攻略建议文字",
+        "交通方式", "下站耗时(分)", "高德导航链接",
+    ]
+    ws.append(headers)
+    ws.freeze_panes = "A2"
+
+    header_fill = PatternFill(start_color="E6F7FF", end_color="E6F7FF", fill_type="solid")
+    header_font = Font(bold=True, color="003A8C")
+    for cell in ws[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+
+    for day in trip_data.get("days", []):
+        day_idx = day.get("dayIndex", 1)
+        for node in day.get("nodes", []):
+            nxt = node.get("nextRoute") or {}
+            ws.append([
+                f"Day {day_idx}",
+                node.get("sortOrder", 1),
+                node.get("startTime", ""),
+                node.get("nodeType", "SCENIC"),
+                node.get("name", ""),
+                node.get("zoneCode", ""),
+                node.get("ticketPrice", 0),
+                node.get("visitDurationMin", 90),
+                node.get("estimatedCost", 0),
+                node.get("guideText", ""),
+                nxt.get("mode", "-"),
+                nxt.get("durationMin", 0),
+                node.get("navUri", ""),
+            ])
+
+    ws.column_dimensions["E"].width = 28
+    ws.column_dimensions["J"].width = 46
+    ws.column_dimensions["M"].width = 42
+
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
+    """导出可保存分享的结构化中文攻略文本 (.txt)."""
+    lines = [
+        f"==========================================",
+        f"  {trip_data.get('title', '智迹·武汉 旅游攻略')}",
+        f"==========================================",
+    ]
+    metrics = trip_data.get("optimizationMetrics") or {}
+    if metrics.get("optimizedDistanceKm"):
+        lines.append(
+            f"空间路径优化：基线 {metrics.get('naiveDistanceKm')} km → 优化后 "
+            f"{metrics.get('optimizedDistanceKm')} km（减少 {metrics.get('distanceReductionPct')}%，"
+            f"跨江 {metrics.get('naiveCrossRiverCount')} → {metrics.get('optimizedCrossRiverCount')} 次）"
+        )
+    if trip_data.get("summaryText"):
+        lines.append("\n【AI 攻略总览】")
+        lines.append(trip_data["summaryText"])
+
+    for day in trip_data.get("days", []):
+        lines.append(f"\n--- Day {day.get('dayIndex')} ({day.get('zoneSummary', '')}) ---")
+        for node in day.get("nodes", []):
+            lines.append(
+                f"{node.get('sortOrder')}. [{node.get('startTime')}] {node.get('name')} "
+                f"| 门票: {node.get('ticketPrice', 0)}元 | 时长: {node.get('visitDurationMin', 90)}分钟"
+            )
+            if node.get("guideText"):
+                lines.append(f"   攻略建议：{node['guideText']}")
+            if node.get("navUri"):
+                lines.append(f"   高德直连：{node['navUri']}")
+
+    buf = BytesIO("\n".join(lines).encode("utf-8"))
+    buf.seek(0)
+    return buf
+
+
+def export_trip_to_svg(trip_data: Dict[str, Any]) -> BytesIO:
+    """导出或保存内置矢量地图路线成图 (.svg)."""
+    svg_content = trip_data.get("savedMapSvg") or render_route_svg(
+        trip_data.get("days", []),
+        title=trip_data.get("title", "智迹·武汉 矢量路线成图"),
+    )
+    buf = BytesIO(svg_content.encode("utf-8"))
+    buf.seek(0)
+    return buf

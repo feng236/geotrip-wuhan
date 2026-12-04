@@ -1,4 +1,4 @@
-"""「智迹·武汉（GeoTrip-Wuhan）」FastAPI 入口（成员 C 负责）."""
+"""「智迹·武汉（GeoTrip-Wuhan）」FastAPI 入口（成员 D 负责）."""
 
 import time
 import uuid
@@ -9,14 +9,14 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.exceptions import register_exception_handlers
-from app.routers import agent, auth, spatial, trips
+from app.routers import ai, auth, spatial, trips
 
 settings = get_settings()
 
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    description="基于 AI 智能体、高德 LBS 与 PostGIS 的武汉空间感知旅游规划系统",
+    description="基于 AI 大模型、高德 LBS、内置矢量地图与 PostGIS 的武汉空间旅游规划系统",
 )
 
 app.add_middleware(
@@ -43,9 +43,9 @@ async def request_context_middleware(request: Request, call_next):
 register_exception_handlers(app)
 
 app.include_router(auth.router)
-app.include_router(trips.router)
 app.include_router(spatial.router)
-app.include_router(agent.router)
+app.include_router(ai.router)
+app.include_router(trips.router)
 
 
 @app.get("/api/health", tags=["系统健康检查"])

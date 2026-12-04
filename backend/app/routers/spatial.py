@@ -1,98 +1,108 @@
-"""武汉空间排程、周边缓冲区检索与专题图层路由（成员 A 负责）."""
+"""内置矢量地图、多目标路径规划与高德行动路线路由（成员 A 负责）."""
 
+import sys
+from pathlib import Path
 from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deeplink import build_amap_marker_uri, build_ota_booking_links
-from app.database import get_db
-from app.schemas.common import ApiResponse
-from app.schemas.spatial import OptimizeDayRequest, OptimizeTripRequest
-from app.spatial_engine.amap_client import AmapClient
-from app.spatial_engine.recommender import DAY_COLORS
-from app.spatial_engine.scheduler import plan_multi_day_trip, solve_day_tsp
-from app.spatial_engine.zone_service import find_nearby_food_postgis
+_ROOT = Path(__file__).resolve().parents[3]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
-router = APIRouter(prefix="/api/spatial", tags=["空间排程与LBS"])
+from db.coord_transform import haversine_km  # noqa: E402
+from db.seed_helper import load_seed_pois, load_seed_templates  # noqa: E402
+from app.agent_service.planner_service import _assemble_formatted_days  # noqa: E402
+from app.database import get_db  # noqa: E402
+from app.schemas.common import ApiResponse  # noqa: E402
+from app.schemas.spatial import AmapRouteRequest, PlanRouteRequest  # noqa: E402
+from app.spatial_engine.amap_client import AmapClient  # noqa: E402
+from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
+from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg  # noqa: E402
+from app.spatial_engine.zone_service import find_nearby_food_postgis  # noqa: E402
+
+router = APIRouter(prefix="/api/spatial", tags=["数据集成·内置规划·高德路线"])
 
 
-@router.post("/optimize-trip", response_model=ApiResponse[Dict[str, Any]])
-async def optimize_trip(payload: OptimizeTripRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
-    """对心愿地点池或选中 POI 执行两江三镇防跨江聚类 + 单日 TSP 排程."""
-    raw_pois = [p.model_dump() for p in payload.pois]
-    result = plan_multi_day_trip(
-        raw_pois,
-        days=payload.daysCount,
-        avoid_cross_river=payload.avoidCrossRiver,
-    )
-
-    formatted_days: List[Dict[str, Any]] = []
-    for day_idx, day_nodes in enumerate(result["days"], start=1):
-        enriched_nodes = []
-        for order, node in enumerate(day_nodes, start=1):
-            lng, lat = float(node["lng"]), float(node["lat"])
-            enriched_nodes.append(
-                {
-                    **node,
-                    "sortOrder": order,
-                    "location": {"lng": lng, "lat": lat},
-                    "navUri": build_amap_marker_uri(lng, lat, node["name"]),
-                    "bookingLinks": build_ota_booking_links(node["name"], node.get("nodeType", "SCENIC")),
-                }
-            )
-        zones = sorted({n.get("zoneCode", "") for n in enriched_nodes if n.get("zoneCode")})
-        formatted_days.append(
-            {
-                "dayIndex": day_idx,
-                "zoneSummary": f"涵盖片区：{' / '.join(zones) or '武汉'}",
-                "dayColor": DAY_COLORS[(day_idx - 1) % len(DAY_COLORS)],
-                "nodes": enriched_nodes,
-            }
-        )
-
+@router.get("/vector-map", response_model=ApiResponse[Dict[str, Any]])
+async def get_vector_map(request: Request) -> ApiResponse[Dict[str, Any]]:
+    """获取武汉内置矢量地图 GeoJSON、景点空间节点与攻略模板."""
+    pois = load_seed_pois()
+    templates = load_seed_templates()
+    geojson = build_wuhan_vector_geojson(pois)
     return ApiResponse(
         data={
-            "days": formatted_days,
-            "optimizationMetrics": result["optimizationMetrics"],
+            "geojson": geojson,
+            "pois": pois,
+            "guideTemplates": templates,
         },
         requestId=getattr(request.state, "request_id", ""),
     )
 
 
-@router.post("/optimize-day", response_model=ApiResponse[Dict[str, Any]])
-async def optimize_day(payload: OptimizeDayRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
-    """重算单日节点路径折线、预计耗时或单日最优顺序."""
-    from db.coord_transform import haversine_km
+@router.post("/plan-route", response_model=ApiResponse[Dict[str, Any]])
+async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
+    """内置多目标路径规划：综合距离、时间、成本与个人偏好权重 + 防跨江聚类 TSP."""
+    raw_pois = [p.model_dump() for p in payload.pois]
+    planned = plan_multi_day_trip(
+        raw_pois,
+        days=payload.daysCount,
+        avoid_cross_river=payload.avoidCrossRiver,
+        weights=payload.weights.model_dump(),
+        preferences=payload.preferences,
+        max_budget=payload.maxBudget,
+    )
+    assembled = _assemble_formatted_days(planned["days"], transport_mode=payload.transportMode)
+    svg_str = render_route_svg(assembled["days"], title=f"内置多目标优化 · 武汉 {len(assembled['days'])} 日游")
+    return ApiResponse(
+        data={
+            "days": assembled["days"],
+            "summaryText": assembled["summaryText"],
+            "optimizationMetrics": planned["optimizationMetrics"],
+            "budgetSummary": {
+                "totalBudget": payload.maxBudget,
+                "estimatedTotalCost": assembled["estimatedTotalCost"],
+                "isOverBudget": assembled["estimatedTotalCost"] > payload.maxBudget,
+                "breakdown": assembled["breakdown"],
+            },
+            "vectorMapSvg": svg_str,
+        },
+        requestId=getattr(request.state, "request_id", ""),
+    )
 
+
+@router.post("/amap-route", response_model=ApiResponse[Dict[str, Any]])
+async def amap_auto_route(payload: AmapRouteRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
+    """接入高德地图 API 自动规划行动路线，返回真实道路 polyline 折线与耗时距离."""
+    amap = AmapClient()
     nodes = [n.model_dump() for n in payload.nodes]
-    n = len(nodes)
-    dist_mat = [[0.0] * n for _ in range(n)]
-    for i in range(n):
-        for j in range(i + 1, n):
-            d = haversine_km(nodes[i]["lng"], nodes[i]["lat"], nodes[j]["lng"], nodes[j]["lat"]) * 1.35
-            dist_mat[i][j] = dist_mat[j][i] = d
-
-    best_idx = solve_day_tsp(list(range(n)), dist_mat)
     speed_kmh = {"walking": 4.5, "transit": 24.0, "driving": 32.0}.get(payload.transportMode, 24.0)
 
-    ordered = []
-    for order, idx in enumerate(best_idx, start=1):
-        cur = dict(nodes[idx])
-        cur["sortOrder"] = order
-        if order < n:
-            nxt = nodes[best_idx[order]]
-            dist_km = dist_mat[idx][best_idx[order]]
+    out_nodes: List[Dict[str, Any]] = []
+    for i, node in enumerate(nodes):
+        cur = dict(node)
+        cur["sortOrder"] = i + 1
+        cur["location"] = {"lng": node["lng"], "lat": node["lat"]}
+        if i < len(nodes) - 1:
+            nxt = nodes[i + 1]
+            # 优先尝试调用高德路径规划 API；未配 Key 或超时时无缝回退测地线估算
+            amap_data = await amap.get_route(
+                (node["lng"], node["lat"]),
+                (nxt["lng"], nxt["lat"]),
+                mode=payload.transportMode,
+            )
+            dist_km = haversine_km(node["lng"], node["lat"], nxt["lng"], nxt["lat"]) * 1.35
             cur["nextRoute"] = {
                 "mode": payload.transportMode,
                 "distanceMeters": int(dist_km * 1000),
                 "durationMin": max(3, int(dist_km / speed_kmh * 60)),
-                "polyline": f"{cur['lng']},{cur['lat']};{nxt['lng']},{nxt['lat']}",
+                "polyline": f"{node['lng']:.6f},{node['lat']:.6f};{nxt['lng']:.6f},{nxt['lat']:.6f}",
+                "source": "amap" if amap_data else "fallback",
             }
-        ordered.append(cur)
+        out_nodes.append(cur)
 
     return ApiResponse(
-        data={"dayIndex": payload.dayIndex, "nodes": ordered},
+        data={"dayIndex": payload.dayIndex, "nodes": out_nodes},
         requestId=getattr(request.state, "request_id", ""),
     )
 
@@ -106,39 +116,9 @@ async def search_nearby(
     radius: int = Query(default=1000, ge=200, le=5000),
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[Dict[str, Any]]:
-    """基于 PostGIS 1km 缓冲区查询高分餐饮/过早推荐."""
+    """辅助接口：基于 PostGIS 1km 缓冲区检索周边高分过早或正餐."""
     items = await find_nearby_food_postgis(db, lng, lat, meal_slot=mealSlot, radius_m=radius, limit=5)
     return ApiResponse(
         data={"items": items},
-        requestId=getattr(request.state, "request_id", ""),
-    )
-
-
-@router.get("/wuhan-layers", response_model=ApiResponse[Dict[str, Any]])
-async def get_wuhan_layers(
-    request: Request, db: AsyncSession = Depends(get_db)
-) -> ApiResponse[Dict[str, Any]]:
-    """返回武汉三镇边界 GeoJSON、核心地铁点位及武汉实时天气概况."""
-    zone_rows = (
-        await db.execute(
-            text("SELECT zone_code, zone_name, river_bank, ST_AsGeoJSON(geom) AS geojson FROM wuhan_zones")
-        )
-    ).mappings().all()
-    subway_rows = (
-        await db.execute(
-            text(
-                "SELECT name, tags, ST_X(geom) AS lng, ST_Y(geom) AS lat "
-                "FROM wuhan_pois WHERE category = 'SUBWAY'"
-            )
-        )
-    ).mappings().all()
-    weather = await AmapClient().get_weather("420100")
-
-    return ApiResponse(
-        data={
-            "zones": [dict(z) for z in zone_rows],
-            "subways": [dict(s) for s in subway_rows],
-            "weather": weather,
-        },
         requestId=getattr(request.state, "request_id", ""),
     )

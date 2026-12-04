@@ -1,4 +1,4 @@
-"""OpenAI 兼容协议大模型异步客户端（含 JSON Mode 与超时重试降级，成员 B 负责）."""
+"""OpenAI 兼容协议大模型单轮结构化客户端与 AI 绘图扩展位（成员 B 负责）."""
 
 import json
 from typing import Any, Dict, List, Optional
@@ -19,13 +19,8 @@ class LlmClient:
     def is_configured(self) -> bool:
         return bool(self.api_key and not self.api_key.startswith("your_"))
 
-    async def chat_completion(
-        self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
-        json_mode: bool = False,
-    ) -> Dict[str, Any]:
-        """调用大模型对话补全；超时或解析失败时抛出异常供上层降级."""
+    async def complete_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
+        """单轮结构化 JSON 输出调用（开启 JSON Mode，解析失败由调用方捕获降级）."""
         from openai import AsyncOpenAI
 
         client = AsyncOpenAI(
@@ -33,30 +28,20 @@ class LlmClient:
             base_url=self.base_url,
             timeout=self.timeout,
         )
-        kwargs: Dict[str, Any] = {
-            "model": self.model,
-            "messages": messages,
-            "temperature": 0.2,
-        }
-        if tools:
-            kwargs["tools"] = tools
-            kwargs["tool_choice"] = "auto"
-        if json_mode:
-            kwargs["response_format"] = {"type": "json_object"}
+        resp = await client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.2,
+            response_format={"type": "json_object"},
+        )
+        raw_text = resp.choices[0].message.content or "{}"
+        return json.loads(raw_text)
 
-        resp = await client.chat.completions.create(**kwargs)
-        choice = resp.choices[0].message
-        tool_calls = []
-        if choice.tool_calls:
-            for tc in choice.tool_calls:
-                tool_calls.append(
-                    {
-                        "id": tc.id,
-                        "name": tc.function.name,
-                        "arguments": json.loads(tc.function.arguments or "{}"),
-                    }
-                )
-        return {
-            "content": choice.content or "",
-            "tool_calls": tool_calls,
-        }
+    async def generate_ai_poster_url(self, title: str, highlights: List[str]) -> Optional[str]:
+        """预留 AI 绘图扩展位：可接入文生图模型生成手绘风格武汉旅游封面海报."""
+        # TODO(成员 B 可选拓展): 若有余力可对接通义万相/DALL-E 返回手绘海报 URL；默认使用内置矢量 SVG 成图
+        _ = (title, highlights)
+        return None

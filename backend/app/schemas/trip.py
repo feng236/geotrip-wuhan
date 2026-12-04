@@ -1,90 +1,49 @@
-"""行程单、节点拖拽与心愿池接口契约（成员 C 负责）."""
+"""行程保存、读取、删除与多格式导出契约（成员 D 负责）."""
 
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
-class LocationPoint(BaseModel):
-    lng: float
-    lat: float
-
-
-class BookingLinkItem(BaseModel):
-    platform: str
-    url: str
-
-
-class NextRouteInfo(BaseModel):
-    mode: str = "transit"
-    distanceMeters: int = 0
-    durationMin: int = 0
-    polyline: str = ""
-
-
-class TripNodeDTO(BaseModel):
-    nodeId: int
-    sortOrder: int
-    nodeType: str
+class SaveNodeInput(BaseModel):
+    dayIndex: int = 1
+    sortOrder: int = 1
+    nodeType: str = "SCENIC"
     mealSlot: str = "NONE"
     poiId: str = ""
     name: str
     zoneCode: str = ""
     address: str = ""
-    location: LocationPoint
-    startTime: str = "09:00"
-    durationMin: int = 90
-    estimatedCost: float = 0.0
-    bookingStatus: int = 0
-    navUri: str = ""
-    bookingLinks: List[BookingLinkItem] = Field(default_factory=list)
-    notes: str = ""
-    nextRoute: Optional[NextRouteInfo] = None
-
-
-class DayScheduleDTO(BaseModel):
-    dayIndex: int
-    zoneSummary: str = ""
-    weatherHint: str = ""
-    dayColor: str = "#1890FF"
-    nodes: List[TripNodeDTO] = Field(default_factory=list)
-
-
-class ReorderNodeItem(BaseModel):
-    nodeId: int
-    sortOrder: int
-    startTime: str = "09:00"
-    durationMin: int = 90
-    bookingStatus: int = 0
-    notes: str = ""
-
-
-class ReorderNodesRequest(BaseModel):
-    dayIndex: int = Field(..., ge=1)
-    transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
-    nodes: List[ReorderNodeItem]
-
-
-class CreateTripRequest(BaseModel):
-    title: str = Field(..., min_length=1, max_length=128)
-    daysCount: int = Field(default=3, ge=1, le=7)
-    totalBudget: float = Field(default=2000.0, ge=0.0)
-
-
-class WishPoolItemCreate(BaseModel):
-    poiId: str = ""
-    name: str
-    nodeType: str = "SCENIC"
-    zoneCode: str = ""
     lng: float
     lat: float
-    source: str = "MANUAL"
+    startTime: str = "09:00"
+    visitDurationMin: int = 90
+    ticketPrice: float = 0.0
+    estimatedCost: float = 0.0
+    guideText: str = ""
+    navUri: str = ""
+    bookingLinks: List[Dict[str, str]] = Field(default_factory=list)
+    nextRoute: Dict[str, Any] = Field(default_factory=dict)
+
+
+class SaveTripRequest(BaseModel):
+    """一键保存当前完整行程（含节点、攻略全文与矢量图）."""
+
+    title: str = Field(..., min_length=1, max_length=128)
+    daysCount: int = Field(default=3, ge=1, le=7)
+    planMode: str = "spatial_algo"
+    totalBudget: float = 2000.0
+    estimatedCost: float = 0.0
+    summaryText: str = ""
+    metrics: Dict[str, Any] = Field(default_factory=dict)
+    savedMapSvg: str = ""
+    nodes: List[SaveNodeInput] = Field(default_factory=list)
 
 
 class TripSummaryDTO(BaseModel):
     tripId: int
     title: str
-    city: str = "武汉"
     daysCount: int
+    planMode: str
     totalBudget: float
     estimatedCost: float
-    metrics: Dict[str, Any] = Field(default_factory=dict)
+    createdAt: Optional[str] = None
