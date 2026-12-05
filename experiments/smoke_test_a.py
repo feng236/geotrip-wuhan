@@ -152,6 +152,41 @@ def main() -> int:
             {"scenic", "food", "hotel", "transport"} <= set(budget.get("breakdown", {})),
             str(budget.get("breakdown")),
         )
+
+        # 约束求解：单日时长配额 / 预算上限 / 餐饮住宿挂载
+        sel = plan.get("selectionSummary", {})
+        check("返回约束求解摘要 selectionSummary", bool(sel) and "pointsPerDayCap" in sel)
+        cap = sel.get("pointsPerDayCap", 99)
+        scenic_per_day = [
+            sum(1 for n in d.get("nodes", []) if n.get("nodeType") == "SCENIC") for d in days
+        ]
+        check(
+            "每天景点数不超过单日时长配额",
+            all(c <= cap for c in scenic_per_day),
+            f"{scenic_per_day} ≤ {cap}",
+        )
+        check(
+            "总花费未突破预算上限",
+            not budget.get("isOverBudget", False),
+            f"{budget.get('estimatedTotalCost')} / {budget.get('totalBudget')}",
+        )
+        check(
+            "两处成本口径一致（选择层 vs 汇总层）",
+            abs(float(sel.get("estimatedTotalCost", -1)) - float(budget.get("estimatedTotalCost", 0))) < 1.0,
+            f"{sel.get('estimatedTotalCost')} vs {budget.get('estimatedTotalCost')}",
+        )
+        check(
+            "每天挂载了餐饮节点（过早 + 正餐）",
+            all(any(n.get("nodeType") == "FOOD" for n in d.get("nodes", [])) for d in days),
+        )
+        hotel_nodes = [
+            n for d in days for n in d.get("nodes", []) if n.get("nodeType") == "HOTEL"
+        ]
+        check(
+            "住宿按夜挂载（nights = days - 1）",
+            len(hotel_nodes) == len(days) - 1,
+            f"{len(hotel_nodes)} 个住宿节点 / {len(days)} 天",
+        )
         svg = plan.get("vectorMapSvg", "")
         check("返回可保存的内置矢量路线 SVG", svg.startswith("<svg") and "</svg>" in svg, f"{len(svg)} 字节")
 

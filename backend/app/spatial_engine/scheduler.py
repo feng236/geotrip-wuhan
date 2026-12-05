@@ -200,39 +200,116 @@ def plan_multi_day_trip(
     weights: Optional[Dict[str, float]] = None,
     preferences: Optional[List[str]] = None,
     max_budget: float = 2000.0,
+    max_daily_visit_min: int = 540,
+    mount_meals: bool = True,
 ) -> Dict[str, Any]:
-    """执行多目标评分筛选 + 武汉防跨江聚类分天 + 单日 TSP 路径优化."""
+    """多目标规划：四维打分 + 单日时间/总预算约束选点 + 聚类分天 + 单日 TSP.
+
+    约束：
+    1. 单日可用时长 max_daily_visit_min（默认 540 分钟，即 09:00-18:00 减去两餐）；
+    2. 总预算 max_budget 覆盖 门票 + 餐饮（每天两餐）+ 住宿（按夜）+ 市内交通估算；
+    3. 每天打点数不超过按平均游览时长推算的配额；
+    4. 防跨江沿用「相异度惩罚 + 凝聚聚类」的软约束。
+    """
     if not pois:
-        return {"days": [], "optimizationMetrics": {}}
+        return {"days": [], "optimizationMetrics": {}, "selectionSummary": {}}
 
-    # 若传入偏好或权重，对候选点做综合评分标注
+    scenic_pool, breakfast_pool, food_pool, hotel_pool = _split_kinds(pois)
+
+    # 1. 四维打分（偏好/评分、成本、时长、距离）
     ranked = score_and_filter_pois(
-        pois, preferences=preferences, max_budget=max_budget, weights=weights
+        scenic_pool, preferences=preferences, max_budget=max_budget, weights=weights
     )
-    enriched = _enrich_zones(ranked)
-    days = max(1, min(days, len(enriched)))
+    enriched_pool = _enrich_zones(ranked)
 
+    # 2. 单日时长配额
+    day_cap = _cap_per_day(enriched_pool, max_daily_visit_min)
+    kept, ticket_used, ticket_budget = _select_within_budget(
+        enriched_pool, days, day_cap, max_budget, breakfast_pool, food_pool, hotel_pool
+    )
+    if not kept:
+        kept = enriched_pool[: max(days, 1)]
+        ticket_used = sum(_ticket_price(p) for p in kept)
+    days = max(1, min(days, len(kept)))
+
+    # 3. 距离矩阵（含跨江软惩罚）与聚类分天
     dist_weight = (weights or {}).get("distance", 0.35)
-    # 距离权重较高时相应放大跨江约束尺度
     effective_penalty = cross_river_penalty_km * (0.7 + dist_weight)
-    penalty_matrix = _build_distance_matrix(
-        enriched,
-        avoid_cross_river=avoid_cross_river,
-        cross_river_penalty_km=effective_penalty,
-    )
-    raw_matrix = _build_distance_matrix(enriched, avoid_cross_river=False, cross_river_penalty_km=0.0)
+    min_keep = max(days, 1)
 
-    clusters = _agglomerative_cluster(penalty_matrix, days)
-    clusters = _balance_clusters(clusters, penalty_matrix, len(enriched))
+    def build(selected: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """对给定入选景点集合跑一遍 聚类分天 + TSP + 餐饮住宿挂载 + 成本核算."""
+        penalty_matrix = _build_distance_matrix(
+            selected, avoid_cross_river=avoid_cross_river, cross_river_penalty_km=effective_penalty
+        )
+        raw_matrix = _build_distance_matrix(
+            selected, avoid_cross_river=False, cross_river_penalty_km=0.0
+        )
+        clusters = _agglomerative_cluster(penalty_matrix, min(days, len(selected)))
+        clusters = _balance_clusters(clusters, penalty_matrix, len(selected))
+        clusters = _enforce_daily_cap(clusters, days, day_cap, selected)
 
-    ordered_days: List[List[Dict[str, Any]]] = []
-    for cluster in clusters:
-        tsp_order = solve_day_tsp(cluster, raw_matrix)
-        ordered_days.append([enriched[idx] for idx in tsp_order])
+        ordered: List[List[Dict[str, Any]]] = []
+        for cluster in clusters:
+            ordered.append([selected[i] for i in solve_day_tsp(cluster, raw_matrix)])
+        ordered = [d for d in ordered if d]
+        ordered.sort(key=lambda nodes: (nodes[0]["riverBank"], nodes[0]["lng"]))
 
-    ordered_days.sort(key=lambda nodes: (nodes[0]["riverBank"], nodes[0]["lng"]))
+        meals_est = _estimate_fixed_cost(len(ordered), breakfast_pool, food_pool, None)
+        hotel_pick = _pick_hotel(
+            hotel_pool,
+            ordered,
+            days=len(ordered),
+            max_budget=max_budget,
+            meal_total=meals_est["mealTotal"],
+            transport_total=meals_est["transportTotal"],
+        )
+        mounted = [
+            _mount_day_extras(
+                day_nodes,
+                breakfast_pool,
+                food_pool,
+                hotel_pick,
+                idx == len(ordered) - 1,
+                mount_meals,
+            )
+            for idx, day_nodes in enumerate(ordered)
+        ]
+        return {
+            "days": mounted,
+            "ordered_days": ordered,
+            "hotel": hotel_pick,
+            "cost": _trip_cost(mounted),
+        }
 
-    naive_days = split_naive_days(_enrich_zones(pois), days)
+    # 4. 预算修复循环：超标则淘汰「分数低且开销高」的景点，直到达标或只剩每天一个点
+    built = build(kept)
+    guard = 0
+    while built["cost"]["total"] > float(max_budget) and len(kept) > min_keep and guard < 60:
+        costly = [
+            p for p in kept
+            if _ticket_price(p) > 0 or _node_cost(p) > 0
+        ]
+        if not costly:
+            break
+        drop = min(
+            costly,
+            key=lambda p: (
+                float(p.get("compositeScore", 0.0)),
+                -(_ticket_price(p) + _node_cost(p)),
+            ),
+        )
+        kept = [p for p in kept if p is not drop]
+        built = build(kept)
+        guard += 1
+
+    with_extras = built["days"]
+    ordered_days = built["ordered_days"]
+    hotel = built["hotel"]
+    cost = built["cost"]
+
+    # 5. 指标对比（基线：同一批入选景点按输入顺序均分）
+    naive_days = split_naive_days(_enrich_zones(kept), len(ordered_days))
     metrics = build_optimization_metrics(
         naive_days,
         ordered_days,
@@ -243,7 +320,331 @@ def plan_multi_day_trip(
         ),
     )
 
+    fixed = _estimate_fixed_cost(len(ordered_days), breakfast_pool, food_pool, hotel)
+    estimated_total = cost["total"]
+    over = round(max(0.0, estimated_total - float(max_budget)), 2)
+
     return {
-        "days": ordered_days,
+        "days": with_extras,
         "optimizationMetrics": metrics,
+        "selectionSummary": {
+            "candidateCount": len(pois),
+            "selectedScenicCount": len(kept),
+            "pointsPerDayCap": day_cap,
+            "maxDailyVisitMin": int(max_daily_visit_min),
+            "dailyAveragePoints": round(len(kept) / max(len(ordered_days), 1), 1),
+            "ticketBudget": ticket_budget,
+            "ticketUsed": cost["breakdown"]["scenic"],
+            "estimatedFixedCost": fixed,
+            "estimatedTotalCost": estimated_total,
+            "maxBudget": float(max_budget),
+            "isWithinBudget": over <= 0,
+            "overBudget": over,
+            "budgetAdvice": (
+                ""
+                if over <= 0
+                else f"预算不足约 {over:.0f} 元，已自动降级；可减少 1 晚住宿或把预算提高到 {estimated_total:.0f} 元"
+            ),
+            "hotel": (hotel or {}).get("name", ""),
+            "mealNodeCount": cost["mealNodeCount"],
+        },
     }
+
+
+# ====================================================================== #
+# 约束求解辅助：分类拆分 / 时长配额 / 预算裁剪 / 餐饮住宿挂载
+# ====================================================================== #
+DAY_START_MIN = 9 * 60
+DEFAULT_TRANSIT_MIN = 22            # 站间平均通勤分钟
+MEAL_BREAKFAST_MIN = 40
+MEAL_LUNCH_MIN = 55
+DEFAULT_BREAKFAST_COST = 25.0
+DEFAULT_LUNCH_COST = 60.0
+DEFAULT_HOTEL_COST = 300.0
+DEFAULT_DAILY_TRANSPORT_COST = 45.0
+
+
+def _kind(node: Dict[str, Any]) -> str:
+    """节点类型，兼容 nodeType 与 category（过早归一为 FOOD）."""
+    kind = str(node.get("nodeType") or node.get("category") or "SCENIC").upper()
+    return "FOOD" if kind == "BREAKFAST" else kind
+
+
+def _ticket_price(node: Dict[str, Any]) -> float:
+    return float(node.get("ticketPrice", node.get("ticket_price", 0.0)) or 0.0)
+
+
+def _visit_minutes(node: Dict[str, Any]) -> int:
+    return int(node.get("visitDurationMin", node.get("visit_duration_min", 90)) or 90)
+
+
+def _node_cost(node: Dict[str, Any]) -> float:
+    return float(node.get("avg_cost", node.get("estimatedCost", 0.0)) or 0.0)
+
+
+def _split_kinds(
+    pois: List[Dict[str, Any]]
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """把候选点拆为 景点 / 过早 / 正餐 / 住宿 四类.
+
+    前端通常只回传景点候选，此时餐饮与住宿池自动回落到内置 50 条空间节点库，
+    保证预算里的「吃住」不是空的，也无需依赖 PostGIS。
+    """
+    scenic: List[Dict[str, Any]] = []
+    breakfasts: List[Dict[str, Any]] = []
+    foods: List[Dict[str, Any]] = []
+    hotels: List[Dict[str, Any]] = []
+    for p in pois:
+        raw = str(p.get("nodeType") or p.get("category") or "SCENIC").upper()
+        if raw == "HOTEL":
+            hotels.append(p)
+        elif raw == "BREAKFAST":
+            breakfasts.append(p)
+        elif raw == "FOOD":
+            foods.append(p)
+        else:
+            scenic.append(p)
+
+    if not (breakfasts and foods and hotels):
+        try:
+            from db.seed_helper import load_seed_pois  # 延迟导入，避免循环依赖
+
+            seed = load_seed_pois()
+            if not breakfasts:
+                breakfasts = [p for p in seed if p.get("category") == "BREAKFAST"]
+            if not foods:
+                foods = [p for p in seed if p.get("category") == "FOOD"]
+            if not hotels:
+                hotels = [p for p in seed if p.get("category") == "HOTEL"]
+        except Exception:  # 种子库不可用时静默降级，仅靠估算默认值
+            pass
+
+    return (scenic or list(pois), breakfasts, foods, hotels)
+
+
+def _cap_per_day(scenic: List[Dict[str, Any]], max_daily_visit_min: int) -> int:
+    """按单日可用时长推算每天最多几个景点（先扣掉过早与午餐时间）."""
+    usable = max(180, int(max_daily_visit_min) - MEAL_BREAKFAST_MIN - MEAL_LUNCH_MIN)
+    if not scenic:
+        return 3
+    avg_slot = sum(_visit_minutes(p) + DEFAULT_TRANSIT_MIN for p in scenic) / len(scenic)
+    # 四舍五入到最近整数，避免 3.9 个位置被截成 3 个
+    return max(2, int(usable / max(avg_slot, 30.0) + 0.25))
+
+
+def _median(values: List[float], default: float) -> float:
+    clean = sorted(v for v in values if v > 0)
+    if not clean:
+        return default
+    mid = len(clean) // 2
+    return clean[mid] if len(clean) % 2 else (clean[mid - 1] + clean[mid]) / 2
+
+
+def _select_within_budget(
+    ranked: List[Dict[str, Any]],
+    days: int,
+    day_cap: int,
+    max_budget: float,
+    breakfasts: List[Dict[str, Any]],
+    foods: List[Dict[str, Any]],
+    hotels: List[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], float, float]:
+    """预算与配额双重裁剪：先按天数×每日配额截断，再按「预算-刚性开销」保留门票可承受的点."""
+    quota = max(days * day_cap, days)
+    fixed = _estimate_fixed_cost(days, breakfasts, foods, _pick_hotel(hotels, [], days))
+    ticket_budget = max(float(max_budget) - fixed["mealTotal"] - fixed["hotelTotal"]
+                        - fixed["transportTotal"], 0.0)
+
+    kept: List[Dict[str, Any]] = []
+    spent = 0.0
+    for poi in ranked[:quota]:
+        price = _ticket_price(poi)
+        if price <= 0 or spent + price <= ticket_budget:
+            kept.append(poi)
+            spent += price
+    # 预算过紧时保证每天至少一个点
+    if len(kept) < days:
+        kept = ranked[:days]
+        spent = sum(_ticket_price(p) for p in kept)
+    return kept, spent, round(ticket_budget, 2)
+
+
+def _enforce_daily_cap(
+    clusters: List[List[int]], days: int, cap: int, scenic: List[Dict[str, Any]]
+) -> List[List[int]]:
+    """硬性保证每天打点数 ≤ cap：超员的点搬到最空的一天，无处可放则淘汰分数最低者."""
+    out = [list(c) for c in clusters]
+    while len(out) < days:
+        out.append([])
+
+    for _ in range(len(scenic) * 2):
+        over = [i for i, c in enumerate(out) if len(c) > cap]
+        if not over:
+            break
+        big = max(over, key=lambda i: len(out[i]))
+        target = min(range(len(out)), key=lambda i: len(out[i]))
+        if target == big or len(out[target]) >= cap:
+            worst = min(out[big], key=lambda i: float(scenic[i].get("compositeScore", 0.0)))
+            out[big].remove(worst)
+        else:
+            worst = min(out[big], key=lambda i: float(scenic[i].get("compositeScore", 0.0)))
+            out[big].remove(worst)
+            out[target].append(worst)
+    return [c for c in out if c]
+
+
+def _estimate_fixed_cost(
+    days: int,
+    breakfasts: List[Dict[str, Any]],
+    foods: List[Dict[str, Any]],
+    hotel: Optional[Dict[str, Any]],
+) -> Dict[str, float]:
+    """门票之外的刚性开销估算：每天两餐 + 住宿(按夜) + 市内交通."""
+    breakfast_unit = _median([_node_cost(b) for b in breakfasts], DEFAULT_BREAKFAST_COST)
+    lunch_unit = _median([_node_cost(f) for f in foods], DEFAULT_LUNCH_COST)
+    meal_per_day = breakfast_unit + lunch_unit
+    hotel_unit = _node_cost(hotel) if hotel else DEFAULT_HOTEL_COST
+    nights = max(days - 1, 0)
+    return {
+        "mealPerDay": round(meal_per_day, 2),
+        "mealTotal": round(meal_per_day * days, 2),
+        "hotelPerNight": round(hotel_unit, 2),
+        "hotelNights": nights,
+        "hotelTotal": round(hotel_unit * nights, 2),
+        "transportTotal": round(DEFAULT_DAILY_TRANSPORT_COST * days, 2),
+    }
+
+
+def _trip_cost(
+    days: List[List[Dict[str, Any]]],
+    road_factor: float = 1.35,
+    cost_per_km: float = 1.2,
+) -> Dict[str, Any]:
+    """按与组装层一致的口径核算行程成本：门票 + 餐饮 + 住宿 + 市内交通."""
+    breakdown = {"scenic": 0.0, "food": 0.0, "hotel": 0.0, "transport": 0.0}
+    meal_nodes = 0
+    for day in days:
+        for idx, node in enumerate(day):
+            kind = _kind(node)
+            ticket = _ticket_price(node)
+            est = _node_cost(node) or ticket
+            if kind == "FOOD":
+                breakdown["food"] += est
+                meal_nodes += 1
+            elif kind == "HOTEL":
+                breakdown["hotel"] += est
+            else:
+                breakdown["scenic"] += max(ticket, est)
+            if idx < len(day) - 1:
+                nxt = day[idx + 1]
+                dist = haversine_km(
+                    float(node["lng"]), float(node["lat"]),
+                    float(nxt["lng"]), float(nxt["lat"]),
+                ) * road_factor
+                breakdown["transport"] += round(dist * cost_per_km, 1)
+    return {
+        "breakdown": {k: round(v, 2) for k, v in breakdown.items()},
+        "total": round(sum(breakdown.values()), 2),
+        "mealNodeCount": meal_nodes,
+    }
+
+
+def _pick_hotel(
+    hotels: List[Dict[str, Any]],
+    ordered_days: List[List[Dict[str, Any]]],
+    days: int = 1,
+    max_budget: Optional[float] = None,
+    meal_total: float = 0.0,
+    transport_total: float = 0.0,
+) -> Optional[Dict[str, Any]]:
+    """住宿推荐：优先与行程主片区同江岸的酒店，但必须在剩余预算内住得起（按夜计）."""
+    if not hotels or days <= 1:
+        return None
+
+    nights = days - 1
+    price_cap: Optional[float] = None
+    if max_budget is not None:
+        price_cap = (float(max_budget) - meal_total - transport_total) / nights
+
+    def unit(h: Dict[str, Any]) -> float:
+        return _node_cost(h) or DEFAULT_HOTEL_COST
+
+    pool = sorted(hotels, key=unit)
+    banks: Dict[str, int] = {}
+    for day in ordered_days:
+        for node in day:
+            bank = node.get("riverBank", "")
+            banks[bank] = banks.get(bank, 0) + 1
+    main_bank = max(banks, key=lambda b: banks[b]) if banks else ""
+    same_bank = [
+        h for h in pool
+        if infer_wuhan_zone_fallback(float(h["lng"]), float(h["lat"]))[1] == main_bank
+    ]
+
+    for candidate_pool in (same_bank, pool):
+        affordable = [h for h in candidate_pool if price_cap is None or unit(h) <= price_cap]
+        if affordable:
+            return affordable[0]
+    # 预算实在住不起任何候选酒店：退化为最低价，并在 selectionSummary 里如实标记超预算
+    return pool[0] if pool else None
+
+
+def _pick_nearest(
+    pool: List[Dict[str, Any]],
+    anchor: Dict[str, Any],
+    used: set,
+) -> Optional[Dict[str, Any]]:
+    """在餐饮池中找离 anchor 最近且未被用过的一家（异地行程也总能挂上一个）."""
+    if not pool:
+        return None
+    best: Optional[Dict[str, Any]] = None
+    best_dist = float("inf")
+    for item in pool:
+        if item.get("name") in used:
+            continue
+        dist = haversine_km(
+            float(anchor["lng"]), float(anchor["lat"]), float(item["lng"]), float(item["lat"])
+        )
+        if dist < best_dist:
+            best_dist = dist
+            best = item
+    return best
+
+
+def _mount_day_extras(
+    day_nodes: List[Dict[str, Any]],
+    breakfasts: List[Dict[str, Any]],
+    foods: List[Dict[str, Any]],
+    hotel: Optional[Dict[str, Any]],
+    is_last_day: bool,
+    mount_meals: bool,
+) -> List[Dict[str, Any]]:
+    """在单日时间线里挂上过早、午餐，并在非返程日末尾挂住宿节点."""
+    nodes = [dict(n) for n in day_nodes]
+    if not nodes:
+        return nodes
+
+    used = {n.get("name") for n in nodes}
+    if mount_meals:
+        breakfast = _pick_nearest(breakfasts, nodes[0], used)
+        if breakfast:
+            bf = dict(breakfast)
+            bf["mealSlot"] = "BREAKFAST"
+            bf["startTime"] = "08:00"
+            nodes.insert(0, bf)
+            used.add(bf.get("name"))
+
+        lunch_anchor = nodes[len(nodes) // 2]
+        lunch = _pick_nearest(foods, lunch_anchor, used)
+        if lunch:
+            ln = dict(lunch)
+            ln["mealSlot"] = "LUNCH"
+            nodes.insert(len(nodes) // 2 + 1, ln)
+            used.add(ln.get("name"))
+
+    if hotel and not is_last_day:
+        hd = dict(hotel)
+        hd["mealSlot"] = "NONE"
+        hd["guide_text"] = hd.get("guide_text") or "今晚入住，便于次日就近出发。"
+        nodes.append(hd)
+    return nodes

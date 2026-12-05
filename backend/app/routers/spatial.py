@@ -64,6 +64,7 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
         weights=payload.weights.model_dump(),
         preferences=payload.preferences,
         max_budget=payload.maxBudget,
+        max_daily_visit_min=payload.maxDailyVisitMin,
     )
     assembled = _assemble_formatted_days(planned["days"], transport_mode=payload.transportMode)
     _apply_zone_summary(assembled)
@@ -73,6 +74,7 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
             "days": assembled["days"],
             "summaryText": assembled["summaryText"],
             "optimizationMetrics": planned["optimizationMetrics"],
+            "selectionSummary": planned.get("selectionSummary", {}),
             "budgetSummary": {
                 "totalBudget": payload.maxBudget,
                 "estimatedTotalCost": assembled["estimatedTotalCost"],

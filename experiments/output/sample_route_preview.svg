@@ -13,55 +13,64 @@
 <polyline points="215.4,414.9 293.1,316.8 311.5,286.4 358.5,245.4 425.9,186.5 522.0,133.0" fill="none" stroke="#93C5FD" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
 <polyline points="133.6,257.9 229.7,277.5 293.1,286.4" fill="none" stroke="#93C5FD" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
 <text x="26" y="34" font-size="17" font-weight="bold" fill="#0F172A">智迹·武汉 多目标防跨江三日路线示例</text>
-<polyline points="316.2,185.7 326.8,232.9 342.3,239.7 302.3,250.6" fill="none" stroke="#1890FF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="335.0,207.6 316.2,185.7 326.8,232.9 305.0,248.9 342.3,239.7 332.0,312.3" fill="none" stroke="#1890FF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="335.0" cy="207.6" r="8" fill="#1890FF" stroke="#FFFFFF" stroke-width="2"/>
+<text x="335.0" y="211.1" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
+<text x="346.0" y="211.6" font-size="11" font-weight="bold" fill="#1E293B">D1-1 山海关路过早美食街（老字号集群）</text>
 <circle cx="316.2" cy="185.7" r="8" fill="#1890FF" stroke="#FFFFFF" stroke-width="2"/>
-<text x="316.2" y="189.2" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
-<text x="327.2" y="189.7" font-size="11" font-weight="bold" fill="#1E293B">D1-1 古德寺</text>
+<text x="316.2" y="189.2" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
+<text x="327.2" y="189.7" font-size="11" font-weight="bold" fill="#1E293B">D1-2 古德寺</text>
 <circle cx="326.8" cy="232.9" r="8" fill="#1890FF" stroke="#FFFFFF" stroke-width="2"/>
-<text x="326.8" y="236.4" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
-<text x="337.8" y="236.9" font-size="11" font-weight="bold" fill="#1E293B">D1-2 黎黄陂路历史风貌街</text>
+<text x="326.8" y="236.4" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">3</text>
+<text x="337.8" y="236.9" font-size="11" font-weight="bold" fill="#1E293B">D1-3 黎黄陂路历史风貌街</text>
+<circle cx="305.0" cy="248.9" r="8" fill="#1890FF" stroke="#FFFFFF" stroke-width="2"/>
+<text x="305.0" y="252.4" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">4</text>
+<text x="316.0" y="252.9" font-size="11" font-weight="bold" fill="#1E293B">D1-4 吉庆街夜市</text>
 <circle cx="342.3" cy="239.7" r="8" fill="#1890FF" stroke="#FFFFFF" stroke-width="2"/>
-<text x="342.3" y="243.2" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">3</text>
-<text x="353.3" y="243.7" font-size="11" font-weight="bold" fill="#1E293B">D1-3 汉口江滩公园</text>
-<circle cx="302.3" cy="250.6" r="8" fill="#1890FF" stroke="#FFFFFF" stroke-width="2"/>
-<text x="302.3" y="254.1" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">4</text>
-<text x="313.3" y="254.6" font-size="11" font-weight="bold" fill="#1E293B">D1-4 江汉路步行街</text>
+<text x="342.3" y="243.2" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">5</text>
+<text x="353.3" y="243.7" font-size="11" font-weight="bold" fill="#1E293B">D1-5 汉口江滩公园</text>
+<circle cx="332.0" cy="312.3" r="8" fill="#1890FF" stroke="#FFFFFF" stroke-width="2"/>
+<text x="332.0" y="315.8" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">6</text>
+<text x="343.0" y="316.3" font-size="11" font-weight="bold" fill="#1E293B">D1-6 汉庭酒店（武汉黄鹤楼红墙店）</text>
 <rect x="26" y="548" width="14" height="10" rx="2" fill="#1890FF"/>
 <text x="45" y="557" font-size="12" fill="#334155">Day 1</text>
-<polyline points="317.2,306.8 333.0,317.4 343.7,301.4 461.3,287.8 465.2,285.0 508.7,275.4" fill="none" stroke="#52C41A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="317.2" cy="306.8" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
-<text x="317.2" y="310.3" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
-<text x="328.2" y="310.8" font-size="11" font-weight="bold" fill="#1E293B">D2-1 中华路轮渡码头</text>
-<circle cx="333.0" cy="317.4" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
-<text x="333.0" y="320.9" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
-<text x="344.0" y="321.4" font-size="11" font-weight="bold" fill="#1E293B">D2-2 黄鹤楼公园</text>
+<polyline points="349.6,313.0 343.7,301.4 317.2,306.8 323.3,313.4 302.3,250.6 332.0,312.3" fill="none" stroke="#52C41A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="349.6" cy="313.0" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
+<text x="349.6" y="316.5" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
+<text x="360.6" y="317.0" font-size="11" font-weight="bold" fill="#1E293B">D2-1 天天红油赵师傅热干面（粮道街店）</text>
 <circle cx="343.7" cy="301.4" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
-<text x="343.7" y="304.9" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">3</text>
-<text x="354.7" y="305.4" font-size="11" font-weight="bold" fill="#1E293B">D2-3 昙华林历史文化街区</text>
-<circle cx="461.3" cy="287.8" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
-<text x="461.3" y="291.3" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">4</text>
-<text x="472.3" y="291.8" font-size="11" font-weight="bold" fill="#1E293B">D2-4 湖北省博物馆</text>
-<circle cx="465.2" cy="285.0" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
-<text x="465.2" y="288.5" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">5</text>
-<text x="476.2" y="289.0" font-size="11" font-weight="bold" fill="#1E293B">D2-5 湖北美术馆</text>
-<circle cx="508.7" cy="275.4" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
-<text x="508.7" y="278.9" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">6</text>
-<text x="519.7" y="279.4" font-size="11" font-weight="bold" fill="#1E293B">D2-6 东湖生态旅游风景区（听涛景区）</text>
+<text x="343.7" y="304.9" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
+<text x="354.7" y="305.4" font-size="11" font-weight="bold" fill="#1E293B">D2-2 昙华林历史文化街区</text>
+<circle cx="317.2" cy="306.8" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
+<text x="317.2" y="310.3" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">3</text>
+<text x="328.2" y="310.8" font-size="11" font-weight="bold" fill="#1E293B">D2-3 中华路轮渡码头</text>
+<circle cx="323.3" cy="313.4" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
+<text x="323.3" y="316.9" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">4</text>
+<text x="334.3" y="317.4" font-size="11" font-weight="bold" fill="#1E293B">D2-4 四季美汤包（户部巷店）</text>
+<circle cx="302.3" cy="250.6" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
+<text x="302.3" y="254.1" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">5</text>
+<text x="313.3" y="254.6" font-size="11" font-weight="bold" fill="#1E293B">D2-5 江汉路步行街</text>
+<circle cx="332.0" cy="312.3" r="8" fill="#52C41A" stroke="#FFFFFF" stroke-width="2"/>
+<text x="332.0" y="315.8" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">6</text>
+<text x="343.0" y="316.3" font-size="11" font-weight="bold" fill="#1E293B">D2-6 汉庭酒店（武汉黄鹤楼红墙店）</text>
 <rect x="104" y="548" width="14" height="10" rx="2" fill="#52C41A"/>
 <text x="123" y="557" font-size="12" fill="#334155">Day 2</text>
-<polyline points="699.8,413.1 535.9,388.5 556.9,313.6 459.6,332.3" fill="none" stroke="#FA8C16" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="699.8" cy="413.1" r="8" fill="#FA8C16" stroke="#FFFFFF" stroke-width="2"/>
-<text x="699.8" y="416.6" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
-<text x="710.8" y="417.1" font-size="11" font-weight="bold" fill="#1E293B">D3-1 光谷空轨旅游线（九峰山站）</text>
+<polyline points="349.6,313.0 535.9,388.5 459.6,332.3 414.1,297.0 465.2,285.0" fill="none" stroke="#FA8C16" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="349.6" cy="313.0" r="8" fill="#FA8C16" stroke="#FFFFFF" stroke-width="2"/>
+<text x="349.6" y="316.5" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
+<text x="360.6" y="317.0" font-size="11" font-weight="bold" fill="#1E293B">D3-1 天天红油赵师傅热干面（粮道街店）</text>
 <circle cx="535.9" cy="388.5" r="8" fill="#FA8C16" stroke="#FFFFFF" stroke-width="2"/>
 <text x="535.9" y="392.0" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
 <text x="546.9" y="392.5" font-size="11" font-weight="bold" fill="#1E293B">D3-2 光谷步行街</text>
-<circle cx="556.9" cy="313.6" r="8" fill="#FA8C16" stroke="#FFFFFF" stroke-width="2"/>
-<text x="556.9" y="317.1" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">3</text>
-<text x="567.9" y="317.6" font-size="11" font-weight="bold" fill="#1E293B">D3-3 东湖磨山樱花园</text>
 <circle cx="459.6" cy="332.3" r="8" fill="#FA8C16" stroke="#FFFFFF" stroke-width="2"/>
-<text x="459.6" y="335.8" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">4</text>
-<text x="470.6" y="336.3" font-size="11" font-weight="bold" fill="#1E293B">D3-4 武汉大学（樱花大道）</text>
+<text x="459.6" y="335.8" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">3</text>
+<text x="470.6" y="336.3" font-size="11" font-weight="bold" fill="#1E293B">D3-3 武汉大学（樱花大道）</text>
+<circle cx="414.1" cy="297.0" r="8" fill="#FA8C16" stroke="#FFFFFF" stroke-width="2"/>
+<text x="414.1" y="300.5" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">4</text>
+<text x="425.1" y="301.0" font-size="11" font-weight="bold" fill="#1E293B">D3-4 楚河汉街商业街</text>
+<circle cx="465.2" cy="285.0" r="8" fill="#FA8C16" stroke="#FFFFFF" stroke-width="2"/>
+<text x="465.2" y="288.5" font-size="9.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">5</text>
+<text x="476.2" y="289.0" font-size="11" font-weight="bold" fill="#1E293B">D3-5 湖北美术馆</text>
 <rect x="182" y="548" width="14" height="10" rx="2" fill="#FA8C16"/>
 <text x="201" y="557" font-size="12" fill="#334155">Day 3</text>
 </svg>

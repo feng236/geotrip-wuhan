@@ -105,6 +105,69 @@ class TestSpatialEngine(unittest.TestCase):
         self.assertIsNotNone(cost_first["days"])
 
 
+class TestConstraints(unittest.TestCase):
+    """约束求解：单日时长上限、总预算上限、餐饮住宿挂载."""
+
+    def _scenic_count(self, day: list) -> int:
+        return sum(
+            1 for n in day if (n.get("category") or n.get("nodeType")) == "SCENIC"
+        )
+
+    def test_daily_points_capped(self) -> None:
+        pois = load_seed_pois()
+        res = plan_multi_day_trip(pois, days=3, max_budget=3000, max_daily_visit_min=540)
+        cap = res["selectionSummary"]["pointsPerDayCap"]
+        self.assertGreaterEqual(cap, 2)
+        for day in res["days"]:
+            self.assertLessEqual(self._scenic_count(day), cap)
+
+    def test_tighter_time_budget_selects_fewer_points(self) -> None:
+        pois = load_seed_pois()
+        wide = plan_multi_day_trip(pois, days=3, max_budget=3000, max_daily_visit_min=600)
+        tight = plan_multi_day_trip(pois, days=3, max_budget=3000, max_daily_visit_min=360)
+        self.assertGreater(
+            wide["selectionSummary"]["selectedScenicCount"],
+            tight["selectionSummary"]["selectedScenicCount"],
+        )
+        self.assertLess(
+            tight["selectionSummary"]["pointsPerDayCap"],
+            wide["selectionSummary"]["pointsPerDayCap"],
+        )
+
+    def test_budget_is_respected(self) -> None:
+        pois = load_seed_pois()
+        for budget in (1000, 1500, 2500):
+            res = plan_multi_day_trip(
+                pois, days=3, max_budget=budget, max_daily_visit_min=540
+            )
+            sel = res["selectionSummary"]
+            self.assertLessEqual(
+                sel["estimatedTotalCost"], budget, f"预算 {budget} 被突破：{sel}"
+            )
+            self.assertTrue(sel["isWithinBudget"])
+            self.assertGreaterEqual(sel["selectedScenicCount"], 3)
+
+    def test_meals_and_hotel_are_mounted(self) -> None:
+        pois = load_seed_pois()
+        res = plan_multi_day_trip(pois, days=3, max_budget=2000, max_daily_visit_min=540)
+        flat = [n for day in res["days"] for n in day]
+        breakfasts = [n for n in flat if (n.get("category") or "") == "BREAKFAST"]
+        foods = [n for n in flat if (n.get("category") or "") == "FOOD"]
+        hotels = [n for n in flat if (n.get("category") or "") == "HOTEL"]
+        self.assertEqual(len(breakfasts), len(res["days"]), "每天应挂 1 个过早")
+        self.assertGreaterEqual(len(foods), len(res["days"]), "每天应挂 1 顿正餐")
+        # 住宿按夜计：nights = days - 1
+        self.assertEqual(len(hotels), len(res["days"]) - 1)
+
+    def test_mount_meals_can_be_disabled(self) -> None:
+        pois = load_seed_pois()
+        res = plan_multi_day_trip(
+            pois, days=2, max_budget=2000, max_daily_visit_min=540, mount_meals=False
+        )
+        flat = [n for day in res["days"] for n in day]
+        self.assertFalse([n for n in flat if (n.get("category") or "") == "BREAKFAST"])
+
+
 class TestVectorMap(unittest.TestCase):
     def test_geojson_layers(self) -> None:
         geojson = build_wuhan_vector_geojson(load_seed_pois())

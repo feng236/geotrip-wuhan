@@ -48,6 +48,7 @@ class PlanRouteRequest(BaseModel):
 
     daysCount: int = Field(default=3, ge=1, le=7)
     maxBudget: float = Field(default=2000.0, ge=0.0)
+    maxDailyVisitMin: int = Field(default=540, ge=180, le=720)
     preferences: List[str] = Field(default_factory=list)
     avoidCrossRiver: bool = True
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
