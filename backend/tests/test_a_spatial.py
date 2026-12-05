@@ -288,5 +288,53 @@ class TestApiContract(unittest.TestCase):
         self.assertIsNone(parse_route_response(None, "driving"))
 
 
+class TestSaveContract(unittest.TestCase):
+    """/plan-route 的响应必须能直接喂给 D 的 SaveTripRequest（一键保存行程）."""
+
+    def test_response_feeds_save_trip_request(self) -> None:
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+        from app.schemas.trip import SaveTripRequest
+
+        client = TestClient(app)
+        pois = [p for p in load_seed_pois() if p["category"] == "SCENIC"][:5]
+        data = client.post(
+            "/api/spatial/plan-route",
+            json={"daysCount": 2, "maxBudget": 1500, "pois": pois},
+        ).json()["data"]
+
+        # 落库别名与主字段一致
+        self.assertEqual(data["estimatedCost"], data["budgetSummary"]["estimatedTotalCost"])
+        self.assertEqual(data["totalBudget"], data["budgetSummary"]["totalBudget"])
+        self.assertEqual(data["daysCount"], len(data["days"]))
+        self.assertEqual(data["estimated_cost"], data["estimatedCost"])
+        self.assertEqual(data["saved_map_svg"], data["vectorMapSvg"])
+        self.assertIn("naiveDistanceKm", data["metrics"])
+
+        # 扁平节点：带 dayIndex 与顶层经纬度，可直接写 trip_nodes
+        self.assertTrue(data["nodes"])
+        for node in data["nodes"]:
+            self.assertIn("dayIndex", node)
+            self.assertIsNotNone(node.get("lng"))
+            self.assertIsNotNone(node.get("lat"))
+            self.assertIsInstance(node.get("nextRoute"), dict)
+
+        # 直接交给 D 的保存契约校验
+        model = SaveTripRequest(
+            title="契约校验行程",
+            daysCount=data["daysCount"],
+            planMode=data["planMode"],
+            totalBudget=data["totalBudget"],
+            estimatedCost=data["estimatedCost"],
+            summaryText=data["summaryText"],
+            metrics=data["metrics"],
+            savedMapSvg=data["savedMapSvg"],
+            nodes=data["nodes"],
+        )
+        self.assertEqual(len(model.nodes), len(data["nodes"]))
+        self.assertEqual(model.estimatedCost, data["estimatedCost"])
+
+
 if __name__ == "__main__":
     unittest.main()

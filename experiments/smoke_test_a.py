@@ -187,6 +187,24 @@ def main() -> int:
             len(hotel_nodes) == len(days) - 1,
             f"{len(hotel_nodes)} 个住宿节点 / {len(days)} 天",
         )
+
+        # 与 D 的保存契约同名别名（trips / trip_nodes 可直接落库）
+        check(
+            "落库别名字段齐全",
+            {"estimatedCost", "totalBudget", "metrics", "savedMapSvg", "planMode", "nodes"}
+            <= plan.keys(),
+        )
+        check(
+            "estimatedCost 与 budgetSummary 口径一致",
+            plan.get("estimatedCost") == budget.get("estimatedTotalCost"),
+            f"{plan.get('estimatedCost')} == {budget.get('estimatedTotalCost')}",
+        )
+        check(
+            "扁平节点可直接写 trip_nodes（dayIndex + 顶层经纬度）",
+            bool(plan.get("nodes"))
+            and all({"dayIndex", "lng", "lat"} <= n.keys() for n in plan["nodes"]),
+            f"{len(plan.get('nodes', []))} 个节点",
+        )
         svg = plan.get("vectorMapSvg", "")
         check("返回可保存的内置矢量路线 SVG", svg.startswith("<svg") and "</svg>" in svg, f"{len(svg)} 字节")
 

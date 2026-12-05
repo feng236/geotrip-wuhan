@@ -53,6 +53,57 @@ async def get_vector_map(request: Request) -> ApiResponse[Dict[str, Any]]:
     )
 
 
+def _with_save_aliases(data: Dict[str, Any]) -> Dict[str, Any]:
+    """补齐与 trips / trip_nodes 落库契约同名的别名字段，供 D 的保存接口直接取用.
+
+    - 驼峰别名对齐 schemas.trip.SaveTripRequest：estimatedCost / totalBudget / metrics /
+      savedMapSvg / daysCount / planMode / nodes
+    - 下划线别名对齐建表字段：estimated_cost / total_budget / metrics_json / saved_map_svg
+    """
+    days = data.get("days", [])
+    budget = data.get("budgetSummary") or {}
+    metrics = data.get("optimizationMetrics", {})
+    svg = data.get("vectorMapSvg", "")
+
+    total_budget = budget.get("totalBudget")
+    estimated = budget.get("estimatedTotalCost")
+    budget["total_budget"] = total_budget
+    budget["estimated_cost"] = estimated
+
+    flat_nodes: List[Dict[str, Any]] = []
+    for day in days:
+        for node in day.get("nodes", []):
+            item = dict(node)
+            loc = item.get("location") or {}
+            # SaveNodeInput 要求顶层 lng/lat，这里从 location 里摊平
+            item["lng"] = item.get("lng", loc.get("lng"))
+            item["lat"] = item.get("lat", loc.get("lat"))
+            # 末站 nextRoute 为 None，落库 schema 要求 dict，统一成空对象
+            item["nextRoute"] = item.get("nextRoute") or {}
+            item["bookingLinks"] = item.get("bookingLinks") or []
+            item["dayIndex"] = day.get("dayIndex", 1)
+            flat_nodes.append(item)
+
+    data.update(
+        {
+            "daysCount": len(days),
+            "days_count": len(days),
+            "planMode": "spatial_algo",
+            "plan_mode": "spatial_algo",
+            "totalBudget": total_budget,
+            "total_budget": total_budget,
+            "estimatedCost": estimated,
+            "estimated_cost": estimated,
+            "metrics": metrics,
+            "metrics_json": metrics,
+            "savedMapSvg": svg,
+            "saved_map_svg": svg,
+            "nodes": flat_nodes,
+        }
+    )
+    return data
+
+
 @router.post("/plan-route", response_model=ApiResponse[Dict[str, Any]])
 async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
     """内置多目标路径规划：综合距离、时间、成本与个人偏好权重 + 防跨江聚类 TSP."""
@@ -69,8 +120,8 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
     assembled = _assemble_formatted_days(planned["days"], transport_mode=payload.transportMode)
     _apply_zone_summary(assembled)
     svg_str = render_route_svg(assembled["days"], title=f"内置多目标优化 · 武汉 {len(assembled['days'])} 日游")
-    return ApiResponse(
-        data={
+    data = _with_save_aliases(
+        {
             "days": assembled["days"],
             "summaryText": assembled["summaryText"],
             "optimizationMetrics": planned["optimizationMetrics"],
@@ -82,7 +133,10 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
                 "breakdown": assembled["breakdown"],
             },
             "vectorMapSvg": svg_str,
-        },
+        }
+    )
+    return ApiResponse(
+        data=data,
         requestId=getattr(request.state, "request_id", ""),
     )
 
