@@ -7,7 +7,17 @@ const routes = [
   { path: '/login', name: 'login', component: LoginView },
 ]
 
-export default createRouter({
+const router = createRouter({
   history: createWebHistory(),
   routes,
 })
+
+router.beforeEach((to) => {
+  const hasToken = Boolean(localStorage.getItem('geotrip_token'))
+  if (to.path === '/' && !hasToken) {
+    return '/login'
+  }
+  return true
+})
+
+export default router

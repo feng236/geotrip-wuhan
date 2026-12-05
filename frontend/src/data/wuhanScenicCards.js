@@ -1,0 +1,631 @@
+/**
+ * 武汉八大地标真实美景卡片 + 预置 3 日行程与离线矢量成图工具
+ * 图片源自 Wikimedia Commons 开放共享摄影作品（带像素梯度兜底底图）
+ */
+
+export const WUHAN_SCENIC_CARDS = [
+  {
+    id: 'yellow-crane',
+    title: '黄鹤楼公园 · 蛇山飞檐',
+    eyebrow: 'WUCHANG · 千年名楼',
+    subtitle: '登临天下江山第一楼，看龟蛇锁大江与落日熔金',
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/20240621_Yellow_Crane_Tower.jpg?width=960',
+    fallbackGradient: 'linear-gradient(135deg, #5B9BEA 0%, #FBC94B 65%, #FF8A3D 100%)',
+  },
+  {
+    id: 'yangtze-bridge',
+    title: '武汉长江大桥 · 铁虹飞架',
+    eyebrow: 'YANGTZE · 万里长江第一桥',
+    subtitle: '公铁两用钢铁脊梁，傍晚吹江风拍日落与亮灯绿皮火车',
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Wuhan_Yangtze_River_Bridge-1.jpg?width=960',
+    fallbackGradient: 'linear-gradient(135deg, #10223F 0%, #5B9BEA 65%, #FEC19F 100%)',
+  },
+  {
+    id: 'whu-sakura',
+    title: '武汉大学 · 樱花大道',
+    eyebrow: 'LUOJIA · 百年学府春色',
+    subtitle: '老斋舍琉璃碧瓦掩映绯云樱海，珞珈山风最是动人',
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Cherry_Blossom_in_Wuhan_University.jpg?width=960',
+    fallbackGradient: 'linear-gradient(135deg, #FEC19F 0%, #FF8A3D 55%, #5B9BEA 100%)',
+  },
+  {
+    id: 'east-lake',
+    title: '东湖生态绿道 · 听涛帆影',
+    eyebrow: 'EAST LAKE · 城中绿心',
+    subtitle: '百公里环湖绿道骑行，在落雁与磨山之间听浪看晚霞',
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Wuhan_East_Lake_03.jpg?width=960',
+    fallbackGradient: 'linear-gradient(135deg, #2EB886 0%, #5B9BEA 65%, #E3EEFB 100%)',
+  },
+  {
+    id: 'gude-temple',
+    title: '汉口古德寺 · 九座穹顶',
+    eyebrow: 'HANKOU · 东西合璧奇观',
+    subtitle: '哥特尖塔与东南亚浮雕同框，上午斜照光影极具电影感',
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Gude_Temple.jpg?width=960',
+    fallbackGradient: 'linear-gradient(135deg, #FBC94B 0%, #FEC19F 50%, #10223F 100%)',
+  },
+  {
+    id: 'customs-house',
+    title: '江汉关博物馆 · 百年钟声',
+    eyebrow: 'HANKOU · 沿江历史风貌',
+    subtitle: '漫步黎黄陂路老洋房与江汉路，准点聆听长江口岸钟楼',
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/20230208_Hankow_Customs_House.jpg?width=960',
+    fallbackGradient: 'linear-gradient(135deg, #5B9BEA 0%, #10223F 60%, #FF8A3D 100%)',
+  },
+  {
+    id: 'hubei-museum',
+    title: '湖北省博物馆 · 礼乐荆楚',
+    eyebrow: 'WUCHANG · 镇馆双绝',
+    subtitle: '越王勾践剑寒光如昔，曾侯乙编钟一响穿越两千四百年',
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Hubei_Provincial_Museum.JPG?width=960',
+    fallbackGradient: 'linear-gradient(135deg, #10223F 0%, #FBC94B 60%, #FF8A3D 100%)',
+  },
+  {
+    id: 'wuhan-skyline',
+    title: '两江四岸 · 霓虹夜画廊',
+    eyebrow: 'SKYLINE · 汉口江滩夜景',
+    subtitle: '龟山电视塔与两岸楼宇流光共舞，轮渡破浪穿行江心',
+    imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/WuhanSkyline.jpg?width=960',
+    fallbackGradient: 'linear-gradient(135deg, #10223F 0%, #274C85 50%, #FF8A3D 100%)',
+  },
+]
+
+export const DAY_PALETTE = ['#5B9BEA', '#FF8A3D', '#FBC94B', '#2EB886']
+
+export const PRESET_TRIPS = [
+  {
+    id: 'preset-classic',
+    tripId: null,
+    title: '智迹·武汉 3 日过早文化亲子游',
+    planMode: 'spatial_algo',
+    summaryText:
+      '【Day 1 武昌古城线】粮道街过早 → 黄鹤楼 → 湖北省博物馆；【Day 2 汉口风情线】古德寺 → 黎黄陂路 → 汉口江滩；【Day 3 东湖大学线】武汉大学 → 东湖绿道 → 磨山景区（防跨江聚类已将无效过江从 5 次降至 0 次）。',
+    optimizationMetrics: {
+      naiveDistanceKm: 74.6,
+      optimizedDistanceKm: 31.2,
+      distanceReductionPct: 58.2,
+      naiveCrossRiverCount: 5,
+      optimizedCrossRiverCount: 0,
+    },
+    budgetSummary: {
+      totalBudget: 2000,
+      estimatedTotalCost: 970,
+      isOverBudget: false,
+      breakdown: { scenic: 130, food: 60, hotel: 780 },
+    },
+    days: [
+      {
+        dayIndex: 1,
+        dayColor: '#5B9BEA',
+        zoneSummary: '武昌古城片区',
+        dayTitle: '千年名楼与过早烟火',
+        nodes: [
+          {
+            sortOrder: 1,
+            nodeType: 'FOOD',
+            name: '天天红油赵师傅热干面（粮道街店）',
+            address: '武汉市武昌区粮道街139号',
+            zoneCode: 'WUCHANG',
+            location: { lng: 114.310654, lat: 30.54712 },
+            startTime: '08:00',
+            visitDurationMin: 45,
+            ticketPrice: 0,
+            estimatedCost: 25,
+            guideText: '武汉过早顶流，招牌油饼包烧麦配红油热干面，建议 8 点前到店避开长队。',
+            navUri: 'https://uri.amap.com/marker?position=114.310654,30.547120&name=%E8%B5%B5%E5%B8%88%E5%82%85%E7%83%AD%E5%B9%B2%E9%9D%A2',
+            bookingLinks: [{ platform: '美团', url: 'https://www.meituan.com/s/%E6%AD%A6%E6%B1%89%20%E8%B5%B5%E5%B8%88%E5%82%85' }],
+            nextRoute: { durationMin: 13 },
+          },
+          {
+            sortOrder: 2,
+            nodeType: 'SCENIC',
+            name: '黄鹤楼公园',
+            address: '武汉市武昌区蛇山西山坡特1号',
+            zoneCode: 'WUCHANG',
+            location: { lng: 114.302556, lat: 30.544639 },
+            startTime: '09:15',
+            visitDurationMin: 120,
+            ticketPrice: 70,
+            estimatedCost: 70,
+            guideText: '西门进园最省力，主楼配无障碍电梯适合带长辈登高，俯瞰长江大桥全景。',
+            navUri: 'https://uri.amap.com/marker?position=114.302556,30.544639&name=%E9%BB%84%E9%B9%A4%E6%A5%BC%E5%85%AC%E5%9B%AD',
+            bookingLinks: [{ platform: '携程', url: 'https://you.ctrip.com/globalsearch/?keyword=%E9%BB%84%E9%B9%A4%E6%A5%BC' }],
+            nextRoute: { durationMin: 24 },
+          },
+          {
+            sortOrder: 3,
+            nodeType: 'SCENIC',
+            name: '湖北省博物馆',
+            address: '武汉市武昌区东湖路160号',
+            zoneCode: 'WUCHANG',
+            location: { lng: 114.36531, lat: 30.56122 },
+            startTime: '14:00',
+            visitDurationMin: 150,
+            ticketPrice: 0,
+            estimatedCost: 0,
+            guideText: '务必提前在官方小程序预约！重点看越王勾践剑与曾侯乙编钟，周一闭馆。',
+            navUri: 'https://uri.amap.com/marker?position=114.365310,30.561220&name=%E6%B9%96%E5%8C%97%E7%9C%81%E5%8D%9A%E7%89%A9%E9%A6%86',
+            bookingLinks: [],
+            nextRoute: null,
+          },
+        ],
+      },
+      {
+        dayIndex: 2,
+        dayColor: '#FF8A3D',
+        zoneSummary: '汉口江滩片区',
+        dayTitle: '百年租界与两江夜灯',
+        nodes: [
+          {
+            sortOrder: 1,
+            nodeType: 'SCENIC',
+            name: '古德寺',
+            address: '武汉市江岸区工农兵路74号',
+            zoneCode: 'HANKOU',
+            location: { lng: 114.294312, lat: 30.61845 },
+            startTime: '09:30',
+            visitDurationMin: 75,
+            ticketPrice: 0,
+            estimatedCost: 15,
+            guideText: '融合哥特与东南亚雕塑的圆通宝殿极具辨识度，上午顺光出片。',
+            navUri: 'https://uri.amap.com/marker?position=114.294312,30.618450&name=%E5%8F%A4%E5%BE%B7%E5%AF%BA',
+            bookingLinks: [],
+            nextRoute: { durationMin: 16 },
+          },
+          {
+            sortOrder: 2,
+            nodeType: 'SCENIC',
+            name: '黎黄陂路历史风貌街',
+            address: '武汉市江岸区黎黄陂路',
+            zoneCode: 'HANKOU',
+            location: { lng: 114.2995, lat: 30.592 },
+            startTime: '13:30',
+            visitDurationMin: 90,
+            ticketPrice: 0,
+            estimatedCost: 35,
+            guideText: '在巴公房子红砖前打卡拍照，沿街老洋房咖啡馆适合午后小憩。',
+            navUri: 'https://uri.amap.com/marker?position=114.299500,30.592000&name=%E9%BB%8E%E9%BB%84%E9%99%82%E8%B7%AF',
+            bookingLinks: [],
+            nextRoute: { durationMin: 11 },
+          },
+          {
+            sortOrder: 3,
+            nodeType: 'SCENIC',
+            name: '汉口江滩公园',
+            address: '武汉市江岸区沿江大道',
+            zoneCode: 'HANKOU',
+            location: { lng: 114.30711, lat: 30.58821 },
+            startTime: '17:30',
+            visitDurationMin: 100,
+            ticketPrice: 0,
+            estimatedCost: 0,
+            guideText: '平缓江堤步道老少咸宜，晚上 19:00 两江四岸灯光秀准时开启。',
+            navUri: 'https://uri.amap.com/marker?position=114.307110,30.588210&name=%E6%B1%89%E5%8F%A3%E6%B1%9F%E6%BB%A9',
+            bookingLinks: [],
+            nextRoute: null,
+          },
+        ],
+      },
+      {
+        dayIndex: 3,
+        dayColor: '#FBC94B',
+        zoneSummary: '武昌东湖片区',
+        dayTitle: '珞珈校园与东湖骑行',
+        nodes: [
+          {
+            sortOrder: 1,
+            nodeType: 'SCENIC',
+            name: '武汉大学（老斋舍）',
+            address: '武汉市武昌区八一路299号',
+            zoneCode: 'WUCHANG',
+            location: { lng: 114.3645, lat: 30.5363 },
+            startTime: '09:00',
+            visitDurationMin: 110,
+            ticketPrice: 0,
+            estimatedCost: 0,
+            guideText: '沿 108 级台阶登上樱顶，古朴民国建筑群俯瞰东湖一角。',
+            navUri: 'https://uri.amap.com/marker?position=114.364500,30.536300&name=%E6%AD%A6%E6%B1%89%E5%A4%A7%E5%AD%A6',
+            bookingLinks: [],
+            nextRoute: { durationMin: 18 },
+          },
+          {
+            sortOrder: 2,
+            nodeType: 'SCENIC',
+            name: '东湖生态旅游风景区（听涛）',
+            address: '武汉市武昌区沿湖大道16号',
+            zoneCode: 'EAST_LAKE',
+            location: { lng: 114.3885, lat: 30.5682 },
+            startTime: '13:30',
+            visitDurationMin: 120,
+            ticketPrice: 0,
+            estimatedCost: 20,
+            guideText: '梨园广场租赁观光单车，沿最美湖中绿道吹风漫游。',
+            navUri: 'https://uri.amap.com/marker?position=114.388500,30.568200&name=%E4%B8%9C%E6%B9%96%E5%90%AC%E6%B6%9B',
+            bookingLinks: [],
+            nextRoute: { durationMin: 16 },
+          },
+          {
+            sortOrder: 3,
+            nodeType: 'SCENIC',
+            name: '东湖磨山景区',
+            address: '武汉市洪山区鲁磨路665号',
+            zoneCode: 'EAST_LAKE',
+            location: { lng: 114.4121, lat: 30.5468 },
+            startTime: '16:30',
+            visitDurationMin: 120,
+            ticketPrice: 60,
+            estimatedCost: 60,
+            guideText: '乘磨山索道或小滑车上楚天台，可远眺东湖全景与夕阳余晖。',
+            navUri: 'https://uri.amap.com/marker?position=114.412100,30.546800&name=%E4%B8%9C%E6%B9%96%E7%A3%A8%E5%B1%B1',
+            bookingLinks: [{ platform: '美团', url: 'https://www.meituan.com/s/%E4%B8%9C%E6%B9%96%E7%A3%A8%E5%B1%B1' }],
+            nextRoute: null,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'preset-sakura',
+    tripId: null,
+    title: '春季武大东湖赏樱 2 日漫步线',
+    planMode: 'spatial_algo',
+    summaryText:
+      '【Day 1 赏樱专线】武汉大学樱顶 → 东湖绿道骑行 → 磨山夜樱；【Day 2 咖啡江岸线】黎黄陂路老洋房 → 江汉关钟楼。',
+    optimizationMetrics: {
+      naiveDistanceKm: 49.5,
+      optimizedDistanceKm: 16.9,
+      distanceReductionPct: 65.8,
+      naiveCrossRiverCount: 4,
+      optimizedCrossRiverCount: 0,
+    },
+    budgetSummary: {
+      totalBudget: 1500,
+      estimatedTotalCost: 560,
+      isOverBudget: false,
+      breakdown: { scenic: 60, food: 110, hotel: 390 },
+    },
+    days: [
+      {
+        dayIndex: 1,
+        dayColor: '#5B9BEA',
+        zoneSummary: '珞珈-东湖片区',
+        dayTitle: '粉雪樱海与夜樱五重塔',
+        nodes: [
+          {
+            sortOrder: 1,
+            nodeType: 'SCENIC',
+            name: '武汉大学（樱花大道）',
+            address: '武汉市武昌区八一路299号',
+            zoneCode: 'WUCHANG',
+            location: { lng: 114.3645, lat: 30.5363 },
+            startTime: '08:30',
+            visitDurationMin: 120,
+            ticketPrice: 0,
+            estimatedCost: 0,
+            guideText: '建议赶早进校拍无人樱顶台阶，阳光从琉璃瓦一侧洒下。',
+            navUri: 'https://uri.amap.com/marker?position=114.364500,30.536300&name=%E6%AD%A6%E6%B1%89%E5%A4%A7%E5%AD%A6',
+            bookingLinks: [],
+            nextRoute: { durationMin: 18 },
+          },
+          {
+            sortOrder: 2,
+            nodeType: 'SCENIC',
+            name: '东湖生态旅游风景区（听涛）',
+            address: '武汉市武昌区沿湖大道16号',
+            zoneCode: 'EAST_LAKE',
+            location: { lng: 114.3885, lat: 30.5682 },
+            startTime: '13:30',
+            visitDurationMin: 120,
+            ticketPrice: 0,
+            estimatedCost: 20,
+            guideText: '沿湖骑行直达磨山北门，避开鲁磨路春季堵车高峰。',
+            navUri: 'https://uri.amap.com/marker?position=114.388500,30.568200&name=%E4%B8%9C%E6%B9%96%E7%BB%BF%E9%81%93',
+            bookingLinks: [],
+            nextRoute: { durationMin: 15 },
+          },
+          {
+            sortOrder: 3,
+            nodeType: 'SCENIC',
+            name: '东湖磨山樱花园',
+            address: '武汉市洪山区鲁磨路665号',
+            zoneCode: 'EAST_LAKE',
+            location: { lng: 114.4121, lat: 30.5468 },
+            startTime: '16:30',
+            visitDurationMin: 130,
+            ticketPrice: 60,
+            estimatedCost: 60,
+            guideText: '世界三大赏樱胜地之一，推荐留到亮灯后拍五重塔夜樱。',
+            navUri: 'https://uri.amap.com/marker?position=114.412100,30.546800&name=%E7%A3%A8%E5%B1%B1%E6%A8%B1%E8%8A%B1%E5%9B%AD',
+            bookingLinks: [{ platform: '美团', url: 'https://www.meituan.com/s/%E7%A3%A8%E5%B1%B1%E6%A8%B1%E8%8A%B1%E5%9B%AD' }],
+            nextRoute: null,
+          },
+        ],
+      },
+      {
+        dayIndex: 2,
+        dayColor: '#FF8A3D',
+        zoneSummary: '汉口老租界',
+        dayTitle: '黎黄陂路咖啡与江汉关',
+        nodes: [
+          {
+            sortOrder: 1,
+            nodeType: 'SCENIC',
+            name: '黎黄陂路历史风貌街',
+            address: '武汉市江岸区黎黄陂路',
+            zoneCode: 'HANKOU',
+            location: { lng: 114.2995, lat: 30.592 },
+            startTime: '10:00',
+            visitDurationMin: 90,
+            ticketPrice: 0,
+            estimatedCost: 45,
+            guideText: '打卡巴公房子三角形街角，沿街老洋房独立书店与咖啡店林立。',
+            navUri: 'https://uri.amap.com/marker?position=114.299500,30.592000&name=%E9%BB%8E%E9%BB%84%E9%99%82%E8%B7%AF',
+            bookingLinks: [],
+            nextRoute: { durationMin: 12 },
+          },
+          {
+            sortOrder: 2,
+            nodeType: 'SCENIC',
+            name: '江汉关博物馆',
+            address: '武汉市江汉区沿江大道129号',
+            zoneCode: 'HANKOU',
+            location: { lng: 114.2925, lat: 30.5798 },
+            startTime: '14:00',
+            visitDurationMin: 110,
+            ticketPrice: 0,
+            estimatedCost: 45,
+            guideText: '顺着江汉路步行街直抵江边钟楼，傍晚可乘 1.5 元两江轮渡过江。',
+            navUri: 'https://uri.amap.com/marker?position=114.292500,30.579800&name=%E6%B1%9F%E6%B1%89%E5%85%B3',
+            bookingLinks: [],
+            nextRoute: null,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'preset-soldier',
+    tripId: null,
+    title: '武汉三镇精华特种兵 2 日线',
+    planMode: 'spatial_algo',
+    summaryText:
+      '【Day 1 汉阳汉口穿江线】晴川阁 → 江汉关 → 汉口江滩；【Day 2 武昌文脉线】粮道街 → 昙华林 → 湖北省博物馆。',
+    optimizationMetrics: {
+      naiveDistanceKm: 54.2,
+      optimizedDistanceKm: 23.6,
+      distanceReductionPct: 56.5,
+      naiveCrossRiverCount: 5,
+      optimizedCrossRiverCount: 1,
+    },
+    budgetSummary: {
+      totalBudget: 1200,
+      estimatedTotalCost: 495,
+      isOverBudget: false,
+      breakdown: { scenic: 0, food: 105, hotel: 390 },
+    },
+    days: [
+      {
+        dayIndex: 1,
+        dayColor: '#5B9BEA',
+        zoneSummary: '汉阳-汉口连线',
+        dayTitle: '晴川阁对望黄鹤楼',
+        nodes: [
+          {
+            sortOrder: 1,
+            nodeType: 'SCENIC',
+            name: '晴川阁',
+            address: '武汉市汉阳区洗马长街86号',
+            zoneCode: 'HANYANG',
+            location: { lng: 114.2812, lat: 30.5562 },
+            startTime: '09:00',
+            visitDurationMin: 80,
+            ticketPrice: 0,
+            estimatedCost: 0,
+            guideText: '免费刷身份证入园，铁门关下可拍黄鹤楼、长江大桥与江水同框。',
+            navUri: 'https://uri.amap.com/marker?position=114.281200,30.556200&name=%E6%99%B4%E5%B7%9D%E9%98%81',
+            bookingLinks: [],
+            nextRoute: { durationMin: 16 },
+          },
+          {
+            sortOrder: 2,
+            nodeType: 'SCENIC',
+            name: '江汉关博物馆',
+            address: '武汉市江汉区沿江大道129号',
+            zoneCode: 'HANKOU',
+            location: { lng: 114.2925, lat: 30.5798 },
+            startTime: '11:30',
+            visitDurationMin: 100,
+            ticketPrice: 0,
+            estimatedCost: 45,
+            guideText: '逛水塔美食街与百年老街，顺路打卡江汉关钟楼。',
+            navUri: 'https://uri.amap.com/marker?position=114.292500,30.579800&name=%E6%B1%9F%E6%B1%89%E5%85%B3',
+            bookingLinks: [],
+            nextRoute: { durationMin: 10 },
+          },
+          {
+            sortOrder: 3,
+            nodeType: 'SCENIC',
+            name: '汉口江滩公园',
+            address: '武汉市江岸区沿江大道',
+            zoneCode: 'HANKOU',
+            location: { lng: 114.30711, lat: 30.58821 },
+            startTime: '17:30',
+            visitDurationMin: 90,
+            ticketPrice: 0,
+            estimatedCost: 0,
+            guideText: '吹江风看晚霞倒映江面。',
+            navUri: 'https://uri.amap.com/marker?position=114.307110,30.588210&name=%E6%B1%89%E5%8F%A3%E6%B1%9F%E6%BB%A9',
+            bookingLinks: [],
+            nextRoute: null,
+          },
+        ],
+      },
+      {
+        dayIndex: 2,
+        dayColor: '#FF8A3D',
+        zoneSummary: '武昌古城线',
+        dayTitle: '昙华林城墙与楚韵宝藏',
+        nodes: [
+          {
+            sortOrder: 1,
+            nodeType: 'FOOD',
+            name: '天天红油赵师傅热干面（粮道街店）',
+            address: '武汉市武昌区粮道街139号',
+            zoneCode: 'WUCHANG',
+            location: { lng: 114.310654, lat: 30.54712 },
+            startTime: '08:00',
+            visitDurationMin: 45,
+            ticketPrice: 0,
+            estimatedCost: 25,
+            guideText: '过早后北行 5 分钟即进入昙华林历史老街。',
+            navUri: 'https://uri.amap.com/marker?position=114.310654,30.547120&name=%E8%B5%B5%E5%B8%88%E5%82%85',
+            bookingLinks: [],
+            nextRoute: { durationMin: 8 },
+          },
+          {
+            sortOrder: 2,
+            nodeType: 'SCENIC',
+            name: '昙华林历史文化街区',
+            address: '武汉市武昌区粮道街昙华林',
+            zoneCode: 'WUCHANG',
+            location: { lng: 114.3128, lat: 30.5522 },
+            startTime: '09:30',
+            visitDurationMin: 90,
+            ticketPrice: 0,
+            estimatedCost: 35,
+            guideText: '登上山顶城墙观景台可远眺黄鹤楼飞檐。',
+            navUri: 'https://uri.amap.com/marker?position=114.312800,30.552200&name=%E6%98%99%E5%8D%8E%E6%9E%97',
+            bookingLinks: [],
+            nextRoute: { durationMin: 22 },
+          },
+          {
+            sortOrder: 3,
+            nodeType: 'SCENIC',
+            name: '湖北省博物馆',
+            address: '武汉市武昌区东湖路160号',
+            zoneCode: 'WUCHANG',
+            location: { lng: 114.36531, lat: 30.56122 },
+            startTime: '14:00',
+            visitDurationMin: 150,
+            ticketPrice: 0,
+            estimatedCost: 0,
+            guideText: '留足一下午慢赏曾侯乙编钟与竹简文物。',
+            navUri: 'https://uri.amap.com/marker?position=114.365310,30.561220&name=%E6%B9%96%E5%8C%97%E7%9C%81%E5%8D%9A%E7%89%A9%E9%A6%86',
+            bookingLinks: [],
+            nextRoute: null,
+          },
+        ],
+      },
+    ],
+  },
+]
+
+const ZONES = [
+  { name: '汉口江滩片区', fill: '#EDF6FF', pts: [[114.242, 30.569], [114.294, 30.567], [114.344, 30.602], [114.344, 30.636], [114.242, 30.636]] },
+  { name: '汉阳古城片区', fill: '#FFFBE6', pts: [[114.243, 30.514], [114.281, 30.514], [114.281, 30.56], [114.243, 30.56]] },
+  { name: '武昌古城片区', fill: '#FFF5EB', pts: [[114.29, 30.506], [114.374, 30.506], [114.374, 30.584], [114.324, 30.584], [114.29, 30.554]] },
+  { name: '东湖生态片区', fill: '#ECFAF3', pts: [[114.378, 30.526], [114.432, 30.526], [114.432, 30.602], [114.378, 30.602]] },
+]
+const YANGTZE = [[114.236, 30.498], [114.282, 30.543], [114.293, 30.563], [114.316, 30.586], [114.365, 30.632]]
+const HAN = [[114.236, 30.571], [114.267, 30.566], [114.284, 30.563]]
+
+function proj(lng, lat, bounds, w, h, pad = 54) {
+  const spanX = Math.max(bounds.maxLng - bounds.minLng, 0.04)
+  const spanY = Math.max(bounds.maxLat - bounds.minLat, 0.04)
+  const x = pad + ((lng - bounds.minLng) / spanX) * (w - pad * 2)
+  const y = h - pad - ((lat - bounds.minLat) / spanY) * (h - pad * 2)
+  return [Math.round(x * 10) / 10, Math.round(y * 10) / 10]
+}
+
+function esc(s) {
+  return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+}
+
+/**
+ * 纯前端生成武汉三镇离线矢量地图 / 仿高德离线预览 SVG（全部硬编码色值，直接支持导出 .svg）
+ */
+export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, selectedKey = '' } = {}) {
+  const w = 900
+  const h = 560
+  const bounds = { minLng: 114.234, maxLng: 114.444, minLat: 30.494, maxLat: 30.642 }
+  const isAmap = mode === 'amap'
+  const parts = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="display:block; background:${isAmap ? '#F9FCFF' : '#E3EEFB'};">`,
+  ]
+  parts.push(`<rect width="${w}" height="${h}" fill="${isAmap ? '#F9FCFF' : '#E3EEFB'}"/>`)
+
+  if (isAmap) {
+    for (let gx = 45; gx < w; gx += 68) {
+      parts.push(`<line x1="${gx}" y1="0" x2="${gx}" y2="${h}" stroke="#E6F0FA" stroke-width="1.5"/>`)
+    }
+    for (let gy = 45; gy < h; gy += 68) {
+      parts.push(`<line x1="0" y1="${gy}" x2="${w}" y2="${gy}" stroke="#E6F0FA" stroke-width="1.5"/>`)
+    }
+    const [elx, ely] = proj(114.402, 30.562, bounds, w, h)
+    parts.push(`<rect x="${elx - 68}" y="${ely - 52}" width="136" height="104" fill="#E3F5EB"/>`)
+    parts.push(`<rect x="${elx - 44}" y="${ely - 30}" width="88" height="58" fill="#BFE0FF"/>`)
+    parts.push(`<text x="${elx}" y="${ely + 4}" font-size="12" fill="#5E6E8F" text-anchor="middle">东湖</text>`)
+    parts.push(`<polyline points="60,295 275,305 450,248 820,275" fill="none" stroke="#FFFFFF" stroke-width="8"/>`)
+    parts.push(`<polyline points="60,295 275,305 450,248 820,275" fill="none" stroke="#FFE3A3" stroke-width="2.5"/>`)
+    parts.push(`<polyline points="330,45 335,255 315,500" fill="none" stroke="#FFFFFF" stroke-width="8"/>`)
+    parts.push(`<polyline points="330,45 335,255 315,500" fill="none" stroke="#FFE3A3" stroke-width="2.5"/>`)
+  } else {
+    ZONES.forEach((z) => {
+      const ptsStr = z.pts.map((pt) => proj(pt[0], pt[1], bounds, w, h).join(',')).join(' ')
+      parts.push(`<polygon points="${ptsStr}" fill="${z.fill}" stroke="#10223F" stroke-width="2" stroke-linejoin="round"/>`)
+      const cx = z.pts.reduce((s, p) => s + p[0], 0) / z.pts.length
+      const cy = z.pts.reduce((s, p) => s + p[1], 0) / z.pts.length
+      const [px, py] = proj(cx, cy, bounds, w, h)
+      parts.push(`<text x="${px}" y="${py}" font-size="12" font-weight="bold" fill="#5E6E8F" text-anchor="middle">${z.name}</text>`)
+    })
+    const [elx, ely] = proj(114.402, 30.562, bounds, w, h)
+    parts.push(`<rect x="${elx - 42}" y="${ely - 26}" width="84" height="52" rx="6" fill="#BFE0FF" stroke="#10223F" stroke-width="2"/>`)
+  }
+
+  ;[YANGTZE, HAN].forEach((river) => {
+    const rPts = river.map((pt) => proj(pt[0], pt[1], bounds, w, h).join(',')).join(' ')
+    parts.push(`<polyline points="${rPts}" fill="none" stroke="#9ACBFF" stroke-width="${isAmap ? 22 : 20}" stroke-linecap="round"/>`)
+    parts.push(`<polyline points="${rPts}" fill="none" stroke="#C5E3FF" stroke-width="${isAmap ? 16 : 14}" stroke-linecap="round"/>`)
+  })
+
+  const [br1x, br1y] = proj(114.281, 30.551, bounds, w, h)
+  const [br2x, br2y] = proj(114.294, 30.546, bounds, w, h)
+  parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#10223F" stroke-width="6"/>`)
+  parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#FBC94B" stroke-width="2.5" stroke-dasharray="4 4"/>`)
+
+  ;(trip?.days || []).forEach((day, dIdx) => {
+    const color = day.dayColor || DAY_PALETTE[dIdx % DAY_PALETTE.length]
+    const dimmed = focusDayIndex !== null && focusDayIndex !== day.dayIndex
+    const opacity = dimmed ? 0.25 : 1
+    const coords = (day.nodes || []).map((n) => proj(n.location.lng, n.location.lat, bounds, w, h))
+
+    if (coords.length >= 2) {
+      const ptsJoin = coords.map((p) => p.join(',')).join(' ')
+      parts.push(`<polyline points="${ptsJoin}" fill="none" stroke="#10223F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="${opacity}"/>`)
+      parts.push(`<polyline points="${ptsJoin}" fill="none" stroke="${color}" stroke-width="3.5" ${isAmap ? '' : 'stroke-dasharray="9 6"'} stroke-linecap="round" opacity="${opacity}"/>`)
+    }
+
+    ;(day.nodes || []).forEach((node, nIdx) => {
+      const [cx, cy] = coords[nIdx]
+      const key = `${day.dayIndex}-${nIdx + 1}`
+      const active = selectedKey === key
+      const shortName = node.name.split('（')[0].slice(0, 7)
+      const tagText = `D${day.dayIndex}-${nIdx + 1} ${shortName}`
+      const tagW = Math.max(88, [...tagText].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 12.5 : 7.5), 0) + 14)
+      const labelY = nIdx % 2 === 0 ? cy + 26 : cy - 20
+
+      parts.push(`<g class="svg-node" data-day="${day.dayIndex}" data-order="${nIdx + 1}" style="cursor:pointer; opacity:${opacity}">`)
+      if (active) {
+        parts.push(`<rect x="${cx - 16}" y="${cy - 16}" width="32" height="32" rx="8" fill="none" stroke="#FF8A3D" stroke-width="3"/>`)
+      }
+      parts.push(`<rect x="${cx - 11}" y="${cy - 11}" width="22" height="22" rx="6" fill="${color}" stroke="#10223F" stroke-width="2"/>`)
+      parts.push(`<text x="${cx}" y="${cy + 4}" font-size="12" font-weight="bold" fill="#FFFFFF" text-anchor="middle">${nIdx + 1}</text>`)
+      parts.push(`<rect x="${cx - tagW / 2}" y="${labelY - 11}" width="${tagW}" height="19" rx="5" fill="${active ? '#FBC94B' : '#FFFFFF'}" stroke="#10223F" stroke-width="1.5"/>`)
+      parts.push(`<text x="${cx}" y="${labelY + 2}" font-size="12" font-weight="bold" fill="#10223F" text-anchor="middle">${esc(tagText)}</text>`)
+      parts.push(`</g>`)
+    })
+  })
+
+  parts.push(`</svg>`)
+  return parts.join('\n')
+}

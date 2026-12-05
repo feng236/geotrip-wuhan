@@ -1,0 +1,193 @@
+@font-face {
+  font-family: "Press Start 2P";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/pressstart2p/v16/e3t4euO8T-267oIAQAu6jDQyK3nVivM.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2") format("woff2");
+}
+
+:root {
+  --bg: #E3EEFB;
+  --dot: #C3D7F2;
+  --ink: #10223F;
+  --muted: #5E6E8F;
+  --accent: #FF8A3D;
+  --sky: #5B9BEA;
+  --peach: #FEC19F;
+  --sun: #FBC94B;
+  --mint: #2EB886;
+  --edge: clamp(16px, 2.12vw, 32px);
+  --px-font: "Press Start 2P", "Courier New", monospace;
+  --sans-font: "Inter", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dot-grid {
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.px-mono {
+  font-family: var(--px-font);
+}
+
+.px-card {
+  background: #FFFFFF;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+.px-card-sm {
+  background: #FFFFFF;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.px-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--sans-font);
+  font-weight: 700;
+  border: 3px solid var(--ink);
+  border-radius: 9999px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.px-pill-btn:hover:not(:disabled) {
+  transform: translate(-3px, -3px);
+  box-shadow: 5px 5px 0 var(--ink);
+}
+
+.px-pill-btn:active:not(:disabled) {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
+.px-pill-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.px-pill-orange {
+  background: var(--accent);
+  color: #0b1830;
+}
+
+.px-pill-yellow {
+  background: var(--sun);
+  color: var(--ink);
+}
+
+.px-pill-sky {
+  background: var(--sky);
+  color: #FFFFFF;
+}
+
+.px-pill-peach {
+  background: var(--peach);
+  color: var(--ink);
+}
+
+.px-pill-white {
+  background: #FFFFFF;
+  color: var(--ink);
+}
+
+.px-pill-ink {
+  background: var(--ink);
+  color: #FFFFFF;
+}
+
+/* 像素滚动条 */
+.px-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.px-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.px-scroll::-webkit-scrollbar-thumb {
+  background: rgba(16, 34, 63, 0.25);
+  border-radius: 9999px;
+}
+.px-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--ink);
+}
+
+/* Element Plus 统一融合 Ren Halloway 粗边风格 */
+.el-input__wrapper,
+.el-textarea__inner {
+  border: 2px solid var(--ink) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  background-color: #FFFFFF !important;
+  color: var(--ink) !important;
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 2px rgba(91, 155, 234, 0.35) !important;
+}
+
+.el-slider__bar {
+  background-color: var(--sky) !important;
+}
+
+.el-slider__button {
+  border: 2px solid var(--ink) !important;
+  background-color: var(--sun) !important;
+}
+
+.el-radio-button__inner {
+  border-color: var(--ink) !important;
+  font-weight: 600 !important;
+  color: var(--ink) !important;
+}
+
+.el-radio-button__original-radio:checked + .el-radio-button__inner {
+  background-color: var(--ink) !important;
+  border-color: var(--ink) !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
