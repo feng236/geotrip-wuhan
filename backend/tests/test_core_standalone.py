@@ -18,10 +18,8 @@ from app.agent_service.travelogue_extractor import (  # noqa: E402
 )
 from app.core.deeplink import build_amap_marker_uri, build_amap_nav_uri, build_ota_booking_links  # noqa: E402
 from app.core.exporter import export_trip_to_svg, export_trip_to_text  # noqa: E402
-from app.schemas.spatial import PoiNodeInput  # noqa: E402
 from app.spatial_engine.scheduler import plan_multi_day_trip, score_and_filter_pois  # noqa: E402
 from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg  # noqa: E402
-from app.spatial_engine.wuhan_geo import build_zone_summary, count_cross_river  # noqa: E402
 
 
 class TestCoreStandalone(unittest.TestCase):
@@ -56,9 +54,7 @@ class TestCoreStandalone(unittest.TestCase):
 
     def test_builtin_vector_map_and_exports(self) -> None:
         pois = load_seed_pois()
-        self.assertGreaterEqual(len(pois), 50)
-        categories = {p["category"] for p in pois}
-        self.assertTrue({"SCENIC", "FOOD", "BREAKFAST", "HOTEL"} <= categories)
+        self.assertGreaterEqual(len(pois), 26)
         geojson = build_wuhan_vector_geojson(pois)
         self.assertEqual(geojson["type"], "FeatureCollection")
         self.assertGreater(len(geojson["features"]), 30)
@@ -112,31 +108,6 @@ class TestCoreStandalone(unittest.TestCase):
         self.assertIn("湖北省博物馆", extracted)
         self.assertIn("黄鹤楼公园", extracted)
         self.assertIn("汉口江滩公园", extracted)
-
-    def test_poi_input_alias_and_zone_summary(self) -> None:
-        """vector-map 下划线结构可直接回传 /plan-route；片区摘要输出中文名与跨江次数."""
-        node = PoiNodeInput(
-            **{
-                "name": "黄鹤楼公园",
-                "lng": 114.302556,
-                "lat": 30.544639,
-                "category": "SCENIC",
-                "ticket_price": 70.0,
-                "visit_duration_min": 120,
-                "avg_cost": 70.0,
-                "guide_text": "西门进可乘电梯",
-            }
-        )
-        self.assertEqual(node.ticketPrice, 70.0)
-        self.assertEqual(node.visitDurationMin, 120)
-        self.assertEqual(node.nodeType, "SCENIC")
-        self.assertEqual(node.guideText, "西门进可乘电梯")
-
-        hankou = {"name": "汉口江滩公园", "lng": 114.307110, "lat": 30.588210}
-        wuchang = {"name": "黄鹤楼公园", "lng": 114.302556, "lat": 30.544639}
-        self.assertEqual(count_cross_river([hankou, wuchang]), 1)
-        self.assertEqual(count_cross_river([wuchang, wuchang]), 0)
-        self.assertEqual(build_zone_summary([hankou, wuchang]), "汉口租界江滩片区 / 武昌古城片区（1次跨江）")
 
 
 if __name__ == "__main__":

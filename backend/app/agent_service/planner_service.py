@@ -14,7 +14,6 @@ from app.agent_service.travelogue_extractor import extract_alias_candidates_fall
 from app.core.deeplink import build_amap_marker_uri, build_ota_booking_links  # noqa: E402
 from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
 from app.spatial_engine.vector_map import DAY_COLORS, render_route_svg  # noqa: E402
-from app.spatial_engine.wuhan_geo import build_zone_summary, count_cross_river  # noqa: E402
 
 
 def _assemble_formatted_days(
@@ -89,14 +88,14 @@ def _assemble_formatted_days(
                 }
             )
 
-        zone_summary = build_zone_summary(out_nodes)
+        zones = sorted({n["zoneCode"] for n in out_nodes if n.get("zoneCode")})
+        zone_summary = f"{' / '.join(zones) or '武汉'}片区"
         summary_lines.append(f"【Day {d_idx} {zone_summary}】{' → '.join(day_names)}")
         formatted_days.append(
             {
                 "dayIndex": d_idx,
                 "dayColor": color,
                 "zoneSummary": zone_summary,
-                "crossRiverCount": count_cross_river(out_nodes),
                 "nodes": out_nodes,
             }
         )

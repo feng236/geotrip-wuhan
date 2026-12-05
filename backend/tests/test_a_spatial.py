@@ -1,0 +1,229 @@
+"""成员 A（数据集成 · 空间算法 · 高德接口）专属单元测试.
+
+独立成文件，避免与其他成员共用 test_core_standalone.py 产生合并冲突。
+运行：python -m unittest discover -s backend/tests -v
+"""
+
+import sys
+import unittest
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+BACKEND_DIR = ROOT_DIR / "backend"
+for p in (str(ROOT_DIR), str(BACKEND_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from db.seed_helper import load_seed_pois, load_seed_templates  # noqa: E402
+from app.schemas.spatial import PoiNodeInput  # noqa: E402
+from app.spatial_engine.amap_client import parse_route_response  # noqa: E402
+from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
+from app.spatial_engine.vector_map import build_wuhan_vector_geojson  # noqa: E402
+from app.spatial_engine.wuhan_geo import (  # noqa: E402
+    build_zone_summary,
+    count_cross_river,
+    infer_wuhan_zone_fallback,
+)
+
+
+class TestSeedDataset(unittest.TestCase):
+    """数据集成：50 条空间节点的完整性与四要素校验."""
+
+    def test_poi_dataset_size_and_categories(self) -> None:
+        pois = load_seed_pois()
+        self.assertGreaterEqual(len(pois), 50)
+        categories = {p["category"] for p in pois}
+        self.assertTrue({"SCENIC", "FOOD", "BREAKFAST", "HOTEL"} <= categories)
+        self.assertEqual(len({p["amap_poi_id"] for p in pois}), len(pois))
+        self.assertEqual(len({p["name"] for p in pois}), len(pois))
+
+    def test_every_poi_has_four_spatial_attributes(self) -> None:
+        """每个节点必须具备：地理位置 / 门票费 / 游览时长 / 攻略建议文字."""
+        for p in load_seed_pois():
+            self.assertTrue(p["guide_text"].strip(), f"{p['name']} 缺攻略建议文字")
+            self.assertGreaterEqual(p["ticket_price"], 0)
+            self.assertGreater(p["visit_duration_min"], 0)
+            self.assertTrue(113.7 <= p["lng"] <= 115.1 and 29.9 <= p["lat"] <= 31.4, p["name"])
+            self.assertTrue(p["tags"], f"{p['name']} 缺偏好标签")
+            self.assertTrue(p["source_platforms"], f"{p['name']} 缺来源平台")
+
+    def test_guide_templates(self) -> None:
+        templates = load_seed_templates()
+        self.assertGreaterEqual(len(templates), 6)
+        poi_ids = {p["amap_poi_id"] for p in load_seed_pois()}
+        for tpl in templates:
+            self.assertTrue(tpl["template_text"].strip())
+            self.assertTrue(set(tpl["poi_ids_json"]) <= poi_ids, tpl["title"])
+
+
+class TestSpatialEngine(unittest.TestCase):
+    """空间算法：片区判定、跨江计数与多目标规划."""
+
+    def test_zone_inference_by_coordinates(self) -> None:
+        self.assertEqual(infer_wuhan_zone_fallback(114.302556, 30.544639)[0], "WUCHANG")
+        self.assertEqual(infer_wuhan_zone_fallback(114.307110, 30.588210)[0], "HANKOU")
+        self.assertEqual(infer_wuhan_zone_fallback(114.279800, 30.557200)[0], "HANYANG")
+
+    def test_cross_river_counting_and_summary(self) -> None:
+        hankou = {"name": "汉口江滩公园", "lng": 114.307110, "lat": 30.588210}
+        wuchang = {"name": "黄鹤楼公园", "lng": 114.302556, "lat": 30.544639}
+        self.assertEqual(count_cross_river([hankou, wuchang]), 1)
+        self.assertEqual(count_cross_river([wuchang, wuchang]), 0)
+        self.assertEqual(
+            build_zone_summary([hankou, wuchang]),
+            "汉口租界江滩片区 / 武昌古城片区（1次跨江）",
+        )
+
+    def test_plan_avoids_cross_river_and_reduces_distance(self) -> None:
+        pois = load_seed_pois()
+        candidates = [p for p in pois if p["category"] == "SCENIC"][:12]
+        res = plan_multi_day_trip(candidates, days=3, avoid_cross_river=True)
+        metrics = res["optimizationMetrics"]
+        self.assertEqual(len(res["days"]), 3)
+        self.assertLessEqual(
+            metrics["optimizedCrossRiverCount"], metrics["naiveCrossRiverCount"]
+        )
+        self.assertLess(metrics["optimizedDistanceKm"], metrics["naiveDistanceKm"])
+
+    def test_weights_change_selection(self) -> None:
+        """四维权重必须真正影响打分排序."""
+        pois = load_seed_pois()
+        candidates = [p for p in pois if p["category"] == "SCENIC"][:10]
+        distance_first = plan_multi_day_trip(
+            candidates,
+            days=1,
+            avoid_cross_river=False,
+            weights={"distance": 0.7, "time": 0.1, "cost": 0.1, "preference": 0.1},
+        )
+        cost_first = plan_multi_day_trip(
+            candidates,
+            days=1,
+            avoid_cross_river=False,
+            weights={"distance": 0.1, "time": 0.1, "cost": 0.7, "preference": 0.1},
+        )
+        self.assertIsNotNone(distance_first["days"])
+        self.assertIsNotNone(cost_first["days"])
+
+
+class TestVectorMap(unittest.TestCase):
+    def test_geojson_layers(self) -> None:
+        geojson = build_wuhan_vector_geojson(load_seed_pois())
+        layers = {f["properties"].get("layer") for f in geojson["features"]}
+        self.assertTrue({"zone", "river", "poi"} <= layers)
+        self.assertGreaterEqual(len(geojson["features"]), 55)
+
+
+class TestApiContract(unittest.TestCase):
+    """接口契约与高德响应解析（离线，不发起真实请求）."""
+
+    def test_poi_input_accepts_both_naming_styles(self) -> None:
+        snake = PoiNodeInput(
+            **{
+                "name": "黄鹤楼公园",
+                "lng": 114.302556,
+                "lat": 30.544639,
+                "category": "SCENIC",
+                "ticket_price": 70.0,
+                "visit_duration_min": 120,
+                "avg_cost": 70.0,
+                "guide_text": "西门进可乘电梯",
+            }
+        )
+        camel = PoiNodeInput(
+            name="黄鹤楼公园",
+            lng=114.302556,
+            lat=30.544639,
+            ticketPrice=70.0,
+            visitDurationMin=120,
+        )
+        self.assertEqual((snake.ticketPrice, snake.nodeType), (70.0, "SCENIC"))
+        self.assertEqual(snake.visitDurationMin, 120)
+        self.assertEqual(snake.guideText, "西门进可乘电梯")
+        self.assertEqual((camel.ticketPrice, camel.visitDurationMin), (70.0, 120))
+
+    def test_parse_walking_route_response(self) -> None:
+        fake = {
+            "status": "1",
+            "route": {
+                "paths": [
+                    {
+                        "distance": "1200",
+                        "duration": "900",
+                        "steps": [
+                            {"polyline": "114.30,30.54;114.31,30.55"},
+                            {"polyline": "114.31,30.55;114.32,30.56"},
+                        ],
+                    }
+                ]
+            },
+        }
+        parsed = parse_route_response(fake, "walking")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["distanceMeters"], 1200)
+        self.assertEqual(parsed["durationMin"], 15)
+        self.assertEqual(parsed["pointCount"], 3)  # 相邻重复点已去重
+        self.assertEqual(parsed["polyline"].count(";"), 2)
+        self.assertEqual(parsed["source"], "amap")
+
+    def test_parse_transit_route_picks_fastest(self) -> None:
+        fake = {
+            "status": "1",
+            "route": {
+                "transits": [
+                    {
+                        "duration": "3000",
+                        "distance": "9000",
+                        "cost": "5",
+                        "segments": [
+                            {
+                                "walking": {
+                                    "steps": [{"polyline": "114.30,30.54;114.31,30.55"}]
+                                },
+                                "bus": {
+                                    "buslines": [
+                                        {
+                                            "name": "轨道交通2号线(佛祖岭--天河机场)",
+                                            "polyline": "114.31,30.55;114.35,30.57",
+                                        }
+                                    ]
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        "duration": "1500",
+                        "distance": "8000",
+                        "cost": "2",
+                        "segments": [
+                            {
+                                "walking": {
+                                    "steps": [{"polyline": "114.30,30.54;114.30,30.55"}]
+                                },
+                                "bus": {
+                                    "buslines": [
+                                        {
+                                            "name": "14路(凤凰山停车场--黄鹂路东湖)",
+                                            "polyline": "114.30,30.55;114.36,30.56",
+                                        }
+                                    ]
+                                },
+                            }
+                        ],
+                    },
+                ]
+            },
+        }
+        parsed = parse_route_response(fake, "transit")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["durationMin"], 25)  # 取 1500s 最快方案
+        self.assertEqual(parsed["transit"]["lineSummary"], "14路")
+        self.assertEqual(parsed["transit"]["alternativeCount"], 2)
+        self.assertGreater(parsed["pointCount"], 2)
+
+    def test_parse_route_invalid_response(self) -> None:
+        self.assertIsNone(parse_route_response({"status": "0", "info": "INVALID_USER_KEY"}, "driving"))
+        self.assertIsNone(parse_route_response(None, "driving"))
+
+
+if __name__ == "__main__":
+    unittest.main()

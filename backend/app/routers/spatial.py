@@ -19,9 +19,22 @@ from app.schemas.spatial import AmapRouteRequest, PlanRouteRequest  # noqa: E402
 from app.spatial_engine.amap_client import AmapClient  # noqa: E402
 from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
 from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg  # noqa: E402
+from app.spatial_engine.wuhan_geo import build_zone_summary, count_cross_river  # noqa: E402
 from app.spatial_engine.zone_service import find_nearby_food_postgis  # noqa: E402
 
 router = APIRouter(prefix="/api/spatial", tags=["数据集成·内置规划·高德路线"])
+
+
+def _apply_zone_summary(assembled: Dict[str, Any]) -> None:
+    """把分天结果里的片区摘要改写为中文片区名 + 当日跨江次数（收口在 A 侧，不改 B 的组装模块）."""
+    summary_lines: List[str] = []
+    for day in assembled.get("days", []):
+        nodes = day.get("nodes", [])
+        day["zoneSummary"] = build_zone_summary(nodes)
+        day["crossRiverCount"] = count_cross_river(nodes)
+        names = " → ".join(n.get("name", "") for n in nodes)
+        summary_lines.append(f"【Day {day['dayIndex']} {day['zoneSummary']}】{names}")
+    assembled["summaryText"] = "\n".join(summary_lines)
 
 
 @router.get("/vector-map", response_model=ApiResponse[Dict[str, Any]])
@@ -53,6 +66,7 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
         max_budget=payload.maxBudget,
     )
     assembled = _assemble_formatted_days(planned["days"], transport_mode=payload.transportMode)
+    _apply_zone_summary(assembled)
     svg_str = render_route_svg(assembled["days"], title=f"内置多目标优化 · 武汉 {len(assembled['days'])} 日游")
     return ApiResponse(
         data={
