@@ -159,13 +159,23 @@ def render_route_svg(
             loc = node.get("location") or node
             all_pts.append((float(loc["lng"]), float(loc["lat"])))
 
+    # 取景范围必须同时包含底图片区与两江水系，否则只按景点算会把底图裁到画布外
+    zone_pts: List[Tuple[float, float]] = [
+        (float(pt[0]), float(pt[1]))
+        for zone in WUHAN_ZONE_POLYGONS
+        for pt in zone["coords"][0]
+    ]
+    zone_pts += [(float(c[0]), float(c[1])) for c in YANGTZE_RIVER_COORDS]
+    zone_pts += [(float(c[0]), float(c[1])) for c in HAN_RIVER_COORDS]
+
     if all_pts:
-        lngs = [p[0] for p in all_pts]
-        lats = [p[1] for p in all_pts]
-        min_lng = min(min(lngs) - 0.025, 114.25)
-        max_lng = max(max(lngs) + 0.025, 114.43)
-        min_lat = min(min(lats) - 0.020, 30.51)
-        max_lat = max(max(lats) + 0.020, 30.63)
+        frame_pts = all_pts + zone_pts
+        lngs = [p[0] for p in frame_pts]
+        lats = [p[1] for p in frame_pts]
+        min_lng = min(lngs) - 0.012
+        max_lng = max(lngs) + 0.012
+        min_lat = min(lats) - 0.010
+        max_lat = max(lats) + 0.010
     else:
         min_lng, max_lng, min_lat, max_lat = 114.24, 114.45, 30.50, 30.64
 
