@@ -84,6 +84,29 @@ class TestIntent(unittest.TestCase):
         self.assertEqual(intent.total_budget, 1600)
 
 
+class TestSpatialAdapter(unittest.TestCase):
+    def test_enriches_nodes_mounted_by_a_without_mutating_result(self):
+        added = {"name": "挂载餐饮", "lng": 114.31, "lat": 30.55, "category": "FOOD"}
+        original = {"days": [[added]], "optimizationMetrics": {"algorithm": "A"}}
+        with patch.object(service, "plan_multi_day_trip", return_value=original):
+            days, metrics = service._spatial([added], TravelIntent(days=2), None, [])
+        self.assertTrue(days[0][0]["riverBank"])
+        self.assertTrue(days[0][0]["zoneCode"])
+        self.assertEqual(len(days), 2)
+        self.assertEqual(metrics, original["optimizationMetrics"])
+        self.assertNotIn("riverBank", added)
+
+    def test_unrequested_meals_are_not_added_and_requested_hotel_survives_shortening(self):
+        scenic = dict(service.load_seed_pois()[0])
+        hotel = next(dict(p) for p in service.load_seed_pois() if p["category"] == "HOTEL")
+        extra = {"name": "未请求餐馆", "category": "FOOD", "lng": 114.31, "lat": 30.55}
+        with patch.object(service, "plan_multi_day_trip", return_value={"days": [[scenic, extra]], "optimizationMetrics": {}}):
+            days, _ = service._spatial([scenic, hotel], TravelIntent(days=3, needs_hotel=True), None, [])
+        self.assertEqual(len(days), 3)
+        self.assertEqual([p["name"] for d in days for p in d], [scenic["name"], hotel["name"]])
+        self.assertTrue(all(p["riverBank"] for d in days for p in d))
+
+
 class TestExtraction(unittest.TestCase):
     def test_longest_name_and_source_order(self):
         names = extract_alias_candidates_fallback("先看武大樱花，再去省博，最后黄鹤楼")

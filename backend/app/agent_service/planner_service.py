@@ -162,9 +162,24 @@ def _spatial(pois, intent, weights, warnings):
                      estimatedCost=_money(p.get("avg_cost")) or 0) for p in pois]
     result = plan_multi_day_trip(prepared, days=intent.days, avoid_cross_river=intent.avoid_cross_river,
                                  weights=weights, preferences=intent.preferences, max_budget=intent.total_budget)
-    days = result["days"]
+    # A新版会额外挂载吃住。B只接受本次已经确认的候选，避免“只去X”被扩成推荐游。
+    allowed = {p["name"]: p for p in pois}
+    days = [[_enrich({**allowed[p["name"]], **p}) for p in day if p["name"] in allowed]
+            for day in result["days"]]
     while len(days) < intent.days:
         days.append([])
+    scheduled = {p["name"] for day in days for p in day}
+    for poi in pois:
+        if poi["name"] in scheduled:
+            continue
+        kind = poi.get("category", poi.get("nodeType", "SCENIC"))
+        # A可能按景点数缩短行程，从而不再挂住宿；B仍保留请求天数及已确认的吃住。
+        if kind in {"FOOD", "BREAKFAST", "HOTEL"}:
+            if kind != "HOTEL" or intent.days > 1:
+                days[0].append(_enrich(poi))
+                scheduled.add(poi["name"])
+        else:
+            warnings.append(f"{poi['name']}未被空间算法排入，可能受预算或时长约束；请确认。")
     if intent.avoid_cross_river and any(len({p["riverBank"] for p in day}) > 1 for day in days):
         warnings.append("必去地点与当前天数下仍存在跨江，无法保证每日不跨江，请调整地点或天数。")
     return days, result["optimizationMetrics"]
