@@ -12,6 +12,7 @@ class GenerateGuideRequest(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=1000)
     planMode: Literal["ai_direct", "spatial_algo"] = "spatial_algo"
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
+    totalBudget: float | None = Field(default=None, ge=0, le=99999999.99, allow_inf_nan=False)
     avoidCrossRiver: bool = True
     weights: RouteWeights = Field(default_factory=RouteWeights)
 
@@ -22,6 +23,7 @@ class XiaohongshuToMapRequest(BaseModel):
     rawText: str = Field(..., min_length=4, max_length=8000)
     daysCount: int = Field(default=2, ge=1, le=7)
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
+    totalBudget: float | None = Field(default=None, ge=0, le=99999999.99, allow_inf_nan=False)
 
 
 class ParsedIntent(BaseModel):

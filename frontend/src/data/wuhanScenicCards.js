@@ -72,6 +72,15 @@ export const WUHAN_SCENIC_CARDS = [
 
 export const DAY_PALETTE = ['#5B9BEA', '#FF8A3D', '#FBC94B', '#2EB886']
 
+const TINGTAO_ENTRANCE = {
+  poiId: 'WH_SEED_011',
+  name: '东湖听涛景区（梨园大门旁）',
+  address: '东湖听涛景区梨园大门旁（观光车站）',
+  location: { lng: 114.376195, lat: 30.573833 },
+  navUri: 'https://uri.amap.com/marker?position=114.376195,30.573833&name=' +
+    encodeURIComponent('听涛风景区观光车梨园大门站'),
+}
+
 export const PRESET_TRIPS = [
   {
     id: 'preset-classic',
@@ -231,16 +240,13 @@ export const PRESET_TRIPS = [
           {
             sortOrder: 2,
             nodeType: 'SCENIC',
-            name: '东湖生态旅游风景区（听涛）',
-            address: '武汉市武昌区沿湖大道16号',
+            ...TINGTAO_ENTRANCE,
             zoneCode: 'EAST_LAKE',
-            location: { lng: 114.3885, lat: 30.5682 },
             startTime: '13:30',
             visitDurationMin: 120,
             ticketPrice: 0,
             estimatedCost: 20,
             guideText: '梨园广场租赁观光单车，沿最美湖中绿道吹风漫游。',
-            navUri: 'https://uri.amap.com/marker?position=114.388500,30.568200&name=%E4%B8%9C%E6%B9%96%E5%90%AC%E6%B6%9B',
             bookingLinks: [],
             nextRoute: { durationMin: 16 },
           },
@@ -310,16 +316,13 @@ export const PRESET_TRIPS = [
           {
             sortOrder: 2,
             nodeType: 'SCENIC',
-            name: '东湖生态旅游风景区（听涛）',
-            address: '武汉市武昌区沿湖大道16号',
+            ...TINGTAO_ENTRANCE,
             zoneCode: 'EAST_LAKE',
-            location: { lng: 114.3885, lat: 30.5682 },
             startTime: '13:30',
             visitDurationMin: 120,
             ticketPrice: 0,
             estimatedCost: 20,
             guideText: '沿湖骑行直达磨山北门，避开鲁磨路春季堵车高峰。',
-            navUri: 'https://uri.amap.com/marker?position=114.388500,30.568200&name=%E4%B8%9C%E6%B9%96%E7%BB%BF%E9%81%93',
             bookingLinks: [],
             nextRoute: { durationMin: 15 },
           },
@@ -530,11 +533,55 @@ const YANGTZE = [[114.236, 30.498], [114.282, 30.543], [114.293, 30.563], [114.3
 const HAN = [[114.236, 30.571], [114.267, 30.566], [114.284, 30.563]]
 
 function proj(lng, lat, bounds, w, h, pad = 54) {
-  const spanX = Math.max(bounds.maxLng - bounds.minLng, 0.04)
-  const spanY = Math.max(bounds.maxLat - bounds.minLat, 0.04)
-  const x = pad + ((lng - bounds.minLng) / spanX) * (w - pad * 2)
-  const y = h - pad - ((lat - bounds.minLat) / spanY) * (h - pad * 2)
+  const midLng = (bounds.minLng + bounds.maxLng) / 2
+  const midLat = (bounds.minLat + bounds.maxLat) / 2
+  const cosLat = Math.cos(midLat * Math.PI / 180)
+  const scale = Math.min((w - pad * 2) / Math.max((bounds.maxLng - bounds.minLng) * cosLat, 0.009),
+    (h - pad * 2) / Math.max(bounds.maxLat - bounds.minLat, 0.009))
+  const x = w / 2 + (lng - midLng) * cosLat * scale
+  const y = h / 2 - (lat - midLat) * scale
   return [Math.round(x * 10) / 10, Math.round(y * 10) / 10]
+}
+
+export function nodePosition(node) {
+  const lng = node?.location?.lng
+  const lat = node?.location?.lat
+  return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null
+}
+
+export function routeLeg(from, to) {
+  const start = nodePosition(from)
+  const end = nodePosition(to)
+  if (!start || !end) return []
+  const raw = from.nextRoute?.polyline
+  const via = typeof raw === 'string' ? raw.split(';').map((pair) => {
+    const parts = pair.split(',').map((value) => value.trim())
+    return parts.length === 2 && parts.every(Boolean) ? parts.map(Number) : []
+  }).filter(([lng, lat]) => lng >= 113.7 && lng <= 115.1 && lat >= 29.9 && lat <= 31.4) : []
+  return [start, ...via, end]
+}
+
+function fittedBounds(points) {
+  if (!points.length) return { minLng: 114.234, maxLng: 114.444, minLat: 30.494, maxLat: 30.642 }
+  const lngs = points.map(([lng]) => lng)
+  const lats = points.map(([, lat]) => lat)
+  return { minLng: Math.min(...lngs), maxLng: Math.max(...lngs), minLat: Math.min(...lats), maxLat: Math.max(...lats) }
+}
+
+function arrowAtMidpoint(points) {
+  const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]))
+  let remaining = lengths.reduce((sum, n) => sum + n, 0) / 2
+  if (remaining < 12) return null
+  for (const [i, length] of lengths.entries()) {
+    if (length > 0 && remaining <= length) {
+      const [x, y] = points[i]
+      const [nx, ny] = points[i + 1]
+      const ratio = remaining / length
+      return [x + ratio * (nx - x), y + ratio * (ny - y), Math.atan2(ny - y, nx - x) * 180 / Math.PI]
+    }
+    remaining -= length
+  }
+  return null
 }
 
 function esc(s) {
@@ -547,7 +594,11 @@ function esc(s) {
 export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, selectedKey = '' } = {}) {
   const w = 900
   const h = 560
-  const bounds = { minLng: 114.234, maxLng: 114.444, minLat: 30.494, maxLat: 30.642 }
+  const days = (trip?.days || []).filter((day) => focusDayIndex == null || day.dayIndex === focusDayIndex)
+  const bounds = fittedBounds(days.flatMap((day) => (day.nodes || []).flatMap((node, index) => [
+    ...(nodePosition(node) ? [nodePosition(node)] : []),
+    ...routeLeg(node, day.nodes[index + 1]),
+  ])))
   const isAmap = mode === 'amap'
   const parts = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="display:block; background:${isAmap ? '#F9FCFF' : '#E3EEFB'};">`,
@@ -593,39 +644,55 @@ export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, 
   parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#10223F" stroke-width="6"/>`)
   parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#FBC94B" stroke-width="2.5" stroke-dasharray="4 4"/>`)
 
-  ;(trip?.days || []).forEach((day, dIdx) => {
-    const color = day.dayColor || DAY_PALETTE[dIdx % DAY_PALETTE.length]
-    const dimmed = focusDayIndex !== null && focusDayIndex !== day.dayIndex
-    const opacity = dimmed ? 0.25 : 1
-    const coords = (day.nodes || []).map((n) => proj(n.location.lng, n.location.lat, bounds, w, h))
-
-    if (coords.length >= 2) {
-      const ptsJoin = coords.map((p) => p.join(',')).join(' ')
-      parts.push(`<polyline points="${ptsJoin}" fill="none" stroke="#10223F" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="${opacity}"/>`)
-      parts.push(`<polyline points="${ptsJoin}" fill="none" stroke="${color}" stroke-width="3.5" ${isAmap ? '' : 'stroke-dasharray="9 6"'} stroke-linecap="round" opacity="${opacity}"/>`)
-    }
-
+  const markers = []
+  const usedLabels = []
+  days.forEach((day) => {
+    const color = /^#[0-9a-f]{6}$/i.test(day.dayColor || '') ? day.dayColor : DAY_PALETTE[(day.dayIndex - 1) % DAY_PALETTE.length]
+    const nodes = day.nodes || []
+    nodes.slice(0, -1).forEach((node, i) => {
+      const pts = routeLeg(node, nodes[i + 1]).map(([x, y]) => proj(x, y, bounds, w, h, 92))
+      if (pts.length < 2) return
+      const points = pts.map((pt) => pt.join(',')).join(' ')
+      const real = node.nextRoute?.source === 'amap'
+      parts.push(`<polyline class="route-leg" points="${points}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`)
+      parts.push(`<polyline points="${points}" fill="none" stroke="${color}" stroke-width="5" ${real ? '' : 'stroke-dasharray="8 5"'} stroke-linecap="round" stroke-linejoin="round"/>`)
+      const arrow = arrowAtMidpoint(pts)
+      if (arrow) {
+        const [x, y, angle] = arrow
+        parts.push(`<path d="M -6 -5 L 7 0 L -6 5 Z" fill="${color}" stroke="#fff" stroke-width="1.4" transform="translate(${x} ${y}) rotate(${angle})"/>`)
+      }
+    })
     ;(day.nodes || []).forEach((node, nIdx) => {
-      const [cx, cy] = coords[nIdx]
+      const position = nodePosition(node)
+      if (!position) return
+      const [cx, cy] = proj(...position, bounds, w, h, 92)
       const key = `${day.dayIndex}-${nIdx + 1}`
       const active = selectedKey === key
-      const shortName = node.name.split('（')[0].slice(0, 7)
+      const shortName = String(node.name || '未命名地点').split('（')[0].slice(0, 9)
       const tagText = `D${day.dayIndex}-${nIdx + 1} ${shortName}`
       const tagW = Math.max(88, [...tagText].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 12.5 : 7.5), 0) + 14)
-      const labelY = nIdx % 2 === 0 ? cy + 26 : cy - 20
-
-      parts.push(`<g class="svg-node" data-day="${day.dayIndex}" data-order="${nIdx + 1}" style="cursor:pointer; opacity:${opacity}">`)
+      const tagX = Math.min(w - tagW / 2 - 8, Math.max(tagW / 2 + 8, cx))
+      const choices = (nIdx % 2 ? [-29, 29, -53, 53, -77, 77] : [29, -29, 53, -53, 77, -77])
+        .map((shift) => cy + shift)
+      const labelY = choices.find((y) => y > 15 && y < h - 15 &&
+        usedLabels.every((l) => Math.abs(y - l.y) > 22 || Math.abs(tagX - l.x) > (tagW + l.w) / 2 + 5)) ?? choices[0]
+      usedLabels.push({ x: tagX, y: labelY, w: tagW })
+      markers.push(`<g class="svg-node" data-day="${day.dayIndex}" data-order="${nIdx + 1}" style="cursor:pointer">`)
+      markers.push(`<line x1="${cx}" y1="${cy}" x2="${tagX}" y2="${labelY}" stroke="#64748B" stroke-width="1"/>`)
       if (active) {
-        parts.push(`<rect x="${cx - 16}" y="${cy - 16}" width="32" height="32" rx="8" fill="none" stroke="#FF8A3D" stroke-width="3"/>`)
+        markers.push(`<rect x="${cx - 16}" y="${cy - 16}" width="32" height="32" rx="8" fill="none" stroke="#FF8A3D" stroke-width="3"/>`)
       }
-      parts.push(`<rect x="${cx - 11}" y="${cy - 11}" width="22" height="22" rx="6" fill="${color}" stroke="#10223F" stroke-width="2"/>`)
-      parts.push(`<text x="${cx}" y="${cy + 4}" font-size="12" font-weight="bold" fill="#FFFFFF" text-anchor="middle">${nIdx + 1}</text>`)
-      parts.push(`<rect x="${cx - tagW / 2}" y="${labelY - 11}" width="${tagW}" height="19" rx="5" fill="${active ? '#FBC94B' : '#FFFFFF'}" stroke="#10223F" stroke-width="1.5"/>`)
-      parts.push(`<text x="${cx}" y="${labelY + 2}" font-size="12" font-weight="bold" fill="#10223F" text-anchor="middle">${esc(tagText)}</text>`)
-      parts.push(`</g>`)
+      markers.push(`<circle cx="${cx}" cy="${cy}" r="11" fill="${color}" stroke="#10223F" stroke-width="2"/>`)
+      markers.push(`<text x="${cx}" y="${cy + 4}" font-size="12" font-weight="bold" fill="#FFFFFF" text-anchor="middle">${nIdx + 1}</text>`)
+      markers.push(`<rect x="${tagX - tagW / 2}" y="${labelY - 11}" width="${tagW}" height="21" rx="5" fill="${active ? '#FBC94B' : '#FFFFFF'}" stroke="#10223F" stroke-width="1.5"/>`)
+      markers.push(`<text x="${tagX}" y="${labelY + 4}" font-size="12" font-weight="bold" fill="#10223F" text-anchor="middle">${esc(tagText)}</text></g>`)
     })
   })
 
+  parts.push(...markers)
+  if (!days.some((d) => d.nodes?.some(nodePosition))) {
+    parts.push(`<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="20" fill="#253549">当前没有可落图的行程节点</text>`)
+  }
   parts.push(`</svg>`)
   return parts.join('\n')
 }

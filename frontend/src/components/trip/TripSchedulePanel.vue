@@ -1,5 +1,5 @@
 <template>
-  <div class="schedule-shell" @wheel="onScheduleWheel">
+  <div class="schedule-shell">
     <!-- 顶部单行路线摘要 + 紧凑预算条 -->
     <div class="summary-strip px-card-sm">
       <p
@@ -10,7 +10,7 @@
         {{ tripStore.currentTrip.summaryText }}
       </p>
       <div class="budget-row">
-        <span>预算上限 <strong>{{ budget.totalBudget || 2000 }}</strong> 元</span>
+        <span>预算上限 <strong>{{ budget.totalBudget ?? 2000 }}</strong> 元</span>
         <span :class="{ 'over-text': budget.isOverBudget }">
           预估花费 <strong>{{ budget.estimatedTotalCost || 0 }}</strong> 元
           <span class="breakdown">(门票{{ budget.breakdown?.scenic || 0 }} + 餐饮{{ budget.breakdown?.food || 0 }} + 住{{ budget.breakdown?.hotel || 0 }})</span>
@@ -20,7 +20,7 @@
         <div
           class="budget-fill"
           :style="{
-            width: `${Math.min(100, Math.round(((budget.estimatedTotalCost || 0) / Math.max(1, budget.totalBudget || 2000)) * 100))}%`,
+            width: `${Math.min(100, Math.round(((budget.estimatedTotalCost || 0) / Math.max(1, budget.totalBudget ?? 2000)) * 100))}%`,
             backgroundColor: budget.isOverBudget ? '#FF8A3D' : '#2EB886',
           }"
         ></div>
@@ -57,24 +57,30 @@
             {{ activeDay.dayTitle || `第 ${activeDay.dayIndex} 天漫游行程` }}
           </h3>
         </div>
-        <button
-          type="button"
-          class="px-pill-btn px-pill-white recalc-btn"
-          :disabled="tripStore.loading"
-          @click="onRecalcDay(activeDay.dayIndex)"
-        >
-          高德重算路线
-        </button>
+        <div class="route-controls">
+          <select v-model="recalcMode" aria-label="高德重算出行方式" class="route-select">
+            <option value="transit">公交/地铁</option>
+            <option value="driving">驾车/打车</option>
+            <option value="walking">步行</option>
+          </select>
+          <button
+            type="button"
+            class="px-pill-btn px-pill-white recalc-btn"
+            :disabled="tripStore.loading"
+            @click="onRecalcDay(activeDay.dayIndex)"
+          >高德重算路线</button>
+        </div>
       </div>
     </div>
 
+    <div v-if="activeDay.mealBreaks?.length" class="meal-breaks">
+      <span v-for="meal in activeDay.mealBreaks" :key="meal.startTime" class="meal-chip">
+        {{ meal.startTime }} {{ meal.label }} · {{ meal.durationMin }} 分钟
+      </span>
+    </div>
+
     <!-- 中央微叠卡片堆舞台 + 右侧竖排 SCROLL 指示器 -->
-    <div
-      class="deck-stage"
-      @touchstart.passive="onTouchStart"
-      @touchmove.passive="onTouchMove"
-      @touchend="touchStartY = null"
-    >
+    <div class="deck-stage">
       <div ref="deckScrollRef" class="deck-scroll-wrap px-scroll">
         <div :key="dayAnimKey" class="deck-list">
           <div
@@ -83,17 +89,14 @@
             draggable="true"
             class="spot-card"
             :class="{
-              'is-expanded': draggingIdx === null && hoveredIdx === idx,
+              'is-expanded': isExpanded(idx),
               'is-selected': tripStore.selectedKey === `${activeDay.dayIndex}-${idx + 1}`,
               'is-dragging': draggingIdx === idx,
               'is-drop-target': dropTargetIdx === idx && draggingIdx !== null && draggingIdx !== idx,
             }"
             :style="{
-              zIndex: draggingIdx === null && hoveredIdx === idx ? 40 : idx + 1,
               animationDelay: `${idx * 45}ms`,
             }"
-            @mouseenter="onCardEnter(idx)"
-            @mouseleave="onCardLeave(idx)"
             @click="focusNode(activeDay.dayIndex, idx + 1, node)"
             @dragstart="onDragStart($event, idx)"
             @dragenter.prevent="onDragEnter(idx)"
@@ -111,12 +114,34 @@
                 >
                   {{ idx + 1 }}
                 </span>
-                <strong class="spot-title">{{ node.name }}</strong>
+                <button
+                  type="button"
+                  class="spot-title"
+                  :aria-expanded="isExpanded(idx)"
+                  @click.stop="openNodeDetails(idx, node)"
+                >{{ node.name }}</button>
               </div>
 
               <div class="spot-head-right">
                 <span class="mini-chip px-mono">{{ node.startTime }}</span>
-                <span class="mini-chip fee">{{ node.ticketPrice ? `¥${node.ticketPrice}` : '免费' }}</span>
+                <span v-if="node.mealSlot === 'BREAKFAST' || node.nodeType === 'BREAKFAST'" class="mini-chip">早餐</span>
+                <span v-else-if="node.mealSlot === 'LUNCH'" class="mini-chip">午餐</span>
+                <span class="mini-chip fee">{{ node.ticketPrice == null ? '待核实' : (node.ticketPrice ? `¥${node.ticketPrice}` : '免费') }}</span>
+                <span class="duration-chip">{{ node.visitDurationMin || 90 }} 分钟</span>
+                <button
+                  type="button"
+                  class="card-control"
+                  :aria-expanded="isExpanded(idx)"
+                  :aria-label="`切换 ${node.name} 详情`"
+                  @click.stop="toggleDetails(idx)"
+                >{{ isExpanded(idx) ? '收起' : '详情' }}</button>
+                <button
+                  type="button"
+                  class="card-control remove-control"
+                  :aria-label="`移除 ${node.name}`"
+                  draggable="false"
+                  @click.stop="removeNodeAt(idx)"
+                >移除</button>
                 <span
                   v-if="dropTargetIdx === idx && draggingIdx !== null && draggingIdx !== idx"
                   class="swap-hint-pill"
@@ -127,13 +152,11 @@
               </div>
             </div>
 
-            <!-- 悬停时平滑展开的完整攻略信息 -->
+            <!-- 可用空间不足时才折叠详情 -->
             <div class="spot-details-grid">
-              <div class="spot-details-inner">
-                <div class="detail-meta-row">
-                  <span>预计游览 <strong>{{ node.visitDurationMin || 90 }} 分钟</strong></span>
-                  <span>门票 <strong>{{ node.ticketPrice || 0 }} 元</strong></span>
-                  <span v-if="node.nextRoute?.durationMin" class="transit-chip">
+              <div class="spot-details-inner" :inert="!isExpanded(idx)">
+                <div v-if="node.nextRoute?.durationMin" class="detail-meta-row">
+                  <span class="transit-chip">
                     ↓ 赴下一站约 {{ node.nextRoute.durationMin }} 分钟
                   </span>
                 </div>
@@ -162,14 +185,6 @@
                       {{ lnk.platform }} ↗
                     </a>
                   </div>
-                  <button
-                    type="button"
-                    class="del-spot-btn"
-                    draggable="false"
-                    @click.stop="tripStore.removeNode(activeDay.dayIndex, idx)"
-                  >
-                    移除该站
-                  </button>
                 </div>
               </div>
             </div>
@@ -185,7 +200,7 @@
       <div v-if="daysList.length > 1" class="day-pager">
         <div class="pager-col">
           <span class="arrow-btn" @click="stepDay(-1)">↑</span>
-          <span class="pager-scroll-txt">SCROLL</span>
+          <span class="pager-scroll-txt">DAY</span>
           <span class="arrow-btn" @click="stepDay(1)">↓</span>
         </div>
         <div class="pager-dots">
@@ -204,16 +219,17 @@
 
     <!-- 底部交互提示条 -->
     <div class="interaction-tip">
-      <span>滚轮切换天数 · 悬停卡片扩大看详情 · 左键按住拖动交换景点顺序</span>
+      <span>按住拖动交换顺序 · 用上方标签切换天数</span>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
+import { chooseAutoExpandedCards } from '../../data/tripEdits'
 import { DAY_PALETTE } from '../../data/wuhanScenicCards'
 
 const tripStore = useTripStore()
@@ -221,10 +237,15 @@ const mapStore = useMapStore()
 
 const daysList = computed(() => tripStore.currentTrip.days || [])
 const budget = computed(() => tripStore.currentTrip.budgetSummary || {})
+const recalcMode = computed({
+  get: () => tripStore.currentTrip.transportMode || 'transit',
+  set: (mode) => { tripStore.currentTrip.transportMode = mode },
+})
 
 const currentSlot = ref(0)
 const dayAnimKey = ref(0)
-const hoveredIdx = ref(-1)
+const autoExpanded = ref([])
+const manualExpansion = ref({})
 const draggingIdx = ref(null)
 const dropTargetIdx = ref(null)
 
@@ -232,10 +253,8 @@ const deckScrollRef = ref(null)
 const eyebrowRef = ref(null)
 const titleRef = ref(null)
 
-let wheelAcc = 0
-let lastSwitchTs = 0
-let touchStartY = null
 let titleTimer = null
+let deckObserver
 
 const activeDay = computed(
   () => daysList.value[currentSlot.value] || daysList.value[0] || { dayIndex: 1, nodes: [] }
@@ -269,7 +288,7 @@ function switchToSlot(nextSlot, forward) {
   const n = daysList.value.length
   if (n <= 1 || nextSlot === currentSlot.value) return
   currentSlot.value = nextSlot
-  hoveredIdx.value = -1
+  manualExpansion.value = {}
   draggingIdx.value = null
   dropTargetIdx.value = null
   dayAnimKey.value++
@@ -277,7 +296,6 @@ function switchToSlot(nextSlot, forward) {
   const nextDay = daysList.value[nextSlot]
   if (nextDay) {
     tripStore.setActiveDay(nextDay.dayIndex)
-    mapStore.focusDay(nextDay.dayIndex, daysList.value)
   }
   animateTitleSwap(forward)
 }
@@ -294,68 +312,69 @@ function jumpToSlot(targetIdx) {
   switchToSlot(targetIdx, targetIdx > currentSlot.value)
 }
 
-function onScheduleWheel(e) {
-  if (daysList.value.length <= 1) return
-
+function measureDeck() {
   const wrap = deckScrollRef.value
-  if (wrap && wrap.contains(e.target)) {
-    const canScroll = wrap.scrollHeight > wrap.clientHeight + 4
-    if (canScroll) {
-      const atTop = wrap.scrollTop <= 1 && e.deltaY < 0
-      const atBottom = wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 2 && e.deltaY > 0
-      if (!atTop && !atBottom) {
-        wheelAcc = 0
-        return
-      }
-    }
-  }
-
-  e.preventDefault()
-  const now = performance.now()
-  if (now - lastSwitchTs < 360) {
-    wheelAcc = 0
-    return
-  }
-
-  wheelAcc += e.deltaY
-  if (Math.abs(wheelAcc) >= 70) {
-    const dir = wheelAcc > 0 ? 1 : -1
-    wheelAcc = 0
-    lastSwitchTs = now
-    stepDay(dir)
-  }
+  if (!wrap?.clientHeight) return
+  const list = wrap.querySelector('.deck-list')
+  if (!list) return
+  const px = (style, key) => Number.parseFloat(style[key]) || 0
+  const wrapStyle = getComputedStyle(wrap)
+  const cards = [...list.querySelectorAll('.spot-card')]
+  const gap = px(getComputedStyle(list), 'rowGap')
+  let free = wrap.clientHeight - px(wrapStyle, 'paddingTop') - px(wrapStyle, 'paddingBottom')
+    - Math.max(cards.length - 1, 0) * gap - 4
+  const detailHeights = cards.map((card) => {
+    const style = getComputedStyle(card)
+    const head = card.querySelector('.spot-head')
+    const details = card.querySelector('.spot-details-inner')
+    free -= (head?.offsetHeight || 0) + px(style, 'paddingTop') + px(style, 'paddingBottom')
+      + px(style, 'borderTopWidth') + px(style, 'borderBottomWidth')
+    return details?.scrollHeight ? details.scrollHeight + 7 : 0
+  })
+  const available = chooseAutoExpandedCards(detailHeights, free, manualExpansion.value)
+  if (available.join(',') !== autoExpanded.value.join(',')) autoExpanded.value = available
 }
 
-function onTouchStart(e) {
-  if (e.touches?.[0]) touchStartY = e.touches[0].clientY
+function isExpanded(idx) {
+  return manualExpansion.value[idx] ?? autoExpanded.value.includes(idx)
 }
 
-function onTouchMove(e) {
-  if (touchStartY === null || draggingIdx.value !== null) return
-  const y = e.touches[0].clientY
-  const diff = touchStartY - y
-  if (Math.abs(diff) >= 56) {
-    stepDay(diff > 0 ? 1 : -1)
-    touchStartY = y
+function toggleDetails(idx) {
+  manualExpansion.value = { ...manualExpansion.value, [idx]: !isExpanded(idx) }
+  nextTick(measureDeck)
+}
+
+function openNodeDetails(idx, node) {
+  focusNode(activeDay.value.dayIndex, idx + 1, node)
+  if (!isExpanded(idx)) {
+    manualExpansion.value = { ...manualExpansion.value, [idx]: true }
+    nextTick(measureDeck)
   }
 }
 
-// ======================== 悬停扩大跃出控制 ========================
-function onCardEnter(idx) {
-  if (draggingIdx.value !== null) return
-  hoveredIdx.value = idx
+function removeNodeAt(index) {
+  manualExpansion.value = {}
+  tripStore.removeNode(activeDay.value.dayIndex, index)
 }
 
-function onCardLeave(idx) {
-  if (hoveredIdx.value === idx) {
-    hoveredIdx.value = -1
-  }
-}
+onMounted(() => {
+  deckObserver = new ResizeObserver(measureDeck)
+  if (deckScrollRef.value) deckObserver.observe(deckScrollRef.value)
+  measureDeck()
+})
+onBeforeUnmount(() => {
+  deckObserver?.disconnect()
+  clearTimeout(titleTimer)
+})
+watch(() => activeDay.value.nodes, () => nextTick(measureDeck), { deep: true })
+watch(() => tripStore.currentTrip, () => {
+  manualExpansion.value = {}
+  nextTick(measureDeck)
+})
 
 // ======================== 左键按住拖拽直接交换位置 ========================
 function onDragStart(e, idx) {
   draggingIdx.value = idx
-  hoveredIdx.value = -1
   dropTargetIdx.value = idx
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = 'move'
@@ -405,12 +424,16 @@ function focusNode(dayIndex, order, node) {
 }
 
 async function onRecalcDay(dayIndex) {
-  const res = await tripStore.recalcDayByAmap(dayIndex)
-  ElMessage.success(
-    res?.offlineDemo
-      ? `已完成 Day ${dayIndex} 耗时刷新（连入高德 Key 后实时算路）`
-      : `已通过高德 API 重算 Day ${dayIndex} 路线`
-  )
+  try {
+    const res = await tripStore.recalcDayByAmap(dayIndex, recalcMode.value)
+    if (res?.noRoute) return ElMessage.info('至少需要两个节点才能重算路线')
+    const source = res?.routeSummary?.dataSource
+    if (res?.offlineDemo || source === 'fallback') ElMessage.warning('高德路线不可用，当前显示估算路段')
+    else if (source === 'mixed') ElMessage.warning('部分路段未取得高德路线，已用估算代替')
+    else ElMessage.success(`已通过高德 API 重算 Day ${dayIndex} 路线`)
+  } catch (error) {
+    ElMessage.error(error.response?.data?.message || error.message || '路线重算失败')
+  }
 }
 
 watch(
@@ -418,6 +441,7 @@ watch(
   (newDayIdx) => {
     const slot = daysList.value.findIndex((d) => d.dayIndex === newDayIdx)
     if (slot >= 0 && slot !== currentSlot.value) {
+      manualExpansion.value = {}
       currentSlot.value = slot
       dayAnimKey.value++
     }
@@ -573,12 +597,13 @@ watch(
   min-height: 0;
   overflow-y: auto;
   overflow-x: visible;
-  padding: 10px 14px 20px 6px;
+  padding: 8px 14px 10px 6px;
 }
 
 .deck-list {
   display: flex;
   flex-direction: column;
+  gap: 10px;
 }
 
 /* 单张景点叠层卡片 */
@@ -588,7 +613,7 @@ watch(
   border: 2.5px solid var(--ink);
   border-radius: 16px;
   box-shadow: 3px 3px 0 var(--ink);
-  padding: 11px 14px 16px;
+  padding: 7px 11px;
   cursor: grab;
   user-select: none;
   transform-origin: center center;
@@ -599,10 +624,6 @@ watch(
     background-color 0.2s ease,
     border-color 0.2s ease;
   animation: deckCardIn 0.36s cubic-bezier(0.22, 1.15, 0.36, 1) both;
-}
-
-.spot-card + .spot-card {
-  margin-top: -10px;
 }
 
 @keyframes deckCardIn {
@@ -621,12 +642,7 @@ watch(
 }
 
 /* 光标放上去：弹性扩大跃出并展开完全信息 */
-.spot-card.is-expanded {
-  transform: scale(1.035) translateY(-6px);
-  box-shadow: 7px 7px 0 var(--ink);
-  background: #FFFFFF;
-  padding-bottom: 13px;
-}
+.spot-card.is-expanded { background: #FFFFFF; }
 
 /* 正在拖拽的原卡 */
 .spot-card.is-dragging {
@@ -644,10 +660,8 @@ watch(
 }
 
 .spot-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  gap: 4px;
 }
 
 .spot-head-left {
@@ -671,24 +685,49 @@ watch(
 }
 
 .spot-title {
+  font-family: inherit;
   font-size: 13.5px;
   font-weight: 800;
   color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.spot-card.is-expanded .spot-title {
-  white-space: normal;
-}
+.spot-title:hover { text-decoration: underline; }
+.spot-title:focus-visible { outline-offset: 3px; }
 
 .spot-head-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
+  padding-left: 33px;
 }
+
+.duration-chip { font-size: 11px; color: var(--muted); margin-right: auto; }
+
+.card-control {
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  background: #FFF;
+  color: var(--ink);
+  padding: 2px 5px;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.remove-control { background: #FFF1ED; }
+
+.route-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.route-select { border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; color: var(--ink); padding: 4px 5px; font-size: 11px; }
+
+.meal-breaks { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
+.meal-chip { border: 1.5px solid var(--ink); border-radius: 10px; background: #FFF6DB; padding: 4px 9px; font-size: 12px; }
 
 .mini-chip {
   font-size: 10px;
@@ -737,14 +776,15 @@ watch(
 .spot-card.is-expanded .spot-details-grid {
   grid-template-rows: 1fr;
   opacity: 1;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 .spot-details-inner {
+  min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .detail-meta-row {
@@ -798,21 +838,6 @@ watch(
 
 .spot-links a:hover {
   text-decoration: underline;
-}
-
-.del-spot-btn {
-  border: 1.5px solid var(--ink);
-  background: var(--peach);
-  color: var(--ink);
-  border-radius: 9999px;
-  padding: 3px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.del-spot-btn:hover {
-  background: #FF8A3D;
 }
 
 .empty-day {

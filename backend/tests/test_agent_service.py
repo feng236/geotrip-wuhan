@@ -172,6 +172,22 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["preservesSourceOrder"])
         self.assertTrue(any("跨江" in warning for warning in result["warnings"]))
 
+    async def test_copy_lunch_reservation_and_address_qualifier(self):
+        result = await service.convert_xiaohongshu_to_map(
+            "第一天：早起冲粮道街赵师傅吃热干面，上午爬黄鹤楼，下午去省博。"
+            "第二天：逛古德寺和汉口江滩。", days_count=2)
+        day = result["days"][0]
+        self.assertEqual([n["name"] for n in day["nodes"]],
+                         ["天天红油赵师傅热干面（粮道街店）", "黄鹤楼公园", "湖北省博物馆"])
+        self.assertEqual(day["nodes"][0]["startTime"], "08:00")
+        self.assertEqual(day["nodes"][0]["mealSlot"], "BREAKFAST")
+        lunch, = day["mealBreaks"]
+        self.assertEqual(lunch["mealSlot"], "LUNCH")
+        start = lambda value: int(value[:2]) * 60 + int(value[3:])
+        self.assertGreaterEqual(start(day["nodes"][2]["startTime"]),
+                                start(lunch["startTime"]) + lunch["durationMin"])
+        self.assertNotIn("粮道街", result["extractedNames"])
+
     async def test_real_note_excludes_old_event_and_surfaces_missing_places(self):
         with patch("app.agent_service.travelogue_extractor.china_today", return_value=date(2026, 12, 5)):
             result = await service.convert_xiaohongshu_to_map(REAL_NOTE)
@@ -188,6 +204,20 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["budgetSummary"]["breakdown"]["scenic"], 140)
         self.assertEqual(result["budgetSummary"]["breakdown"]["transport"], 0)
         self.assertEqual(result["parsedIntent"]["transport_mode"], "walking")
+
+    async def test_form_total_budget_overrides_per_person_text_and_transport(self):
+        result = await service.generate_guide_by_prompt(
+            "武汉1天，两个人，人均预算800，全程打车，去黄鹤楼和省博",
+            total_budget=50, transport_override="walking")
+        self.assertEqual(result["budgetSummary"]["totalBudget"], 50)
+        self.assertEqual(result["budgetSummary"]["budgetBasis"], "total")
+        self.assertEqual(result["parsedIntent"]["transport_mode"], "walking")
+        self.assertEqual(result["budgetSummary"]["breakdown"]["transport"], 0)
+        other = await service.generate_guide_by_prompt(
+            "武汉1天，两个人，人均预算800，全程打车，去黄鹤楼和省博",
+            total_budget=1500, transport_override="walking")
+        self.assertGreater(sum(len(d["nodes"]) for d in other["days"]),
+                           sum(len(d["nodes"]) for d in result["days"]))
 
     async def test_hotel_outside_budget(self):
         result = await service.generate_guide_by_prompt("武汉3天，2个人，人均预算800，需要住宿，住宿另算，去黄鹤楼")

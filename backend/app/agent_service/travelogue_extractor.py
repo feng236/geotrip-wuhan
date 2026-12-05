@@ -82,6 +82,9 @@ def expired_activities(text, today=None):
 
 
 def _mention(text, raw, start, name=None):
+    # 游记里「粮道街赵师傅」用街名定位餐馆，不是两个独立停留点。
+    if raw == "粮道街" and re.match(r"(?:的)?(?:天天红油)?赵师傅", text[start + len(raw):]):
+        return None
     markers = [day for pos, day in day_markers(text) if pos <= start]
     before = text[max(text.rfind("\n", 0, start), start - 65, 0):start]
     if re.search(r"(?:不要去|不去|取消|跳过|不安排)\s*$", before):

@@ -18,6 +18,40 @@ from db.seed_helper import load_seed_pois, load_seed_templates  # noqa: E402
 from app.schemas.spatial import PoiNodeInput  # noqa: E402
 from app.spatial_engine.amap_client import parse_route_response  # noqa: E402
 from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
+from app.spatial_engine.scheduler import _build_distance_matrix  # noqa: E402
+
+
+class TestRouteablePoi(unittest.TestCase):
+    def test_tingtao_seed_uses_the_amap_entrance_stop(self):
+        poi = next(p for p in load_seed_pois() if p["amap_poi_id"] == "WH_SEED_011")
+        self.assertEqual((poi["lng"], poi["lat"]), (114.376195, 30.573833))
+        self.assertIn("梨园大门", poi["address"])
+
+
+class TestCrossRiverAcceptance(unittest.TestCase):
+    def test_penalty_applies_only_to_opposite_banks(self):
+        pois = [
+            {"lng": 114.302556, "lat": 30.544639, "riverBank": "SOUTH_EAST"},
+            {"lng": 114.30711, "lat": 30.58821, "riverBank": "NORTH_WEST"},
+            {"lng": 114.3672, "lat": 30.5628, "riverBank": "SOUTH_EAST"},
+        ]
+        baseline = _build_distance_matrix(pois, avoid_cross_river=False)
+        weighted = _build_distance_matrix(pois, avoid_cross_river=True, cross_river_penalty_km=15.75)
+        self.assertAlmostEqual(weighted[0][1] - baseline[0][1], 15.75)
+        self.assertAlmostEqual(weighted[0][2], baseline[0][2])
+        self.assertEqual(weighted[1][0], weighted[0][1])
+
+    def test_same_four_wuhan_places_drop_from_two_crossings_to_zero(self):
+        names = ["黄鹤楼公园", "汉口江滩公园", "湖北美术馆", "江汉路步行街"]
+        by_name = {p["name"]: p for p in load_seed_pois()}
+        pois = [by_name[name] for name in names]
+        common = dict(days=2, max_budget=5000, max_daily_visit_min=600)
+        plain = plan_multi_day_trip(pois, avoid_cross_river=False, **common)
+        zoned = plan_multi_day_trip(pois, avoid_cross_river=True, **common)
+        for result, crossings in ((plain, 2), (zoned, 0)):
+            places = {n["name"] for day in result["days"] for n in day if n.get("nodeType", n.get("category")) == "SCENIC"}
+            self.assertEqual(places, set(names))
+            self.assertEqual(result["optimizationMetrics"]["optimizedCrossRiverCount"], crossings)
 from app.spatial_engine.vector_map import build_wuhan_vector_geojson  # noqa: E402
 from app.spatial_engine.wuhan_geo import (  # noqa: E402
     build_zone_summary,

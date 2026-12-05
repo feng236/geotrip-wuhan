@@ -10,47 +10,25 @@ export const useAuthStore = defineStore('auth', {
   actions: {
     async login(username, password) {
       const cleanName = (username || '').trim() || 'whu_student'
-      try {
-        const data = await http.post('/auth/login', { username: cleanName, password }, { silentError: true })
-        this.token = data.accessToken
-        this.username = data.username || cleanName
-        this.isDemoMode = false
-        localStorage.setItem('geotrip_token', data.accessToken)
-        localStorage.setItem('geotrip_username', this.username)
-        return { offlineDemo: false }
-      } catch {
-        const demoToken = `demo_token_${Date.now()}`
-        this.token = demoToken
-        this.username = cleanName
-        this.isDemoMode = true
-        localStorage.setItem('geotrip_token', demoToken)
-        localStorage.setItem('geotrip_username', cleanName)
-        return { offlineDemo: true }
-      }
+      const data = await http.post('/auth/login', { username: cleanName, password }, { silentError: true })
+      this.acceptSession(data, cleanName)
     },
     async register(username, password, nickname = '') {
       const cleanName = (username || '').trim() || 'whu_student'
-      try {
-        const data = await http.post(
-          '/auth/register',
-          { username: cleanName, password, nickname: nickname || cleanName },
-          { silentError: true }
-        )
-        this.token = data.accessToken
-        this.username = data.username || cleanName
-        this.isDemoMode = false
-        localStorage.setItem('geotrip_token', data.accessToken)
-        localStorage.setItem('geotrip_username', this.username)
-        return { offlineDemo: false }
-      } catch {
-        const demoToken = `demo_token_${Date.now()}`
-        this.token = demoToken
-        this.username = cleanName
-        this.isDemoMode = true
-        localStorage.setItem('geotrip_token', demoToken)
-        localStorage.setItem('geotrip_username', cleanName)
-        return { offlineDemo: true }
-      }
+      const data = await http.post(
+        '/auth/register',
+        { username: cleanName, password, nickname: nickname || cleanName },
+        { silentError: true }
+      )
+      this.acceptSession(data, cleanName)
+    },
+    acceptSession(data, name) {
+      if (!data?.accessToken) throw new Error('登录响应缺少凭证')
+      this.token = data.accessToken
+      this.username = data.username || name
+      this.isDemoMode = false
+      localStorage.setItem('geotrip_token', data.accessToken)
+      localStorage.setItem('geotrip_username', this.username)
     },
     loginAsGuest() {
       const demoToken = `demo_token_${Date.now()}`

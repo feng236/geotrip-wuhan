@@ -28,7 +28,7 @@
           :class="mapStore.onlyActiveDay ? 'px-pill-sky' : 'px-pill-white'"
           @click="toggleFocusDay"
         >
-          {{ mapStore.onlyActiveDay ? `仅聚焦 Day ${tripStore.activeDayIndex}` : '查看全程路线' }}
+          {{ mapStore.onlyActiveDay ? '查看全程路线' : `聚焦 Day ${tripStore.activeDayIndex}` }}
         </button>
         <button
           type="button"
@@ -42,13 +42,14 @@
 
     <!-- 模式 A：高德在线地图（带离线无 Key 互动兜底示意） -->
     <div v-show="mapStore.mapMode === 'amap'" class="map-canvas-wrap">
-      <div v-if="hasAmapKey" ref="amapRef" class="amap-real-box"></div>
+      <div v-if="canLoadAmap && !amapError" ref="amapRef" class="amap-real-box"></div>
       <div v-else class="svg-preview-box">
-        <div class="amap-key-pill px-mono">
-          AMAP PREVIEW · 配置 VITE_AMAP_JS_KEY 后加载高德在线地图瓦片
+        <div class="amap-key-pill">
+          {{ amapNotice }} · 当前显示内置路线，非高德底图
         </div>
         <div class="svg-holder" v-html="amapFallbackSvg" @click="onSvgClick"></div>
       </div>
+      <span v-if="canLoadAmap && !amapError && !amapReady" class="amap-key-pill">正在加载高德底图…</span>
     </div>
 
     <!-- 模式 B：内置矢量地图成图 -->
@@ -102,7 +103,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import AMapLoader from '@amap/amap-jsapi-loader'
 import { useMapStore } from '../../stores/mapStore'
 import { useTripStore } from '../../stores/tripStore'
@@ -112,28 +113,33 @@ const amapRef = ref(null)
 const mapStore = useMapStore()
 const tripStore = useTripStore()
 
-const jsKey = import.meta.env.VITE_AMAP_JS_KEY || ''
-const securityCode = import.meta.env.VITE_AMAP_SECURITY_CODE || ''
-const hasAmapKey = Boolean(jsKey && !jsKey.startsWith('your_'))
+const configValue = (value) => /^(your_|replace_)/i.test(value?.trim() || '') ? '' : value?.trim() || ''
+const jsKey = configValue(import.meta.env.VITE_AMAP_JS_KEY)
+const securityCode = configValue(import.meta.env.VITE_AMAP_SECURITY_CODE)
+const canLoadAmap = Boolean(jsKey && securityCode)
+const amapReady = ref(false)
+const amapError = ref('')
+const amapNotice = computed(() => amapError.value || (!jsKey ? '缺少高德 JS API Key' : '缺少高德 JS API 安全密钥'))
+let initPending = false
+let disposed = false
+let loadTimer
 
 const focusDayParam = computed(() => (mapStore.onlyActiveDay ? tripStore.activeDayIndex : null))
 
 const amapFallbackSvg = computed(() =>
   buildWuhanMapSvg(tripStore.currentTrip, {
-    mode: 'amap',
+    mode: 'vector',
     focusDayIndex: focusDayParam.value,
     selectedKey: tripStore.selectedKey,
   })
 )
 
 const vectorPreviewSvg = computed(() =>
-  tripStore.currentTrip.vectorMapSvg && !mapStore.onlyActiveDay && !tripStore.selectedKey
-    ? tripStore.currentTrip.vectorMapSvg
-    : buildWuhanMapSvg(tripStore.currentTrip, {
-        mode: 'vector',
-        focusDayIndex: focusDayParam.value,
-        selectedKey: tripStore.selectedKey,
-      })
+  buildWuhanMapSvg(tripStore.currentTrip, {
+    mode: 'vector',
+    focusDayIndex: focusDayParam.value,
+    selectedKey: tripStore.selectedKey,
+  })
 )
 
 const selectedNodeInfo = computed(() => {
@@ -188,31 +194,64 @@ function downloadSvg() {
   URL.revokeObjectURL(url)
 }
 
-onMounted(async () => {
-  if (!hasAmapKey || !amapRef.value) return
-  window._AMapSecurityConfig = { securityJsCode: securityCode }
-  const AMap = await AMapLoader.load({
-    key: jsKey,
-    version: '2.0',
-    plugins: ['AMap.Scale', 'AMap.ToolBar'],
-  })
-  const map = new AMap.Map(amapRef.value, {
-    zoom: 12,
-    center: [114.305393, 30.593099],
-    mapStyle: 'amap://styles/fresh',
-  })
-  mapStore.initMap(AMap, map)
-  mapStore.renderDaysOnAmap(
-    tripStore.currentTrip.days,
-    (d, s) => tripStore.selectNode(d, s),
-    tripStore.activeDayIndex
-  )
+function failAmap() {
+  clearTimeout(loadTimer)
+  amapError.value = '高德底图加载失败，请检查 Key、安全密钥、域名限制或网络'
+  mapStore.destroyMap()
+}
+
+watch(() => mapStore.mapMode, async (mode) => {
+  if (mode !== 'amap' || !canLoadAmap || amapError.value) return
+  await nextTick()
+  if (!amapRef.value || disposed) return
+  if (mapStore.mapInstance) {
+    mapStore.mapInstance.resize?.()
+    if (amapReady.value) mapStore.renderDaysOnAmap(tripStore.currentTrip.days, (d, s) => tripStore.selectNode(d, s), tripStore.activeDayIndex)
+    return
+  }
+  if (initPending) return
+  initPending = true
+  loadTimer = setTimeout(failAmap, 15000)
+  try {
+    window._AMapSecurityConfig = { securityJsCode: securityCode }
+    const AMap = await AMapLoader.load({ key: jsKey, version: '2.0' })
+    if (disposed || amapError.value || !amapRef.value) return
+    const baseLayer = AMap.createDefaultLayer()
+    const map = new AMap.Map(amapRef.value, {
+      viewMode: '2D',
+      zoom: 12,
+      center: [114.305393, 30.593099],
+      mapStyle: 'amap://styles/normal',
+      layers: [baseLayer],
+    })
+    mapStore.initMap(AMap, map)
+    map.on('error', failAmap)
+    map.on('complete', () => {
+      if (disposed || amapError.value) return
+      clearTimeout(loadTimer)
+      amapReady.value = true
+      mapStore.renderDaysOnAmap(tripStore.currentTrip.days, (d, s) => tripStore.selectNode(d, s),
+        tripStore.activeDayIndex)
+    })
+  } catch {
+    if (!disposed) failAmap()
+  } finally {
+    initPending = false
+  }
+}, { immediate: true, flush: 'post' })
+
+onBeforeUnmount(() => {
+  disposed = true
+  clearTimeout(loadTimer)
+  mapStore.destroyMap()
 })
 
 watch(
   [() => tripStore.currentTrip.days, () => tripStore.activeDayIndex],
   ([days, activeDay]) => {
-    mapStore.renderDaysOnAmap(days, (d, s) => tripStore.selectNode(d, s), activeDay)
+    if (amapReady.value && mapStore.mapMode === 'amap') {
+      mapStore.renderDaysOnAmap(days, (d, s) => tripStore.selectNode(d, s), activeDay)
+    }
   },
   { deep: true }
 )
@@ -291,10 +330,10 @@ watch(
 }
 
 .node-detail-float {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 14px;
+  position: relative;
+  margin: 0 14px 14px;
+  max-height: 30%;
+  overflow: auto;
   z-index: 20;
   padding: 12px 14px;
   display: flex;

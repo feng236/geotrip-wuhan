@@ -98,7 +98,8 @@ def explicit_intent(prompt: str) -> dict:
     return result
 
 
-async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=True):
+async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=True, *,
+                       total_budget=None, transport_override=None):
     explicit = explicit_intent(prompt)
     TravelIntent.model_validate(explicit)
     data, warnings = {}, []
@@ -115,7 +116,11 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
     else:
         warnings.append("未配置大模型，当前使用规则解析和空间算法。")
     data = {**data, "transport_mode": transport_mode, "avoid_cross_river": avoid_cross_river, **explicit}
-    if "budget_amount" not in explicit:
+    if total_budget is not None:
+        data.update(budget_amount=total_budget, budget_basis="total", budget_provided=True)
+    elif "budget_amount" not in explicit:
         data.update(budget_amount=2000, budget_basis="total", budget_provided=False)
         warnings.append("未设置预算，暂按系统默认总预算2000元筛选，可在需求中修改。")
+    if transport_override is not None:
+        data["transport_mode"] = transport_override
     return TravelIntent.model_validate(data), warnings

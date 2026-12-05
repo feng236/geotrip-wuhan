@@ -1,5 +1,21 @@
 <template>
   <div class="ai-panel px-scroll">
+    <div class="px-card-sm trip-settings">
+      <label for="trip-budget">
+        <span>行程总预算（元）</span>
+        <input id="trip-budget" v-model.number="totalBudget" type="number" min="0" max="99999999.99" step="0.01" placeholder="留空按文案或默认预算" />
+      </label>
+      <label for="trip-transport">
+        <span>出行方式</span>
+        <select id="trip-transport" v-model="transportMode">
+          <option value="">按文案（默认公交/地铁）</option>
+          <option value="transit">公交/地铁</option>
+          <option value="driving">驾车/打车</option>
+          <option value="walking">步行</option>
+        </select>
+      </label>
+      <small>填写总预算后优先使用此值。按原文保留景点的行程，超预算时会提示。</small>
+    </div>
     <!-- 卡片 1：一句话生成攻略（天空蓝顶标） -->
     <div class="px-card-sm panel-box">
       <div class="box-header sky-bar">
@@ -115,33 +131,61 @@ const presets = [
 
 const prompt = ref('武汉3天、带父母、预算2000、想吃地道过早')
 const planMode = ref('spatial_algo')
+const totalBudget = ref('')
+const transportMode = ref('')
 const weights = reactive({ distance: 0.35, time: 0.25, cost: 0.2, preference: 0.2 })
 
 const xhsText = ref('周末武汉游玩！早起冲粮道街赵师傅吃热干面，上午爬黄鹤楼，下午去省博和东湖绿道，第二天逛古德寺和汉口江滩。')
 const xhsDays = ref(2)
 
+function tripOptions() {
+  const options = {}
+  if (totalBudget.value !== '') {
+    if (!Number.isFinite(totalBudget.value) || totalBudget.value < 0 || totalBudget.value > 99999999.99) {
+      throw new Error('请输入有效的非负总预算')
+    }
+    options.totalBudget = totalBudget.value
+  }
+  if (transportMode.value) options.transportMode = transportMode.value
+  return options
+}
+
 async function onGenerateGuide() {
   if (!prompt.value.trim()) return
+  try {
   const res = await tripStore.generateByAi({
     prompt: prompt.value,
     planMode: planMode.value,
-    transportMode: 'transit',
+    ...tripOptions(),
     avoidCrossRiver: true,
     weights,
   })
-  ElMessage.success(res?.offlineDemo ? '已按离线示例生成 3D 日程卡片' : '攻略与路线已生成')
+  if (res?.offlineDemo) ElMessage.info('已按离线示例生成日程')
+  else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的行程点，请检查输入')
+  else if (planMode.value === 'ai_direct' && tripStore.currentTrip.effectivePlanMode === 'spatial_algo') {
+    ElMessage.warning('AI 直接排程不可用，已改用空间算法')
+  } else ElMessage.success('攻略与路线已生成')
   emit('generated')
+  } catch (error) {
+    ElMessage.error(error.response?.data?.message || error.message || '攻略生成失败')
+  }
 }
 
 async function onExtractXhs() {
   if (!xhsText.value.trim()) return
+  try {
   const res = await tripStore.generateFromXiaohongshu({
     rawText: xhsText.value,
     daysCount: xhsDays.value,
-    transportMode: 'transit',
+    ...tripOptions(),
   })
-  ElMessage.success(res?.offlineDemo ? '已提取关键词并在内置地图成图' : '已从文案抽取地点并成图')
+  if (res?.offlineDemo) ElMessage.info('当前显示离线演示成图')
+  else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的地点，请补充地名')
+  else ElMessage.success('已从文案抽取地点并成图')
   emit('generated')
+  } catch (error) {
+    ElMessage.error(error.response?.data?.message || error.message || '文案成图失败')
+  }
 }
 </script>
 
@@ -154,6 +198,35 @@ async function onExtractXhs() {
   gap: 14px;
   padding-right: 4px;
 }
+
+.trip-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.trip-settings label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trip-settings input, .trip-settings select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.trip-settings small { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
 
 .panel-box {
   overflow: hidden;

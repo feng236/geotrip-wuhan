@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { DAY_PALETTE } from '../data/wuhanScenicCards'
+import { markRaw } from 'vue'
+import { DAY_PALETTE, nodePosition, routeLeg } from '../data/wuhanScenicCards'
 
 export const DAY_COLORS = DAY_PALETTE
 
@@ -8,76 +9,76 @@ export const DAY_COLORS = DAY_PALETTE
  */
 export const useMapStore = defineStore('map', {
   state: () => ({
-    mapMode: 'amap', // 'amap' | 'vector'
-    onlyActiveDay: false,
+    mapMode: 'vector',
+    onlyActiveDay: true,
     mapInstance: null,
     AMapRef: null,
     dayOverlayGroups: {},
   }),
   actions: {
     initMap(AMap, mapInstance) {
-      this.AMapRef = AMap
-      this.mapInstance = mapInstance
+      this.AMapRef = markRaw(AMap)
+      this.mapInstance = markRaw(mapInstance)
+    },
+    destroyMap() {
+      this.mapInstance?.destroy()
+      this.mapInstance = null
+      this.AMapRef = null
+      this.dayOverlayGroups = {}
     },
     renderDaysOnAmap(days, onMarkerClick, activeDayIndex = null) {
       const AMap = this.AMapRef
       const map = this.mapInstance
       if (!AMap || !map) return
 
-      Object.values(this.dayOverlayGroups).forEach((grp) => grp.clearOverlays())
+      Object.values(this.dayOverlayGroups).forEach((grp) => {
+        grp.clearOverlays()
+        map.remove(grp)
+      })
+      this.dayOverlayGroups = {}
 
-      ;(days || []).forEach((day, dIdx) => {
-        const color = day.dayColor || DAY_COLORS[dIdx % DAY_COLORS.length]
-        const dimmed = this.onlyActiveDay && activeDayIndex !== null && day.dayIndex !== activeDayIndex
-        const opacity = dimmed ? 0.25 : 0.92
+      ;(days || []).forEach((day) => {
+        if (this.onlyActiveDay && activeDayIndex != null && day.dayIndex !== activeDayIndex) return
+        const color = /^#[0-9a-f]{6}$/i.test(day.dayColor || '') ? day.dayColor : DAY_COLORS[(day.dayIndex - 1) % DAY_COLORS.length]
 
         if (!this.dayOverlayGroups[day.dayIndex]) {
-          this.dayOverlayGroups[day.dayIndex] = new AMap.OverlayGroup()
+          this.dayOverlayGroups[day.dayIndex] = markRaw(new AMap.OverlayGroup())
           map.add(this.dayOverlayGroups[day.dayIndex])
         }
         const group = this.dayOverlayGroups[day.dayIndex]
-        const path = []
 
         ;(day.nodes || []).forEach((node, idx) => {
-          const pos = [node.location.lng, node.location.lat]
-          path.push(pos)
-          const poly = node.nextRoute?.polyline
-          if (poly) {
-            poly.split(';').forEach((seg) => {
-              const parts = seg.split(',')
-              if (parts.length === 2) path.push([Number(parts[0]), Number(parts[1])])
-            })
+          const pos = nodePosition(node)
+          if (!pos) return
+          const path = routeLeg(node, day.nodes[idx + 1])
+          if (path.length > 1) {
+            group.addOverlay(new AMap.Polyline({
+              path,
+              strokeColor: color,
+              strokeWeight: 5,
+              strokeStyle: node.nextRoute?.source === 'amap' ? 'solid' : 'dashed',
+              showDir: true,
+            }))
           }
 
-          const shortName = node.name.split('（')[0].slice(0, 8)
+          const shortName = String(node.name || '未命名').split('（')[0].slice(0, 8)
+          const label = document.createElement('div')
+          label.style.cssText = `background:${color};color:#10223F;padding:3px 9px;border:2px solid #10223F;border-radius:9999px;font-size:12px;font-weight:700;white-space:nowrap;`
+          label.textContent = `D${day.dayIndex}-${idx + 1} ${shortName}`
           const marker = new AMap.Marker({
             position: pos,
-            content: `<div style="background:${color};color:#10223F;padding:3px 9px;border:2px solid #10223F;border-radius:9999px;font-size:12px;font-weight:700;box-shadow:2px 2px 0 #10223F;white-space:nowrap;opacity:${opacity};">D${day.dayIndex}-${idx + 1} ${shortName}</div>`,
-            offset: new AMap.Pixel(-24, -14),
+            content: label,
+            anchor: 'center',
+            offset: new AMap.Pixel(0, -14),
           })
           marker.on('click', () => onMarkerClick?.(day.dayIndex, idx + 1))
           group.addOverlay(marker)
         })
 
-        if (path.length >= 2) {
-          group.addOverlay(
-            new AMap.Polyline({
-              path,
-              strokeColor: color,
-              strokeWeight: 5,
-              strokeOpacity: opacity,
-              showDir: true,
-            })
-          )
-        }
       })
 
-      if (this.onlyActiveDay && activeDayIndex && this.dayOverlayGroups[activeDayIndex]) {
-        const overlays = this.dayOverlayGroups[activeDayIndex].getOverlays()
-        if (overlays?.length) map.setFitView(overlays)
-      } else {
-        map.setFitView()
-      }
+      const overlays = Object.values(this.dayOverlayGroups).flatMap((group) => group.getOverlays())
+      if (overlays.length) map.setFitView(overlays, false, [45, 96, 45, 96], 16)
     },
     focusDay(dayIndex, days) {
       if (!this.mapInstance) return

@@ -39,7 +39,7 @@
             </el-form-item>
 
             <el-form-item label="通行密码">
-              <el-input v-model="form.password" type="password" placeholder="请输入密码（默认 123456）" show-password />
+              <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
             </el-form-item>
 
             <el-form-item v-if="authMode === 'register'" label="显示昵称">
@@ -217,12 +217,15 @@ async function handleSubmit() {
   }
   submitting.value = true
   try {
-    const res =
-      authMode.value === 'login'
-        ? await authStore.login(form.username, form.password || '123456')
-        : await authStore.register(form.username, form.password || '123456', form.nickname)
-    const tip = res?.offlineDemo ? '已进入本地演示模式（支持全部交互体验）' : '登录成功，欢迎来到智迹·武汉'
-    proceedToWorkspace(tip)
+    if (!form.password) {
+      ElMessage.warning('请输入密码')
+      return
+    }
+    if (authMode.value === 'login') await authStore.login(form.username, form.password)
+    else await authStore.register(form.username, form.password, form.nickname)
+    proceedToWorkspace('登录成功，欢迎来到智迹·武汉')
+  } catch (error) {
+    ElMessage.error(error.response?.data?.message || error.message || '无法连接账号服务，可选择免密体验')
   } finally {
     submitting.value = false
   }
@@ -259,7 +262,7 @@ const getDepth = (idx) => (idx - currentIdx.value + N) % N
 let introDone = false
 let atRest = true
 let restTimer = null
-let titleTimer = null
+let titleAnimations = []
 let wheelAcc = 0
 let touchStartY = null
 let rafId = null
@@ -296,28 +299,18 @@ function applyCardDom(idx) {
   }
 }
 
-function swapTitleAnimated(nextCard, forward) {
+function swapTitleAnimated(forward) {
+  titleAnimations.forEach((animation) => animation.cancel())
+  titleAnimations = []
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (reduced || !eyebrowRef.value || !titleRef.value) return
-  clearTimeout(titleTimer)
-  const outY = forward ? -15 : 15
-  const inY = forward ? 15 : -15
-  const els = [eyebrowRef.value, titleRef.value]
-  const anims = els.map((el) =>
+  const offset = forward ? 10 : -10
+  titleAnimations = [eyebrowRef.value, titleRef.value].map((el) =>
     el.animate(
-      [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: `translateY(${outY}px)` }],
-      { duration: 240, easing: 'ease-out', fill: 'forwards' }
+      [{ opacity: 0.65, transform: `translateY(${offset}px)` }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 220, easing: 'ease-out' }
     )
   )
-  titleTimer = setTimeout(() => {
-    anims.forEach((a) => a.cancel())
-    els.forEach((el) => {
-      el.animate(
-        [{ opacity: 0, transform: `translateY(${inY}px)` }, { opacity: 1, transform: 'translateY(0)' }],
-        { duration: 280, easing: 'ease-out', fill: 'backwards' }
-      )
-    })
-  }, 200)
 }
 
 function stepStack(delta) {
@@ -335,7 +328,7 @@ function stepStack(delta) {
     atRest = true
   }, 1200)
 
-  swapTitleAnimated(scenicCards[nextCurrent], forward)
+  swapTitleAnimated(forward)
 
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (reduced) {
@@ -552,7 +545,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeyDown)
   cancelAnimationFrame(rafId)
   clearTimeout(restTimer)
-  clearTimeout(titleTimer)
+  titleAnimations.forEach((animation) => animation.cancel())
 })
 </script>
 

@@ -17,7 +17,9 @@
           {{
             tripStore.currentTrip.planMode === 'ai_direct'
               ? 'AI直排对照 · 未做防跨江聚类'
-              : `防跨江优化：里程减 ${tripStore.currentTrip.optimizationMetrics?.distanceReductionPct || 58.2}% · 跨江 ${tripStore.currentTrip.optimizationMetrics?.optimizedCrossRiverCount ?? 0} 次`
+              : tripStore.currentTrip.optimizationMetrics?.optimizedCrossRiverCount != null
+                ? `里程降幅 ${tripStore.currentTrip.optimizationMetrics.distanceReductionPct ?? '—'}% · 跨江 ${tripStore.currentTrip.optimizationMetrics.optimizedCrossRiverCount} 次`
+                : '当前行程暂无优化指标'
           }}
         </span>
       </div>
@@ -27,8 +29,12 @@
           class="preset-select"
           :value="tripStore.currentTrip.id"
           aria-label="切换行程存档"
-          @change="tripStore.switchPresetTrip($event.target.value)"
+          @change="handleSwitch($event.target.value)"
         >
+          <option value="" disabled>选择行程存档</option>
+          <option v-for="t in tripStore.remoteTrips" :key="t.tripId" :value="`saved-${t.tripId}`">
+            {{ t.title }}
+          </option>
           <option v-for="t in tripStore.savedTrips" :key="t.id || t.title" :value="t.id">
             {{ t.title }}
           </option>
@@ -53,7 +59,7 @@
           </button>
         </div>
 
-        <button type="button" class="px-pill-btn px-pill-yellow save-btn" @click="handleSave">
+        <button type="button" class="px-pill-btn px-pill-yellow save-btn" :disabled="saving" @click="handleSave">
           保存行程
         </button>
 
@@ -90,11 +96,12 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../stores/tripStore'
 import { useAuthStore } from '../stores/authStore'
+import http from '../api/http'
 import { buildWuhanMapSvg } from '../data/wuhanScenicCards'
 import NavigatePill from '../components/common/NavigatePill.vue'
 import AiPlannerPanel from '../components/ai/AiPlannerPanel.vue'
@@ -107,6 +114,16 @@ const authStore = useAuthStore()
 
 // 进入主工作台默认直接展示酷炫的 3D 每日日程滑动栈
 const activeTab = ref('schedule')
+const saving = ref(false)
+
+function errorMessage(error, fallback) {
+  return error.response?.data?.message || error.message || fallback
+}
+
+onMounted(async () => {
+  try { await tripStore.loadHistory() }
+  catch (error) { ElMessage.warning(errorMessage(error, '读取历史行程失败')) }
+})
 
 const exportPreview = reactive({
   open: false,
@@ -133,26 +150,54 @@ function onNavAction(item) {
 }
 
 async function handleSave() {
-  const res = await tripStore.saveCurrentTrip()
-  ElMessage.success(res?.offlineDemo ? '已保存至本地演示存档' : '行程与内置矢量成图已保存至数据库')
+  if (saving.value) return
+  saving.value = true
+  try {
+    const res = await tripStore.saveCurrentTrip()
+    ElMessage.success(res?.offlineDemo ? '已保存至本地演示存档' : '行程与内置矢量成图已保存至数据库')
+  } catch (error) {
+    ElMessage.error(errorMessage(error, '保存行程失败'))
+  } finally {
+    saving.value = false
+  }
 }
 
-function handleExport(format) {
+async function handleSwitch(id) {
+  try { await tripStore.switchPresetTrip(id) }
+  catch (error) { ElMessage.error(errorMessage(error, '读取行程失败')) }
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function handleExport(format) {
   const tripId = tripStore.currentTrip.tripId
-  if (tripId && !authStore.isDemoMode) {
-    window.open(`/api/trips/${tripId}/export?format=${format}`, '_blank')
+  if (!authStore.isDemoMode) {
+    if (!tripId) {
+      ElMessage.info('先保存行程，再从数据库导出')
+      return
+    }
+    try {
+      const response = await http.get(`/trips/${tripId}/export`, {
+        params: { format }, responseType: 'blob', silentError: true,
+      })
+      downloadBlob(response.data, `${tripStore.currentTrip.title || 'geotrip-wuhan'}.${format}`)
+    } catch (error) {
+      ElMessage.error(errorMessage(error, '导出行程失败'))
+    }
     return
   }
 
   if (format === 'svg') {
     const raw = buildWuhanMapSvg(tripStore.currentTrip, { mode: 'vector' })
     const blob = new Blob([raw], { type: 'image/svg+xml;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${tripStore.currentTrip.title || 'wuhan-route'}.svg`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(blob, `${tripStore.currentTrip.title || 'wuhan-route'}.svg`)
     ElMessage.success('已下载像素矢量图 (.svg)')
     return
   }

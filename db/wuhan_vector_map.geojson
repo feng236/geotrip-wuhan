@@ -519,7 +519,7 @@
         "category": "SCENIC",
         "ticketPrice": 0.0,
         "visitDurationMin": 150,
-        "guideText": "8 号线梨园站出即达绿道入口，推荐租双人自行车沿湖骑行至磨山，轻松不累。",
+        "guideText": "此行程点定位在听涛景区梨园大门旁的观光车站。可从地铁 8 号线梨园站步行前往，再从入口沿湖游览。",
         "rating": 4.8,
         "tags": [
           "湖泊",
@@ -531,8 +531,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          114.3885,
-          30.5682
+          114.376195,
+          30.573833
         ]
       }
     },

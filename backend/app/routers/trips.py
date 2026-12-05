@@ -31,11 +31,10 @@ async def _get_owned_trip(db: AsyncSession, trip_id: int, user_id: int) -> Trip:
 def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
     day_map: Dict[int, List[Dict[str, Any]]] = {}
     breakdown = {"scenic": 0.0, "food": 0.0, "hotel": 0.0, "transport": 0.0}
-    total_cost = 0.0
+    total_cost = float(trip.estimated_cost)
 
     for n in sorted(nodes, key=lambda x: (x.day_index, x.sort_order)):
         cost = float(n.estimated_cost)
-        total_cost += cost
         key = n.node_type.lower()
         if key in breakdown:
             breakdown[key] += cost
@@ -62,14 +61,18 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
             }
         )
 
+    metrics = dict(trip.metrics_json or {})
+    meal_breaks = metrics.pop("_dayMealBreaks", {})
+    transport_mode = metrics.pop("_transportMode", "transit")
     days_list = [
         {
             "dayIndex": day_idx,
             "zoneSummary": f"Day {day_idx} 武汉片区游览",
             "dayColor": DAY_COLORS[(day_idx - 1) % len(DAY_COLORS)],
-            "nodes": day_map[day_idx],
+            "nodes": day_map.get(day_idx, []),
+            "mealBreaks": meal_breaks.get(str(day_idx), []),
         }
-        for day_idx in sorted(day_map.keys())
+        for day_idx in range(1, trip.days_count + 1)
     ]
 
     total_budget = float(trip.total_budget)
@@ -79,13 +82,14 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
         "city": trip.city,
         "daysCount": trip.days_count,
         "planMode": trip.plan_mode,
+        "transportMode": transport_mode,
         "summaryText": trip.summary_text,
         "savedMapSvg": trip.saved_map_svg,
-        "optimizationMetrics": trip.metrics_json or {},
+        "optimizationMetrics": metrics,
         "budgetSummary": {
             "totalBudget": total_budget,
             "estimatedTotalCost": round(total_cost, 2),
-            "isOverBudget": total_budget > 0 and total_cost > total_budget,
+            "isOverBudget": total_cost > total_budget,
             "breakdown": breakdown,
         },
         "days": days_list,
@@ -132,7 +136,10 @@ async def save_trip(
         total_budget=payload.totalBudget,
         estimated_cost=payload.estimatedCost,
         summary_text=payload.summaryText,
-        metrics_json=payload.metrics,
+        metrics_json={**payload.metrics, "_transportMode": payload.transportMode, "_dayMealBreaks": {
+            str(day): [meal.model_dump() for meal in meals]
+            for day, meals in payload.dayMealBreaks.items() if 1 <= day <= payload.daysCount
+        }},
         saved_map_svg=payload.savedMapSvg,
     )
     db.add(trip)

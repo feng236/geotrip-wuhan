@@ -1,6 +1,6 @@
 """行程保存、读取、删除与多格式导出契约（成员 D 负责）."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -31,12 +31,21 @@ class SaveTripRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=128)
     daysCount: int = Field(default=3, ge=1, le=7)
     planMode: str = "spatial_algo"
+    transportMode: Literal["transit", "driving", "walking"] = "transit"
     totalBudget: float = 2000.0
     estimatedCost: float = 0.0
     summaryText: str = ""
     metrics: Dict[str, Any] = Field(default_factory=dict)
+    dayMealBreaks: Dict[int, List["MealBreakInput"]] = Field(default_factory=dict)
     savedMapSvg: str = ""
     nodes: List[SaveNodeInput] = Field(default_factory=list)
+
+
+class MealBreakInput(BaseModel):
+    mealSlot: str
+    startTime: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    durationMin: int = Field(ge=1, le=180)
+    label: str = Field(max_length=80)
 
 
 class TripSummaryDTO(BaseModel):
