@@ -1,49 +1,196 @@
-"""武汉高频别名消歧词典与游记文本地点实体抽取器（成员 B 负责）."""
+"""游记实体抽取：原文定位、分日顺序、别名消歧和活动有效期。"""
 
 import re
-from typing import Dict, List
+from functools import lru_cache
+from typing import Literal, Optional
+from pydantic import BaseModel, Field
+from app.agent_service.intent_service import china_today, number
 
-# 武汉高频口语简称 / 别名标准化词典，显著提升游记抽取召回率与高德匹配准确率
-WUHAN_ALIASES: Dict[str, str] = {
-    "省博": "湖北省博物馆",
-    "湖北博物馆": "湖北省博物馆",
-    "武大": "武汉大学",
-    "武大樱花": "武汉大学（樱花大道）",
-    "江滩": "汉口江滩公园",
-    "汉口江滩": "汉口江滩公园",
-    "粮道街": "天天红油赵师傅热干面（粮道街店）",
+WUHAN_ALIASES = {
+    "省博": "湖北省博物馆", "湖北博物馆": "湖北省博物馆",
+    "武大樱花": "武汉大学（樱花大道）", "武大": "武汉大学（樱花大道）",
+    "武汉大学": "武汉大学（樱花大道）", "江滩": "汉口江滩公园",
+    "汉口江滩": "汉口江滩公园", "粮道街": "粮道街",
     "赵师傅": "天天红油赵师傅热干面（粮道街店）",
-    "油饼包烧麦": "天天红油赵师傅热干面（粮道街店）",
-    "山海关路": "山海关路过早美食街",
-    "东湖": "东湖生态旅游风景区（听涛景区）",
-    "东湖绿道": "东湖生态旅游风景区（听涛景区）",
-    "樱花园": "东湖磨山樱花园",
-    "江汉路": "江汉路步行街",
-    "黎黄陂路": "黎黄陂路历史风貌街",
-    "归元寺": "归元禅寺",
-    "黄鹤楼": "黄鹤楼公园",
-    "光谷": "光谷步行街",
-    "空轨": "光谷空轨旅游线",
+    "山海关路": "山海关路过早美食街", "东湖": "东湖生态旅游风景区（听涛景区）",
+    "东湖听涛景区": "东湖生态旅游风景区（听涛景区）",
+    "东湖（听涛景区）": "东湖生态旅游风景区（听涛景区）",
+    "东湖绿道": "东湖绿道", "磨山樱花园": "东湖磨山樱花园",
+    "江汉路站": "江汉路站", "江汉路": "江汉路步行街",
+    "黎黄陂路": "黎黄陂路历史风貌街", "归元寺": "归元禅寺",
+    "黄鹤楼": "黄鹤楼公园", "光谷": "光谷步行街", "空轨": "光谷空轨旅游线",
+    "昙华林": "昙华林历史文化街区", "胭脂路": "胭脂路", "八一路": "八一路",
+    "八一路东湖新村": "东湖新村", "东湖新村": "东湖新村",
+    "巴公房子": "巴公房子", "武汉快活里剧场": "快活里剧场",
+    "快活里剧场": "快活里剧场", "江汉二路": "江汉二路",
 }
 
 
+def compact(text):
+    return re.sub(r"[\W_]+", "", text)
+
+
 def normalize_wuhan_place_name(raw_name: str) -> str:
-    """去除游记中的标点/修饰词并映射武汉高频别名."""
-    cleaned = re.sub(r"[【】\[\]()（）\s·•!！?？,，。]+", "", raw_name.strip())
-    if cleaned in WUHAN_ALIASES:
-        return WUHAN_ALIASES[cleaned]
-    for alias, standard in WUHAN_ALIASES.items():
-        if alias in cleaned and len(cleaned) <= len(alias) + 4:
+    cleaned = compact(raw_name)
+    for alias, standard in sorted(WUHAN_ALIASES.items(), key=lambda item: -len(item[0])):
+        if compact(alias) == cleaned or compact(standard) == cleaned:
             return standard
-    return raw_name.strip()
+    return raw_name.strip(" 【】[]!！?？,，。")
 
 
-def extract_alias_candidates_fallback(raw_text: str) -> List[str]:
-    """当大模型未配置或超时时，利用武汉地名词典进行保底实体召回."""
-    found: List[str] = []
-    seen = set()
-    for alias, standard in WUHAN_ALIASES.items():
-        if alias in raw_text and standard not in seen:
-            seen.add(standard)
-            found.append(standard)
-    return found
+class PlaceMention(BaseModel):
+    raw_name: str
+    name: str
+    day_index: Optional[int] = Field(default=None, ge=1, le=7)
+    source_order: int = 0
+    start: int = 0
+    start_time: Optional[str] = None
+    category: Literal["SCENIC", "FOOD", "HOTEL"] = "SCENIC"
+    role: Literal["visit", "transit"] = "visit"
+
+
+@lru_cache(maxsize=1)
+def _names():
+    from db.seed_helper import load_seed_pois
+    names = dict(WUHAN_ALIASES)
+    for poi in load_seed_pois():
+        names[poi["name"]] = poi["name"]
+    return names
+
+
+def day_markers(text):
+    return [(m.start(), int(m[1]) if m[1] else number(m[2]))
+            for m in re.finditer(r"(?im)(?:\bDay\s*(\d+)\b|第([一二三四五六七八九十两\d]+)天)", text)]
+
+
+def expired_activities(text, today=None):
+    from datetime import date
+    today = today or china_today()
+    result = []
+    for match in re.finditer(r"[《<]([^》>\n]+)[》>]", text):
+        nearby = text[match.end():match.end() + 200]
+        period = re.search(r"展期[：:\s]*(20\d{2})[./年-](\d{1,2})[./月-](\d{1,2})日?\s*[-—~～至]\s*(?:(20\d{2})[./年-])?(\d{1,2})[./月-](\d{1,2})", nearby)
+        if not period:
+            continue
+        try:
+            end = date(int(period[4] or period[1]), int(period[5]), int(period[6]))
+        except ValueError:
+            continue
+        if end < today and not any(item["name"] == match[1] for item in result):
+            result.append({"name": match[1], "endDate": end.isoformat(), "reason": "活动已过期"})
+    return result
+
+
+def _mention(text, raw, start, name=None):
+    markers = [day for pos, day in day_markers(text) if pos <= start]
+    before = text[max(text.rfind("\n", 0, start), start - 65, 0):start]
+    if re.search(r"(?:不要去|不去|取消|跳过|不安排)\s*$", before):
+        return None
+    if text[start + len(raw):].startswith("生") and "大学" in raw:
+        return None
+    role = "transit" if raw.endswith("站") and re.search(r"地铁|乘|坐|换乘|到", before) else "visit"
+    times = re.findall(r"(?<!\d)([0-2]?\d):([0-5]\d)", before)
+    time = "%02d:%s" % (int(times[-1][0]), times[-1][1]) if times and int(times[-1][0]) < 24 else None
+    name = normalize_wuhan_place_name(name or raw)
+    category = "FOOD" if name in ("粮道街", "江汉二路", "八一路", "东湖新村") else "SCENIC"
+    if "酒店" in name or "宾馆" in name:
+        category = "HOTEL"
+    return PlaceMention(raw_name=raw, name=name, day_index=markers[-1] if markers else None,
+                        start=start, start_time=time, category=category, role=role)
+
+
+def _deduplicate(mentions):
+    unique = {}
+    for mention in sorted(mentions, key=lambda item: item.start):
+        key = (mention.name, mention.day_index, mention.role)
+        if key not in unique:
+            mention.source_order = len(unique) + 1
+            unique[key] = mention
+        elif mention.start_time and not unique[key].start_time:
+            unique[key].start_time = mention.start_time
+    return list(unique.values())
+
+
+def _body(text):
+    end = re.search(r"(?im)^\s*(?:tips?\b|小贴士|注意事项|整理要求)", text)
+    return text[:end.start()] if end else text
+
+
+def _inside_title(text, start, end):
+    return any(m.start() < start and end < m.end() for m in re.finditer(r"[《<][^》>\n]+[》>]", text))
+
+
+def extract_place_mentions(text: str):
+    """最长匹配优先；tips只作备注，站点只作交通线索。"""
+    body = _body(text)
+    pattern = "|".join(re.escape(name) for name in sorted(_names(), key=len, reverse=True))
+    mentions = []
+    for match in re.finditer(pattern, body):
+        if _inside_title(body, match.start(), match.end()):
+            continue
+        mention = _mention(body, match[0], match.start(), _names()[match[0]])
+        if mention:
+            mentions.append(mention)
+    # 无模型时也保留明显的库外实体，交给核验器处理，而不是换成推荐景点。
+    for match in re.finditer(r"(?:去|到|逛|参观|游览|打卡)(?:一下|了)?([\u4e00-\u9fff]{2,18}?(?:公园|博物馆|美术馆|剧场|酒店|宾馆|码头|寺))", body):
+        start, end = match.span(1)
+        if _inside_title(body, start, end):
+            continue
+        if not any(item.start < end and item.start + len(item.raw_name) > start for item in mentions):
+            mention = _mention(body, match[1], start)
+            if mention:
+                mentions.append(mention)
+    return _deduplicate(mentions)
+
+
+def extract_alias_candidates_fallback(raw_text: str) -> list[str]:
+    return list(dict.fromkeys(item.name for item in extract_place_mentions(raw_text) if item.role == "visit"))
+
+
+def mention_from_keyword(text, keyword):
+    """模型关键词仍需经过与规则实体相同的原文、否定和交通语境检查。"""
+    start = _body(text).find(keyword)
+    return _mention(text, keyword, start) if keyword and start >= 0 and not _inside_title(text, start, start + len(keyword)) else None
+
+
+async def extract_travelogue(text, llm, today=None):
+    mentions = extract_place_mentions(text)
+    excluded = expired_activities(text, today)
+    warnings = [f"已排除过期活动《{item['name']}》（截止{item['endDate']}），不计其临展费用。" for item in excluded]
+    if llm.is_configured():
+        try:
+            from pathlib import Path
+            prompt = (Path(__file__).parent / "prompts" / "extract_pois.txt").read_text("utf-8")
+
+            def validate(data):
+                if not isinstance(data.get("entities"), list):
+                    raise ValueError("entities必须为数组")
+                for item in data["entities"]:
+                    if not isinstance(item, dict) or not isinstance(item.get("raw_name"), str):
+                        raise ValueError("实体必须包含原文raw_name")
+
+            data = await llm.complete_json(prompt, text, validator=validate)
+            body = _body(text)
+            for entity in data["entities"]:
+                raw = entity["raw_name"].strip()
+                if not raw or any(raw in item["name"] or item["name"] in raw for item in excluded):
+                    continue
+                if re.search(r"[《》<>]|集市|展览|喜剧", raw) or raw in ("热干面", "面窝", "豆腐脑", "小酒馆", "居民楼", "附近小酒馆"):
+                    continue
+                start = body.find(raw)
+                if start < 0 or _inside_title(body, start, start + len(raw)):
+                    continue
+                if any(item.start <= start and start + len(raw) <= item.start + len(item.raw_name) for item in mentions):
+                    continue
+                mention = _mention(body, raw, start)
+                if mention:
+                    mentions.append(mention)
+        except (RuntimeError, ValueError):
+            warnings.append("模型抽取不可用，已使用本地地名和原文规则；库外地点可能需要补充确认。")
+    else:
+        warnings.append("当前使用本地规则抽取，库外未识别地点不会用默认景点替代。")
+    active_titles = [m[1] for m in re.finditer(r"[《<]([^》>]+)[》>]", text)
+                     if not any(m[1] == item["name"] for item in excluded)]
+    if active_titles:
+        warnings.append("文中活动/剧目未核验当前场次，仅作待核实信息，不确认为已安排活动。")
+    return _deduplicate(mentions), excluded, warnings
