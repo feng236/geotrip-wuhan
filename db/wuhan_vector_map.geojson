@@ -913,6 +913,628 @@
           30.5605
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_027",
+        "name": "汉阳造艺术区",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "旧兵工厂改造的文创园，红砖厂房与涂鸦墙好出片；周末有市集，园区咖啡店适合歇脚。",
+        "rating": 4.5,
+        "tags": [
+          "艺术",
+          "拍照",
+          "文艺",
+          "免费"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.268372,
+          30.556515
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_028",
+        "name": "龟山风景区",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 75,
+        "guideText": "登顶电视塔平台可同框长江大桥与两江交汇，坡度平缓适合长辈；建议傍晚看日落。",
+        "rating": 4.6,
+        "tags": [
+          "登高",
+          "长江大桥",
+          "父母友好",
+          "免费"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.275707,
+          30.555045
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_029",
+        "name": "武汉美术馆（琴台馆）",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "月湖畔的清水混凝土美术馆，需公众号预约；与琴台大剧院、古琴台同一片区可串联。",
+        "rating": 4.7,
+        "tags": [
+          "艺术",
+          "室内",
+          "雨天备选",
+          "免费预约"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.253764,
+          30.561369
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_030",
+        "name": "武汉园博园",
+        "category": "SCENIC",
+        "ticketPrice": 60.0,
+        "visitDurationMin": 180,
+        "guideText": "园区极大，建议从北门进租电瓶车；春季花海与城市展园区最值得看，半天起步。",
+        "rating": 4.6,
+        "tags": [
+          "园林",
+          "亲子",
+          "室外",
+          "拍照"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.218047,
+          30.623962
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_031",
+        "name": "汉口里",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "园博园东门的仿老汉口街区，青砖里份与老字号小吃集中，适合傍晚逛吃拍照。",
+        "rating": 4.4,
+        "tags": [
+          "民国风情",
+          "拍照",
+          "小吃",
+          "亲子"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.224815,
+          30.619782
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_032",
+        "name": "武汉博物馆",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "免费预约入馆，武汉地方史与历代文物是主线；紧邻汉口火车站，适合到发日顺路安排。",
+        "rating": 4.6,
+        "tags": [
+          "历史文化",
+          "室内",
+          "雨天备选",
+          "免费预约"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.256463,
+          30.611407
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_033",
+        "name": "中国科学院武汉植物园",
+        "category": "SCENIC",
+        "ticketPrice": 35.0,
+        "visitDurationMin": 150,
+        "guideText": "磨山脚下的老牌植物园，温室与水生植物区适合带孩子；可与东湖绿道骑行串联。",
+        "rating": 4.7,
+        "tags": [
+          "植物",
+          "亲子",
+          "室外",
+          "科普"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.423278,
+          30.544563
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_034",
+        "name": "东湖落雁景区",
+        "category": "SCENIC",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 120,
+        "guideText": "东湖最东端的湿地秘境，人少景野，芦苇荡与落雁岛适合慢走；建议自驾或打车前往。",
+        "rating": 4.6,
+        "tags": [
+          "湿地",
+          "观鸟",
+          "亲子",
+          "免费"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.43445,
+          30.560568
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_035",
+        "name": "蔡林记（户部巷店）",
+        "category": "BREAKFAST",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 40,
+        "guideText": "百年热干面招牌，芝麻酱偏浓可要「少酱」；8 点前排队短，配蛋酒更地道。",
+        "rating": 4.5,
+        "tags": [
+          "过早",
+          "热干面",
+          "老字号"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.297921,
+          30.547035
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_036",
+        "name": "大成路王记鲜鱼糊汤粉",
+        "category": "BREAKFAST",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 35,
+        "guideText": "鱼汤熬到浓稠，配油条蘸着吃是武汉过早的隐藏吃法；只做早市，11 点后常收摊。",
+        "rating": 4.6,
+        "tags": [
+          "过早",
+          "糊汤粉",
+          "本地",
+          "平价"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.295741,
+          30.543204
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_037",
+        "name": "三镇民生甜食馆（总店）",
+        "category": "BREAKFAST",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 40,
+        "guideText": "本地人排队的过早铺子，豆皮外脆内糯、糊米酒甜香；翻台快，适合赶行程。",
+        "rating": 4.5,
+        "tags": [
+          "过早",
+          "豆皮",
+          "甜食",
+          "老字号"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.297607,
+          30.587129
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_038",
+        "name": "老通城豆皮大王（吉庆街店）",
+        "category": "BREAKFAST",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 40,
+        "guideText": "「豆皮大王」招牌，三鲜豆皮蛋香足；吉庆街店逛完可直接接中山大道步行街。",
+        "rating": 4.5,
+        "tags": [
+          "过早",
+          "豆皮",
+          "老字号",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.293621,
+          30.585488
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_039",
+        "name": "四季美汤包（户部巷店）",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 60,
+        "guideText": "武汉汤包代表，先咬孔吸汤再蘸姜醋；与蔡林记同在户部巷，可一并安排过早。",
+        "rating": 4.5,
+        "tags": [
+          "汤包",
+          "老字号",
+          "过早",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.297816,
+          30.546875
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_040",
+        "name": "小桃源煨汤",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 60,
+        "guideText": "排骨藕汤煨足数小时，粉糯藕配胡椒汤是武汉人的家常味；午市人多建议错峰。",
+        "rating": 4.6,
+        "tags": [
+          "煨汤",
+          "湖北菜",
+          "本地",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.274974,
+          30.601364
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_041",
+        "name": "湖锦酒楼（黄鹤楼店）",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "老牌鄂菜馆，武昌鱼与藕汤稳定；临江大道店靠窗可看长江，带父母首选且需订位。",
+        "rating": 4.6,
+        "tags": [
+          "湖北菜",
+          "正餐",
+          "宴请",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.30591,
+          30.562143
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_042",
+        "name": "靓靓蒸虾（万松园店）",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "万松园雪松路小龙虾一条街的老牌店，油焖大虾配凉面是标配；旺季需排队取号。",
+        "rating": 4.6,
+        "tags": [
+          "小龙虾",
+          "夜宵",
+          "朋友聚餐"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.266438,
+          30.591464
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_043",
+        "name": "吉庆街夜市",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 75,
+        "guideText": "老汉口宵夜江湖，民间艺人拉琴唱曲是特色；适合晚上从江汉路步行接续。",
+        "rating": 4.4,
+        "tags": [
+          "夜市",
+          "大排档",
+          "民俗",
+          "夜宵"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.288842,
+          30.583003
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_044",
+        "name": "武汉新天地",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 90,
+        "guideText": "老里份改造的餐饮街区，西餐与咖啡馆密集；离汉口江滩近，饭后可看江景夜景。",
+        "rating": 4.5,
+        "tags": [
+          "餐饮街区",
+          "咖啡",
+          "夜生活",
+          "拍照"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.311362,
+          30.607643
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_045",
+        "name": "老村长·湖北菜（小东门店）",
+        "category": "FOOD",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 75,
+        "guideText": "性价比高的家常鄂菜，藕带、蒸鱼、排骨藕汤都不踩雷；靠近武昌古城便于接后半程。",
+        "rating": 4.5,
+        "tags": [
+          "湖北菜",
+          "正餐",
+          "本地",
+          "平价"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.322612,
+          30.544349
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_046",
+        "name": "武汉万达瑞华酒店",
+        "category": "HOTEL",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 30,
+        "guideText": "汉街核心区高端酒店，楼下即楚河汉街与地铁口；适合预算宽裕、想少走路的家庭。",
+        "rating": 4.8,
+        "tags": [
+          "高端",
+          "楚河汉街",
+          "江景",
+          "亲子"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.347398,
+          30.552464
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_047",
+        "name": "武汉光谷凯悦酒店",
+        "category": "HOTEL",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 30,
+        "guideText": "紧邻光谷大道地铁站，去光谷步行街与东湖绿道都方便；适合行程偏光谷的一天。",
+        "rating": 4.7,
+        "tags": [
+          "高端",
+          "光谷",
+          "商务",
+          "交通便利"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.422806,
+          30.507402
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_048",
+        "name": "武汉马哥孛罗酒店",
+        "category": "HOTEL",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 30,
+        "guideText": "沿江大道老牌五星，高层房间正对长江；步行可达汉口江滩与黎黄陂路，夜景一流。",
+        "rating": 4.8,
+        "tags": [
+          "江景",
+          "汉口江滩",
+          "高端",
+          "父母友好"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.301835,
+          30.585467
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_049",
+        "name": "汉庭酒店（武汉黄鹤楼红墙店）",
+        "category": "HOTEL",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 20,
+        "guideText": "出地铁步行 50 米，红墙打卡点就在门口；性价比高，适合学生与特种兵行程。",
+        "rating": 4.5,
+        "tags": [
+          "经济型",
+          "黄鹤楼",
+          "地铁口",
+          "平价"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.302071,
+          30.547508
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "layer": "poi",
+        "poiId": "WH_SEED_050",
+        "name": "武汉晴川假日酒店",
+        "category": "HOTEL",
+        "ticketPrice": 0.0,
+        "visitDurationMin": 30,
+        "guideText": "汉阳江滩边，房间可望长江大桥与龟山；去晴川阁、归元寺都在 10 分钟车程内。",
+        "rating": 4.6,
+        "tags": [
+          "江景",
+          "汉阳",
+          "家庭",
+          "亲子"
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          114.285343,
+          30.557261
+        ]
+      }
     }
   ]
 }

@@ -56,7 +56,9 @@ class TestCoreStandalone(unittest.TestCase):
 
     def test_builtin_vector_map_and_exports(self) -> None:
         pois = load_seed_pois()
-        self.assertGreaterEqual(len(pois), 26)
+        self.assertGreaterEqual(len(pois), 50)
+        categories = {p["category"] for p in pois}
+        self.assertTrue({"SCENIC", "FOOD", "BREAKFAST", "HOTEL"} <= categories)
         geojson = build_wuhan_vector_geojson(pois)
         self.assertEqual(geojson["type"], "FeatureCollection")
         self.assertGreater(len(geojson["features"]), 30)
