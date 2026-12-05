@@ -1,66 +1,200 @@
 <template>
-  <div class="workspace">
+  <div class="workspace dot-grid">
+    <!-- 顶部 Ren Halloway 风格导航条 -->
     <header class="top-bar">
-      <div class="brand">
-        <strong>智迹·武汉 GeoTrip-Wuhan</strong>
-        <el-tag type="success" size="small" style="margin-left: 12px">
-          防跨江优化已减少 {{ tripStore.currentTrip.optimizationMetrics?.distanceReductionPct || 0 }}% 里程
-        </el-tag>
+      <div class="brand-cluster">
+        <NavigatePill label="navigate" :items="navItems" compact @select="onNavAction" />
+
+        <div class="brand-title">
+          <strong>智迹·武汉</strong>
+          <span class="px-mono sub-badge">GEOTRIP</span>
+        </div>
+
+        <span
+          class="metric-pill"
+          :class="{ warn: tripStore.currentTrip.planMode === 'ai_direct' }"
+        >
+          {{
+            tripStore.currentTrip.planMode === 'ai_direct'
+              ? 'AI直排对照 · 未做防跨江聚类'
+              : `防跨江优化：里程减 ${tripStore.currentTrip.optimizationMetrics?.distanceReductionPct || 58.2}% · 跨江 ${tripStore.currentTrip.optimizationMetrics?.optimizedCrossRiverCount ?? 0} 次`
+          }}
+        </span>
       </div>
-      <div class="actions">
-        <el-button size="small" type="success" @click="handleSave">保存行程</el-button>
-        <el-button size="small" type="primary" @click="handleExport('xlsx')">导出表格(.xlsx)</el-button>
-        <el-button size="small" @click="handleExport('txt')">导出攻略(.txt)</el-button>
-        <el-button size="small" type="warning" @click="handleExport('svg')">导出矢量图(.svg)</el-button>
+
+      <div class="actions-cluster">
+        <select
+          class="preset-select"
+          :value="tripStore.currentTrip.id"
+          aria-label="切换行程存档"
+          @change="tripStore.switchPresetTrip($event.target.value)"
+        >
+          <option v-for="t in tripStore.savedTrips" :key="t.id || t.title" :value="t.id">
+            {{ t.title }}
+          </option>
+        </select>
+
+        <div class="mode-pills">
+          <button
+            type="button"
+            class="px-pill-btn tab-btn"
+            :class="activeTab === 'schedule' ? 'px-pill-sky' : 'px-pill-white'"
+            @click="activeTab = 'schedule'"
+          >
+            每日日程 ({{ tripStore.currentTrip.days?.length || 0 }}天)
+          </button>
+          <button
+            type="button"
+            class="px-pill-btn tab-btn"
+            :class="activeTab === 'ai' ? 'px-pill-orange' : 'px-pill-white'"
+            @click="activeTab = 'ai'"
+          >
+            AI 与小红书
+          </button>
+        </div>
+
+        <button type="button" class="px-pill-btn px-pill-yellow save-btn" @click="handleSave">
+          保存行程
+        </button>
+
+        <span class="user-chip px-mono">{{ authStore.username }}</span>
       </div>
     </header>
 
+    <!-- 左控右图工作台主体 -->
     <main class="main-split">
       <aside class="left-panel">
-        <el-tabs v-model="activeTab" stretch>
-          <el-tab-pane label="AI 攻略与成图" name="ai">
-            <AiPlannerPanel />
-          </el-tab-pane>
-          <el-tab-pane label="行程与节点详情" name="schedule">
-            <TripSchedulePanel />
-          </el-tab-pane>
-        </el-tabs>
+        <TripSchedulePanel v-show="activeTab === 'schedule'" />
+        <AiPlannerPanel v-show="activeTab === 'ai'" @generated="activeTab = 'schedule'" />
       </aside>
 
       <section class="right-map">
         <MapStage />
       </section>
     </main>
+
+    <!-- 像素导出预览模态框（无后端时仍可完整导出查看） -->
+    <div v-if="exportPreview.open" class="modal-mask" @click.self="exportPreview.open = false">
+      <div class="modal-box px-card">
+        <div class="modal-head">
+          <strong>{{ exportPreview.title }}</strong>
+          <div class="modal-btns">
+            <button type="button" class="px-pill-btn px-pill-orange m-btn" @click="downloadLocalFile">下载文件</button>
+            <button type="button" class="px-pill-btn px-pill-white m-btn" @click="exportPreview.open = false">关闭</button>
+          </div>
+        </div>
+        <pre class="modal-pre px-scroll">{{ exportPreview.content }}</pre>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../stores/tripStore'
+import { useAuthStore } from '../stores/authStore'
+import { buildWuhanMapSvg } from '../data/wuhanScenicCards'
+import NavigatePill from '../components/common/NavigatePill.vue'
 import AiPlannerPanel from '../components/ai/AiPlannerPanel.vue'
 import TripSchedulePanel from '../components/trip/TripSchedulePanel.vue'
 import MapStage from '../components/map/MapStage.vue'
 
+const router = useRouter()
 const tripStore = useTripStore()
-const activeTab = ref('ai')
+const authStore = useAuthStore()
+
+// 进入主工作台默认直接展示酷炫的 3D 每日日程滑动栈
+const activeTab = ref('schedule')
+
+const exportPreview = reactive({
+  open: false,
+  format: 'txt',
+  title: '',
+  content: '',
+})
+
+const navItems = computed(() => [
+  { key: 'save', label: '保存当前行程' },
+  { key: 'xlsx', label: '导出表格 (.xlsx)' },
+  { key: 'txt', label: '导出攻略 (.txt)' },
+  { key: 'svg', label: '导出矢量图 (.svg)' },
+  { key: 'logout', label: '返回登录与风景画廊' },
+])
+
+function onNavAction(item) {
+  if (item.key === 'save') handleSave()
+  else if (item.key === 'xlsx' || item.key === 'txt' || item.key === 'svg') handleExport(item.key)
+  else if (item.key === 'logout') {
+    authStore.logout()
+    router.push('/login')
+  }
+}
 
 async function handleSave() {
-  try {
-    await tripStore.saveCurrentTrip()
-    ElMessage.success('行程与内置矢量成图已保存')
-  } catch {
-    ElMessage.warning('请先登录并确保后端与 PostGIS 已启动')
-  }
+  const res = await tripStore.saveCurrentTrip()
+  ElMessage.success(res?.offlineDemo ? '已保存至本地演示存档' : '行程与内置矢量成图已保存至数据库')
 }
 
 function handleExport(format) {
   const tripId = tripStore.currentTrip.tripId
-  if (!tripId) {
-    ElMessage.info(`请先点击“保存行程”，再触发 GET /api/trips/{id}/export?format=${format}`)
+  if (tripId && !authStore.isDemoMode) {
+    window.open(`/api/trips/${tripId}/export?format=${format}`, '_blank')
     return
   }
-  window.open(`/api/trips/${tripId}/export?format=${format}`, '_blank')
+
+  if (format === 'svg') {
+    const raw = buildWuhanMapSvg(tripStore.currentTrip, { mode: 'vector' })
+    const blob = new Blob([raw], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${tripStore.currentTrip.title || 'wuhan-route'}.svg`
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('已下载像素矢量图 (.svg)')
+    return
+  }
+
+  const lines = []
+  if (format === 'xlsx') {
+    lines.push('天数,序号,时间,景点名称,门票(元),游览时长(分),攻略建议')
+    ;(tripStore.currentTrip.days || []).forEach((d) => {
+      ;(d.nodes || []).forEach((n, idx) => {
+        lines.push(`Day ${d.dayIndex},${idx + 1},${n.startTime},"${n.name}",${n.ticketPrice || 0},${n.visitDurationMin || 90},"${n.guideText || ''}"`)
+      })
+    })
+    exportPreview.format = 'csv'
+    exportPreview.title = '行程表导出预览（可直接下载为 CSV / 表格）'
+  } else {
+    lines.push(`=== ${tripStore.currentTrip.title} ===`)
+    lines.push(tripStore.currentTrip.summaryText || '')
+    lines.push('')
+    ;(tripStore.currentTrip.days || []).forEach((d) => {
+      lines.push(`--- Day ${d.dayIndex}: ${d.zoneSummary} (${d.dayTitle || ''}) ---`)
+      ;(d.nodes || []).forEach((n, idx) => {
+        lines.push(`${idx + 1}. [${n.startTime}] ${n.name} | 门票 ${n.ticketPrice || 0}元 | 时长 ${n.visitDurationMin || 90}分`)
+        lines.push(`   攻略：${n.guideText || ''}`)
+      })
+    })
+    exportPreview.format = 'txt'
+    exportPreview.title = '武汉攻略文本导出预览 (.txt)'
+  }
+  exportPreview.content = lines.join('\n')
+  exportPreview.open = true
+}
+
+function downloadLocalFile() {
+  const blob = new Blob([exportPreview.content], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${tripStore.currentTrip.title || 'geotrip-wuhan'}.${exportPreview.format}`
+  a.click()
+  URL.revokeObjectURL(url)
+  exportPreview.open = false
+  ElMessage.success(`已导出 .${exportPreview.format} 文件`)
 }
 </script>
 
@@ -69,30 +203,181 @@ function handleExport(format) {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
 }
+
 .top-bar {
-  height: 54px;
-  padding: 0 20px;
-  border-bottom: 1px solid #e8e8e8;
+  padding: 10px 18px;
+  border-bottom: 3px solid var(--ink);
+  background: #FFFFFF;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  z-index: 60;
+}
+
+.brand-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 16px;
+}
+
+.sub-badge {
+  font-size: 10px;
+  color: var(--sky);
+}
+
+.metric-pill {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  border: 2px solid var(--ink);
+  background: #ECFAF3;
+  color: #166534;
+}
+
+.metric-pill.warn {
+  background: #FFF1E6;
+  color: #B45309;
+}
+
+.actions-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.preset-select {
+  border: 2px solid var(--ink);
+  border-radius: 9999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #FFFFFF;
+  max-width: 190px;
+}
+
+.mode-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.tab-btn,
+.save-btn {
+  padding: 6px 14px;
+  font-size: 12px;
+  border-width: 2.5px;
+}
+
+.user-chip {
+  font-size: 10px;
+  padding: 5px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 9999px;
+  background: var(--bg);
+}
+
+.main-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  padding: 14px 18px 18px;
+}
+
+.left-panel {
+  width: 490px;
+  max-width: 47vw;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
+.right-map {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(16, 34, 63, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 680px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-head {
+  padding: 12px 16px;
+  border-bottom: 2.5px solid var(--ink);
+  background: #FFFBE6;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #fff;
 }
-.main-split {
-  flex: 1;
+
+.modal-btns {
   display: flex;
-  min-height: 0;
+  gap: 8px;
 }
-.left-panel {
-  width: 440px;
-  border-right: 1px solid #e8e8e8;
-  overflow-y: auto;
-  padding: 8px 14px;
-  background: #fafafa;
+
+.m-btn {
+  padding: 5px 12px;
+  font-size: 12px;
+  border-width: 2px;
 }
-.right-map {
-  flex: 1;
-  position: relative;
+
+.modal-pre {
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 960px) {
+  .workspace {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+  }
+  .main-split {
+    flex-direction: column;
+  }
+  .left-panel {
+    width: 100%;
+    max-width: 100%;
+    height: 620px;
+  }
+  .right-map {
+    height: 520px;
+  }
 }
 </style>

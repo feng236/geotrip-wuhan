@@ -4,12 +4,12 @@ import router from '../router'
 
 const http = axios.create({
   baseURL: '/api',
-  timeout: 25000,
+  timeout: 15000,
 })
 
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem('geotrip_token')
-  if (token) {
+  if (token && !token.startsWith('demo_token_')) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
@@ -23,7 +23,9 @@ http.interceptors.response.use(
         localStorage.removeItem('geotrip_token')
         router.push('/login')
       }
-      ElMessage.error(body.message || '请求失败')
+      if (!response.config?.silentError) {
+        ElMessage.error(body.message || '请求失败')
+      }
       return Promise.reject(new Error(body.message || 'API Error'))
     }
     return body?.data ?? body
@@ -33,7 +35,9 @@ http.interceptors.response.use(
       localStorage.removeItem('geotrip_token')
       router.push('/login')
     }
-    ElMessage.error(error.message || '网络请求异常')
+    if (!error.config?.silentError) {
+      ElMessage.error(error.message || '网络请求异常')
+    }
     return Promise.reject(error)
   }
 )
