@@ -1,7 +1,7 @@
 """空间算法、高德路径与内置矢量地图接口契约（成员 A 负责）."""
 
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class RouteWeights(BaseModel):
@@ -14,19 +14,32 @@ class RouteWeights(BaseModel):
 
 
 class PoiNodeInput(BaseModel):
-    poiId: str = ""
+    """候选空间节点入参.
+
+    同时兼容两种命名：接口契约的驼峰（ticketPrice）与
+    `/api/spatial/vector-map` 原样返回的下划线结构（ticket_price），
+    避免前端把地图点位直接回传到 /plan-route 时门票、时长、分类被静默丢弃。
+    """
+
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+    poiId: str = Field(default="", validation_alias=AliasChoices("poiId", "poi_id", "amap_poi_id"))
     name: str
     lng: float = Field(..., ge=113.7, le=115.1)
     lat: float = Field(..., ge=29.9, le=31.4)
-    nodeType: str = "SCENIC"
-    zoneCode: Optional[str] = None
-    riverBank: Optional[str] = None
-    ticketPrice: float = 0.0
-    visitDurationMin: int = 90
-    estimatedCost: float = 0.0
+    nodeType: str = Field(default="SCENIC", validation_alias=AliasChoices("nodeType", "category"))
+    zoneCode: Optional[str] = Field(default=None, validation_alias=AliasChoices("zoneCode", "zone_code"))
+    riverBank: Optional[str] = Field(default=None, validation_alias=AliasChoices("riverBank", "river_bank"))
+    ticketPrice: float = Field(default=0.0, validation_alias=AliasChoices("ticketPrice", "ticket_price"))
+    visitDurationMin: int = Field(
+        default=90, validation_alias=AliasChoices("visitDurationMin", "visit_duration_min")
+    )
+    estimatedCost: float = Field(
+        default=0.0, validation_alias=AliasChoices("estimatedCost", "avg_cost")
+    )
     rating: float = 4.6
     tags: List[str] = Field(default_factory=list)
-    guideText: str = ""
+    guideText: str = Field(default="", validation_alias=AliasChoices("guideText", "guide_text"))
     address: str = ""
 
 
