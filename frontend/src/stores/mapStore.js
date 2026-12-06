@@ -91,14 +91,15 @@ export const useMapStore = defineStore('map', {
         }
       }
       const targetDay = (days || []).find((d) => d.dayIndex === dayIndex)
-      const first = targetDay?.nodes?.[0]
-      if (first?.location) {
-        this.mapInstance.setZoomAndCenter(13, [first.location.lng, first.location.lat])
+      const firstValidPos = (targetDay?.nodes || []).map(nodePosition).find(Boolean)
+      if (firstValidPos) {
+        this.mapInstance.setZoomAndCenter(13, firstValidPos)
       }
     },
     focusNode(node) {
-      if (!this.mapInstance || !node?.location) return
-      this.mapInstance.setZoomAndCenter(15, [node.location.lng, node.location.lat])
+      const pos = nodePosition(node)
+      if (!this.mapInstance || !pos) return
+      this.mapInstance.setZoomAndCenter(15, pos)
     },
   },
 })

@@ -13,7 +13,7 @@
         <span>预算上限 <strong>{{ budget.totalBudget ?? 2000 }}</strong> 元</span>
         <span :class="{ 'over-text': budget.isOverBudget }">
           预估花费 <strong>{{ budget.estimatedTotalCost || 0 }}</strong> 元
-          <span class="breakdown">(门票{{ budget.breakdown?.scenic || 0 }} + 餐饮{{ budget.breakdown?.food || 0 }} + 住{{ budget.breakdown?.hotel || 0 }})</span>
+          <span class="breakdown">(门票{{ budget.breakdown?.scenic || 0 }} + 餐饮{{ budget.breakdown?.food || 0 }} + 住{{ budget.breakdown?.hotel || 0 }} + 交通{{ budget.breakdown?.transport || 0 }})</span>
         </span>
       </div>
       <div class="budget-track">
@@ -229,8 +229,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
-import { chooseAutoExpandedCards } from '../../data/tripEdits'
-import { DAY_PALETTE } from '../../data/wuhanScenicCards'
+import { formatApiError } from '../../api/http'
+import { chooseAutoExpandedCards, swapExpansionMap } from '../../data/tripEdits'
+import { DAY_PALETTE, nodePosition } from '../../data/wuhanScenicCards'
 
 const tripStore = useTripStore()
 const mapStore = useMapStore()
@@ -409,6 +410,8 @@ function onDrop(targetIdx) {
   const nameA = nodes[fromIdx]?.name?.split('（')[0] || `第${fromIdx + 1}站`
   const nameB = nodes[targetIdx]?.name?.split('（')[0] || `第${targetIdx + 1}站`
   tripStore.swapNodes(activeDay.value.dayIndex, fromIdx, targetIdx)
+  manualExpansion.value = swapExpansionMap(manualExpansion.value, fromIdx, targetIdx)
+  nextTick(measureDeck)
   ElMessage.success(`已交换「${nameA}」与「${nameB}」的游览顺序`)
   onDragEnd()
 }
@@ -420,7 +423,9 @@ function onDragEnd() {
 
 function focusNode(dayIndex, order, node) {
   tripStore.selectNode(dayIndex, order)
-  mapStore.focusNode(node)
+  if (nodePosition(node)) {
+    mapStore.focusNode(node)
+  }
 }
 
 async function onRecalcDay(dayIndex) {
@@ -432,7 +437,7 @@ async function onRecalcDay(dayIndex) {
     else if (source === 'mixed') ElMessage.warning('部分路段未取得高德路线，已用估算代替')
     else ElMessage.success(`已通过高德 API 重算 Day ${dayIndex} 路线`)
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '路线重算失败')
+    ElMessage.error(formatApiError(error, '路线重算失败'))
   }
 }
 

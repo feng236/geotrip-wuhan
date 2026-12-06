@@ -45,16 +45,17 @@
       <div v-if="canLoadAmap && !amapError" ref="amapRef" class="amap-real-box"></div>
       <div v-else class="svg-preview-box">
         <div class="amap-key-pill">
-          {{ amapNotice }} · 当前显示内置路线，非高德底图
+          <span>{{ amapNotice }} · 当前显示内置路线，非高德底图</span>
+          <button v-if="canLoadAmap" type="button" class="retry-amap-btn" @click="retryAmap">重试加载</button>
         </div>
-        <div class="svg-holder" v-html="amapFallbackSvg" @click="onSvgClick"></div>
+        <div v-if="mapStore.mapMode === 'amap'" class="svg-holder" v-html="previewSvg" @click="onSvgClick"></div>
       </div>
       <span v-if="canLoadAmap && !amapError && !amapReady" class="amap-key-pill">正在加载高德底图…</span>
     </div>
 
     <!-- 模式 B：内置矢量地图成图 -->
     <div v-show="mapStore.mapMode === 'vector'" class="svg-preview-box">
-      <div class="svg-holder" v-html="vectorPreviewSvg" @click="onSvgClick"></div>
+      <div v-if="mapStore.mapMode === 'vector'" class="svg-holder" v-html="previewSvg" @click="onSvgClick"></div>
     </div>
 
     <!-- 底部选中景点像素详情浮窗 -->
@@ -72,8 +73,8 @@
         <button type="button" class="close-x" @click="tripStore.selectedKey = ''">收起</button>
       </div>
       <div class="detail-meta">
-        <span>坐标：{{ selectedNodeInfo.node.location.lng }}, {{ selectedNodeInfo.node.location.lat }}</span>
-        <span>门票：{{ selectedNodeInfo.node.ticketPrice || 0 }} 元</span>
+        <span>坐标：{{ selectedNodeInfo.position ? `${selectedNodeInfo.position[0]}, ${selectedNodeInfo.position[1]}` : '待补充' }}</span>
+        <span>门票：{{ selectedNodeInfo.node.ticketPrice == null ? '待核实' : (selectedNodeInfo.node.ticketPrice ? `${selectedNodeInfo.node.ticketPrice} 元` : '免费') }}</span>
         <span>时长：{{ selectedNodeInfo.node.visitDurationMin || 90 }} 分钟</span>
       </div>
       <p v-if="selectedNodeInfo.node.guideText" class="detail-guide">{{ selectedNodeInfo.node.guideText }}</p>
@@ -107,7 +108,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import AMapLoader from '@amap/amap-jsapi-loader'
 import { useMapStore } from '../../stores/mapStore'
 import { useTripStore } from '../../stores/tripStore'
-import { buildWuhanMapSvg, DAY_PALETTE } from '../../data/wuhanScenicCards'
+import { buildWuhanMapSvg, DAY_PALETTE, nodePosition } from '../../data/wuhanScenicCards'
 
 const amapRef = ref(null)
 const mapStore = useMapStore()
@@ -126,15 +127,7 @@ let loadTimer
 
 const focusDayParam = computed(() => (mapStore.onlyActiveDay ? tripStore.activeDayIndex : null))
 
-const amapFallbackSvg = computed(() =>
-  buildWuhanMapSvg(tripStore.currentTrip, {
-    mode: 'vector',
-    focusDayIndex: focusDayParam.value,
-    selectedKey: tripStore.selectedKey,
-  })
-)
-
-const vectorPreviewSvg = computed(() =>
+const previewSvg = computed(() =>
   buildWuhanMapSvg(tripStore.currentTrip, {
     mode: 'vector',
     focusDayIndex: focusDayParam.value,
@@ -156,6 +149,7 @@ const selectedNodeInfo = computed(() => {
     dayIndex: dIdx,
     order,
     dayColor: day.dayColor || DAY_PALETTE[dayPos % DAY_PALETTE.length],
+    position: nodePosition(node),
     node,
   }
 })
@@ -191,17 +185,18 @@ function downloadSvg() {
   a.href = url
   a.download = `${tripStore.currentTrip.title || 'wuhan-route'}.svg`
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function failAmap() {
   clearTimeout(loadTimer)
+  amapReady.value = false
   amapError.value = '高德底图加载失败，请检查 Key、安全密钥、域名限制或网络'
   mapStore.destroyMap()
 }
 
-watch(() => mapStore.mapMode, async (mode) => {
-  if (mode !== 'amap' || !canLoadAmap || amapError.value) return
+async function initAmap() {
+  if (mapStore.mapMode !== 'amap' || !canLoadAmap || amapError.value) return
   await nextTick()
   if (!amapRef.value || disposed) return
   if (mapStore.mapInstance) {
@@ -211,6 +206,7 @@ watch(() => mapStore.mapMode, async (mode) => {
   }
   if (initPending) return
   initPending = true
+  clearTimeout(loadTimer)
   loadTimer = setTimeout(failAmap, 15000)
   try {
     window._AMapSecurityConfig = { securityJsCode: securityCode }
@@ -238,6 +234,19 @@ watch(() => mapStore.mapMode, async (mode) => {
   } finally {
     initPending = false
   }
+}
+
+function retryAmap() {
+  clearTimeout(loadTimer)
+  amapError.value = ''
+  amapReady.value = false
+  initPending = false
+  mapStore.destroyMap()
+  initAmap()
+}
+
+watch(() => mapStore.mapMode, (mode) => {
+  if (mode === 'amap') initAmap()
 }, { immediate: true, flush: 'post' })
 
 onBeforeUnmount(() => {
@@ -312,12 +321,27 @@ watch(
   top: 10px;
   left: 12px;
   z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   background: rgba(255, 255, 255, 0.92);
   border: 2px solid var(--ink);
   border-radius: 9999px;
   padding: 4px 10px;
-  font-size: 9px;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--ink);
+}
+
+.retry-amap-btn {
+  border: 1.5px solid var(--ink);
+  border-radius: 9999px;
+  background: var(--sun);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  cursor: pointer;
 }
 
 .svg-holder {

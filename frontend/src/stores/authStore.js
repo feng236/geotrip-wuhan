@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
 import http from '../api/http'
+import { useTripStore } from './tripStore'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     token: localStorage.getItem('geotrip_token') || '',
-    username: localStorage.getItem('geotrip_username') || 'whu_student',
+    username: localStorage.getItem('geotrip_username') || '',
     isDemoMode: (localStorage.getItem('geotrip_token') || '').startsWith('demo_token_'),
   }),
   actions: {
@@ -29,6 +30,7 @@ export const useAuthStore = defineStore('auth', {
       this.isDemoMode = false
       localStorage.setItem('geotrip_token', data.accessToken)
       localStorage.setItem('geotrip_username', this.username)
+      localStorage.setItem('geotrip_last_username', this.username)
     },
     loginAsGuest() {
       const demoToken = `demo_token_${Date.now()}`
@@ -40,9 +42,11 @@ export const useAuthStore = defineStore('auth', {
     },
     logout() {
       this.token = ''
+      this.username = ''
       this.isDemoMode = false
       localStorage.removeItem('geotrip_token')
       localStorage.removeItem('geotrip_username')
+      useTripStore().resetSession()
     },
   },
 })

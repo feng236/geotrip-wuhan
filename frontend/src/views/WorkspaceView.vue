@@ -40,6 +40,17 @@
           </option>
         </select>
 
+        <button
+          v-if="canDeleteRemote"
+          type="button"
+          class="px-pill-btn px-pill-peach delete-btn"
+          :disabled="deleting"
+          title="删除当前数据库行程存档"
+          @click="handleDeleteCurrent"
+        >
+          {{ deleting ? '删除中...' : '删除' }}
+        </button>
+
         <div class="mode-pills">
           <button
             type="button"
@@ -59,8 +70,15 @@
           </button>
         </div>
 
-        <button type="button" class="px-pill-btn px-pill-yellow save-btn" :disabled="saving" @click="handleSave">
-          保存行程
+        <button
+          type="button"
+          class="px-pill-btn save-btn"
+          :class="tripStore.isDirty ? 'px-pill-orange' : 'px-pill-yellow'"
+          :disabled="saving"
+          :title="tripStore.isDirty ? '当前行程有未保存修改，请点击保存' : '保存当前行程'"
+          @click="handleSave"
+        >
+          {{ saving ? '保存中...' : (tripStore.isDirty ? '保存行程 *' : '保存行程') }}
         </button>
 
         <span class="user-chip px-mono">{{ authStore.username }}</span>
@@ -96,12 +114,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTripStore } from '../stores/tripStore'
 import { useAuthStore } from '../stores/authStore'
-import http from '../api/http'
+import http, { formatApiError } from '../api/http'
 import { buildWuhanMapSvg } from '../data/wuhanScenicCards'
 import NavigatePill from '../components/common/NavigatePill.vue'
 import AiPlannerPanel from '../components/ai/AiPlannerPanel.vue'
@@ -115,14 +133,29 @@ const authStore = useAuthStore()
 // 进入主工作台默认直接展示酷炫的 3D 每日日程滑动栈
 const activeTab = ref('schedule')
 const saving = ref(false)
+const deleting = ref(false)
 
-function errorMessage(error, fallback) {
-  return error.response?.data?.message || error.message || fallback
+const canDeleteRemote = computed(
+  () =>
+    !authStore.isDemoMode &&
+    Boolean(tripStore.currentTrip?.tripId) &&
+    String(tripStore.currentTrip?.id || '').startsWith('saved-')
+)
+
+function onKeyDown(e) {
+  if (e.key === 'Escape' && exportPreview.open) {
+    exportPreview.open = false
+  }
 }
 
 onMounted(async () => {
+  window.addEventListener('keydown', onKeyDown)
   try { await tripStore.loadHistory() }
-  catch (error) { ElMessage.warning(errorMessage(error, '读取历史行程失败')) }
+  catch (error) { ElMessage.warning(formatApiError(error, '读取历史行程失败')) }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeyDown)
 })
 
 const exportPreview = reactive({
@@ -156,7 +189,7 @@ async function handleSave() {
     const res = await tripStore.saveCurrentTrip()
     ElMessage.success(res?.offlineDemo ? '已保存至本地演示存档' : '行程与内置矢量成图已保存至数据库')
   } catch (error) {
-    ElMessage.error(errorMessage(error, '保存行程失败'))
+    ElMessage.error(formatApiError(error, '保存行程失败'))
   } finally {
     saving.value = false
   }
@@ -164,7 +197,36 @@ async function handleSave() {
 
 async function handleSwitch(id) {
   try { await tripStore.switchPresetTrip(id) }
-  catch (error) { ElMessage.error(errorMessage(error, '读取行程失败')) }
+  catch (error) { ElMessage.error(formatApiError(error, '读取行程失败')) }
+}
+
+async function handleDeleteCurrent() {
+  if (!canDeleteRemote.value || deleting.value) return
+  const targetId = tripStore.currentTrip.tripId
+  const targetTitle = tripStore.currentTrip.title || `#${targetId}`
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除历史行程「${targetTitle}」吗？删除后将无法恢复。`,
+      '删除行程存档',
+      {
+        confirmButtonText: '确认删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+      }
+    )
+  } catch (action) {
+    if (action === 'cancel' || action === 'close') return
+    return
+  }
+  deleting.value = true
+  try {
+    await tripStore.deleteRemoteTrip(targetId)
+    ElMessage.success('已删除该历史行程')
+  } catch (error) {
+    ElMessage.error(formatApiError(error, '删除历史行程失败'))
+  } finally {
+    deleting.value = false
+  }
 }
 
 function downloadBlob(blob, filename) {
@@ -177,10 +239,28 @@ function downloadBlob(blob, filename) {
 }
 
 async function handleExport(format) {
-  const tripId = tripStore.currentTrip.tripId
   if (!authStore.isDemoMode) {
+    let tripId = tripStore.currentTrip.tripId
+    if (!tripId || tripStore.isDirty) {
+      const promptText = !tripId
+        ? '当前行程尚未保存至数据库，是否先保存再导出最新文件？'
+        : '当前行程有未保存的修改，继续导出前需要先保存最新版本，是否保存并导出？'
+      try {
+        await ElMessageBox.confirm(promptText, '保存后导出', {
+          confirmButtonText: '保存并导出',
+          cancelButtonText: '取消',
+          type: 'info',
+        })
+        await tripStore.saveCurrentTrip()
+        tripId = tripStore.currentTrip.tripId
+      } catch (action) {
+        if (action === 'cancel' || action === 'close') return
+        ElMessage.error(formatApiError(action, '保存行程失败，无法导出'))
+        return
+      }
+    }
     if (!tripId) {
-      ElMessage.info('先保存行程，再从数据库导出')
+      ElMessage.error('未获取到行程 ID，无法导出')
       return
     }
     try {
@@ -189,7 +269,7 @@ async function handleExport(format) {
       })
       downloadBlob(response.data, `${tripStore.currentTrip.title || 'geotrip-wuhan'}.${format}`)
     } catch (error) {
-      ElMessage.error(errorMessage(error, '导出行程失败'))
+      ElMessage.error(formatApiError(error, '导出行程失败'))
     }
     return
   }
@@ -203,11 +283,20 @@ async function handleExport(format) {
   }
 
   const lines = []
+  const csvCell = (val) => `"${String(val ?? '').replace(/\r?\n/g, ' ').replaceAll('"', '""')}"`
   if (format === 'xlsx') {
     lines.push('天数,序号,时间,景点名称,门票(元),游览时长(分),攻略建议')
     ;(tripStore.currentTrip.days || []).forEach((d) => {
       ;(d.nodes || []).forEach((n, idx) => {
-        lines.push(`Day ${d.dayIndex},${idx + 1},${n.startTime},"${n.name}",${n.ticketPrice || 0},${n.visitDurationMin || 90},"${n.guideText || ''}"`)
+        lines.push([
+          `Day ${d.dayIndex}`,
+          idx + 1,
+          n.startTime || '09:00',
+          csvCell(n.name),
+          n.ticketPrice || 0,
+          n.visitDurationMin || 90,
+          csvCell(n.guideText || ''),
+        ].join(','))
       })
     })
     exportPreview.format = 'csv'
@@ -231,13 +320,11 @@ async function handleExport(format) {
 }
 
 function downloadLocalFile() {
-  const blob = new Blob([exportPreview.content], { type: 'text/plain;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${tripStore.currentTrip.title || 'geotrip-wuhan'}.${exportPreview.format}`
-  a.click()
-  URL.revokeObjectURL(url)
+  const isCsv = exportPreview.format === 'csv'
+  const content = isCsv ? `\uFEFF${exportPreview.content}` : exportPreview.content
+  const mime = isCsv ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8'
+  const blob = new Blob([content], { type: mime })
+  downloadBlob(blob, `${tripStore.currentTrip.title || 'geotrip-wuhan'}.${exportPreview.format}`)
   exportPreview.open = false
   ElMessage.success(`已导出 .${exportPreview.format} 文件`)
 }
@@ -321,7 +408,8 @@ function downloadLocalFile() {
 }
 
 .tab-btn,
-.save-btn {
+.save-btn,
+.delete-btn {
   padding: 6px 14px;
   font-size: 12px;
   border-width: 2.5px;

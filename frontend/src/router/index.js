@@ -5,6 +5,7 @@ import LoginView from '../views/LoginView.vue'
 const routes = [
   { path: '/', name: 'workspace', component: WorkspaceView },
   { path: '/login', name: 'login', component: LoginView },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
 const router = createRouter({

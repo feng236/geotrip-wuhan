@@ -106,7 +106,7 @@
             :disabled="tripStore.loading"
             @click="onExtractXhs"
           >
-            提取地名并成图
+            {{ tripStore.loading ? '正在提取成图中...' : '提取地名并成图' }}
           </button>
         </div>
       </div>
@@ -118,6 +118,7 @@
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
+import { formatApiError } from '../../api/http'
 
 const emit = defineEmits(['generated'])
 
@@ -140,51 +141,67 @@ const xhsDays = ref(2)
 
 function tripOptions() {
   const options = {}
-  if (totalBudget.value !== '') {
-    if (!Number.isFinite(totalBudget.value) || totalBudget.value < 0 || totalBudget.value > 99999999.99) {
-      throw new Error('请输入有效的非负总预算')
+  if (totalBudget.value !== '' && totalBudget.value != null) {
+    const num = Number(totalBudget.value)
+    if (!Number.isFinite(num) || num < 0 || num > 99999999.99) {
+      throw new Error('请输入有效的非负总预算（0 ~ 99999999.99）')
     }
-    options.totalBudget = totalBudget.value
+    options.totalBudget = num
   }
   if (transportMode.value) options.transportMode = transportMode.value
   return options
 }
 
 async function onGenerateGuide() {
-  if (!prompt.value.trim()) return
+  const cleanPrompt = prompt.value.trim()
+  if (cleanPrompt.length < 2 || cleanPrompt.length > 1000) {
+    ElMessage.warning('请输入 2~1000 字的出行需求')
+    return
+  }
+  if (planMode.value === 'spatial_algo') {
+    const weightSum = weights.distance + weights.time + weights.cost + weights.preference
+    if (weightSum <= 0) {
+      ElMessage.warning('四维偏好权重不能全为 0，请至少调高一项')
+      return
+    }
+  }
   try {
-  const res = await tripStore.generateByAi({
-    prompt: prompt.value,
-    planMode: planMode.value,
-    ...tripOptions(),
-    avoidCrossRiver: true,
-    weights,
-  })
-  if (res?.offlineDemo) ElMessage.info('已按离线示例生成日程')
-  else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的行程点，请检查输入')
-  else if (planMode.value === 'ai_direct' && tripStore.currentTrip.effectivePlanMode === 'spatial_algo') {
-    ElMessage.warning('AI 直接排程不可用，已改用空间算法')
-  } else ElMessage.success('攻略与路线已生成')
-  emit('generated')
+    const res = await tripStore.generateByAi({
+      prompt: cleanPrompt,
+      planMode: planMode.value,
+      ...tripOptions(),
+      avoidCrossRiver: planMode.value === 'spatial_algo',
+      weights: { ...weights },
+    })
+    if (res?.offlineDemo) ElMessage.info('已按离线示例生成日程')
+    else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的行程点，请检查输入')
+    else if (planMode.value === 'ai_direct' && tripStore.currentTrip.effectivePlanMode === 'spatial_algo') {
+      ElMessage.warning('AI 直接排程不可用，已改用空间算法')
+    } else ElMessage.success('攻略与路线已生成')
+    emit('generated')
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '攻略生成失败')
+    ElMessage.error(formatApiError(error, '攻略生成失败'))
   }
 }
 
 async function onExtractXhs() {
-  if (!xhsText.value.trim()) return
+  const cleanText = xhsText.value.trim()
+  if (cleanText.length < 4 || cleanText.length > 8000) {
+    ElMessage.warning('请粘贴 4~8000 字的游记文案')
+    return
+  }
   try {
-  const res = await tripStore.generateFromXiaohongshu({
-    rawText: xhsText.value,
-    daysCount: xhsDays.value,
-    ...tripOptions(),
-  })
-  if (res?.offlineDemo) ElMessage.info('当前显示离线演示成图')
-  else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的地点，请补充地名')
-  else ElMessage.success('已从文案抽取地点并成图')
-  emit('generated')
+    const res = await tripStore.generateFromXiaohongshu({
+      rawText: cleanText,
+      daysCount: xhsDays.value,
+      ...tripOptions(),
+    })
+    if (res?.offlineDemo) ElMessage.info('当前显示离线演示成图')
+    else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的地点，请补充地名')
+    else ElMessage.success('已从文案抽取地点并成图')
+    emit('generated')
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '文案成图失败')
+    ElMessage.error(formatApiError(error, '文案成图失败'))
   }
 }
 </script>

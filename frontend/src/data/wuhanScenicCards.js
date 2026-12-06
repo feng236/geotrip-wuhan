@@ -98,9 +98,9 @@ export const PRESET_TRIPS = [
     },
     budgetSummary: {
       totalBudget: 2000,
-      estimatedTotalCost: 970,
+      estimatedTotalCost: 225,
       isOverBudget: false,
-      breakdown: { scenic: 130, food: 60, hotel: 780 },
+      breakdown: { scenic: 200, food: 25, hotel: 0, transport: 0 },
     },
     days: [
       {
@@ -286,9 +286,9 @@ export const PRESET_TRIPS = [
     },
     budgetSummary: {
       totalBudget: 1500,
-      estimatedTotalCost: 560,
+      estimatedTotalCost: 170,
       isOverBudget: false,
-      breakdown: { scenic: 60, food: 110, hotel: 390 },
+      breakdown: { scenic: 170, food: 0, hotel: 0, transport: 0 },
     },
     days: [
       {
@@ -402,9 +402,9 @@ export const PRESET_TRIPS = [
     },
     budgetSummary: {
       totalBudget: 1200,
-      estimatedTotalCost: 495,
+      estimatedTotalCost: 105,
       isOverBudget: false,
-      breakdown: { scenic: 0, food: 105, hotel: 390 },
+      breakdown: { scenic: 80, food: 25, hotel: 0, transport: 0 },
     },
     days: [
       {
@@ -543,10 +543,29 @@ function proj(lng, lat, bounds, w, h, pad = 54) {
   return [Math.round(x * 10) / 10, Math.round(y * 10) / 10]
 }
 
+export const WUHAN_BOUNDS = {
+  minLng: 113.7,
+  maxLng: 115.1,
+  minLat: 29.9,
+  maxLat: 31.4,
+}
+
 export function nodePosition(node) {
   const lng = node?.location?.lng
   const lat = node?.location?.lat
   return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null
+}
+
+export function isValidWuhanPosition(node) {
+  const pos = nodePosition(node)
+  if (!pos) return false
+  const [lng, lat] = pos
+  return (
+    lng >= WUHAN_BOUNDS.minLng &&
+    lng <= WUHAN_BOUNDS.maxLng &&
+    lat >= WUHAN_BOUNDS.minLat &&
+    lat <= WUHAN_BOUNDS.maxLat
+  )
 }
 
 export function routeLeg(from, to) {
@@ -557,7 +576,12 @@ export function routeLeg(from, to) {
   const via = typeof raw === 'string' ? raw.split(';').map((pair) => {
     const parts = pair.split(',').map((value) => value.trim())
     return parts.length === 2 && parts.every(Boolean) ? parts.map(Number) : []
-  }).filter(([lng, lat]) => lng >= 113.7 && lng <= 115.1 && lat >= 29.9 && lat <= 31.4) : []
+  }).filter(([lng, lat]) => (
+    lng >= WUHAN_BOUNDS.minLng &&
+    lng <= WUHAN_BOUNDS.maxLng &&
+    lat >= WUHAN_BOUNDS.minLat &&
+    lat <= WUHAN_BOUNDS.maxLat
+  )) : []
   return [start, ...via, end]
 }
 
@@ -585,7 +609,7 @@ function arrowAtMidpoint(points) {
 }
 
 function esc(s) {
-  return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }
 
 /**
@@ -594,6 +618,7 @@ function esc(s) {
 export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, selectedKey = '' } = {}) {
   const w = 900
   const h = 560
+  const mapPad = 84
   const days = (trip?.days || []).filter((day) => focusDayIndex == null || day.dayIndex === focusDayIndex)
   const bounds = fittedBounds(days.flatMap((day) => (day.nodes || []).flatMap((node, index) => [
     ...(nodePosition(node) ? [nodePosition(node)] : []),
@@ -612,7 +637,7 @@ export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, 
     for (let gy = 45; gy < h; gy += 68) {
       parts.push(`<line x1="0" y1="${gy}" x2="${w}" y2="${gy}" stroke="#E6F0FA" stroke-width="1.5"/>`)
     }
-    const [elx, ely] = proj(114.402, 30.562, bounds, w, h)
+    const [elx, ely] = proj(114.402, 30.562, bounds, w, h, mapPad)
     parts.push(`<rect x="${elx - 68}" y="${ely - 52}" width="136" height="104" fill="#E3F5EB"/>`)
     parts.push(`<rect x="${elx - 44}" y="${ely - 30}" width="88" height="58" fill="#BFE0FF"/>`)
     parts.push(`<text x="${elx}" y="${ely + 4}" font-size="12" fill="#5E6E8F" text-anchor="middle">东湖</text>`)
@@ -622,25 +647,25 @@ export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, 
     parts.push(`<polyline points="330,45 335,255 315,500" fill="none" stroke="#FFE3A3" stroke-width="2.5"/>`)
   } else {
     ZONES.forEach((z) => {
-      const ptsStr = z.pts.map((pt) => proj(pt[0], pt[1], bounds, w, h).join(',')).join(' ')
+      const ptsStr = z.pts.map((pt) => proj(pt[0], pt[1], bounds, w, h, mapPad).join(',')).join(' ')
       parts.push(`<polygon points="${ptsStr}" fill="${z.fill}" stroke="#10223F" stroke-width="2" stroke-linejoin="round"/>`)
       const cx = z.pts.reduce((s, p) => s + p[0], 0) / z.pts.length
       const cy = z.pts.reduce((s, p) => s + p[1], 0) / z.pts.length
-      const [px, py] = proj(cx, cy, bounds, w, h)
+      const [px, py] = proj(cx, cy, bounds, w, h, mapPad)
       parts.push(`<text x="${px}" y="${py}" font-size="12" font-weight="bold" fill="#5E6E8F" text-anchor="middle">${z.name}</text>`)
     })
-    const [elx, ely] = proj(114.402, 30.562, bounds, w, h)
+    const [elx, ely] = proj(114.402, 30.562, bounds, w, h, mapPad)
     parts.push(`<rect x="${elx - 42}" y="${ely - 26}" width="84" height="52" rx="6" fill="#BFE0FF" stroke="#10223F" stroke-width="2"/>`)
   }
 
   ;[YANGTZE, HAN].forEach((river) => {
-    const rPts = river.map((pt) => proj(pt[0], pt[1], bounds, w, h).join(',')).join(' ')
+    const rPts = river.map((pt) => proj(pt[0], pt[1], bounds, w, h, mapPad).join(',')).join(' ')
     parts.push(`<polyline points="${rPts}" fill="none" stroke="#9ACBFF" stroke-width="${isAmap ? 22 : 20}" stroke-linecap="round"/>`)
     parts.push(`<polyline points="${rPts}" fill="none" stroke="#C5E3FF" stroke-width="${isAmap ? 16 : 14}" stroke-linecap="round"/>`)
   })
 
-  const [br1x, br1y] = proj(114.281, 30.551, bounds, w, h)
-  const [br2x, br2y] = proj(114.294, 30.546, bounds, w, h)
+  const [br1x, br1y] = proj(114.281, 30.551, bounds, w, h, mapPad)
+  const [br2x, br2y] = proj(114.294, 30.546, bounds, w, h, mapPad)
   parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#10223F" stroke-width="6"/>`)
   parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#FBC94B" stroke-width="2.5" stroke-dasharray="4 4"/>`)
 
@@ -650,7 +675,7 @@ export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, 
     const color = /^#[0-9a-f]{6}$/i.test(day.dayColor || '') ? day.dayColor : DAY_PALETTE[(day.dayIndex - 1) % DAY_PALETTE.length]
     const nodes = day.nodes || []
     nodes.slice(0, -1).forEach((node, i) => {
-      const pts = routeLeg(node, nodes[i + 1]).map(([x, y]) => proj(x, y, bounds, w, h, 92))
+      const pts = routeLeg(node, nodes[i + 1]).map(([x, y]) => proj(x, y, bounds, w, h, mapPad))
       if (pts.length < 2) return
       const points = pts.map((pt) => pt.join(',')).join(' ')
       const real = node.nextRoute?.source === 'amap'
@@ -665,7 +690,7 @@ export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, 
     ;(day.nodes || []).forEach((node, nIdx) => {
       const position = nodePosition(node)
       if (!position) return
-      const [cx, cy] = proj(...position, bounds, w, h, 92)
+      const [cx, cy] = proj(...position, bounds, w, h, mapPad)
       const key = `${day.dayIndex}-${nIdx + 1}`
       const active = selectedKey === key
       const shortName = String(node.name || '未命名地点').split('（')[0].slice(0, 9)

@@ -171,6 +171,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '../stores/authStore'
+import { formatApiError } from '../api/http'
 import { WUHAN_SCENIC_CARDS } from '../data/wuhanScenicCards'
 import DottedBrandCanvas from '../components/common/DottedBrandCanvas.vue'
 import PixelLoader from '../components/common/PixelLoader.vue'
@@ -184,10 +185,11 @@ const authMode = ref('login')
 const submitting = ref(false)
 const showLoader = ref(false)
 const form = reactive({
-  username: authStore.username || 'whu_student',
+  username: localStorage.getItem('geotrip_last_username') || 'whu_student',
   password: '',
   nickname: '',
 })
+let navTimer = null
 
 const navItems = computed(() => [
   { key: 'login', label: '账号登录' },
@@ -203,7 +205,8 @@ function onNavSelect(item) {
 
 function proceedToWorkspace(message) {
   showLoader.value = true
-  setTimeout(() => {
+  clearTimeout(navTimer)
+  navTimer = setTimeout(() => {
     showLoader.value = false
     if (message) ElMessage.success(message)
     router.push('/')
@@ -211,27 +214,49 @@ function proceedToWorkspace(message) {
 }
 
 async function handleSubmit() {
-  if (!form.username.trim()) {
+  if (submitting.value || showLoader.value) return
+  const cleanName = form.username.trim()
+  if (!cleanName) {
     ElMessage.warning('请输入用户名')
     return
   }
-  submitting.value = true
-  try {
-    if (!form.password) {
-      ElMessage.warning('请输入密码')
+  if (!form.password) {
+    ElMessage.warning('请输入密码')
+    return
+  }
+  if (authMode.value === 'register') {
+    if (cleanName.length < 3 || cleanName.length > 64) {
+      ElMessage.warning('注册用户名长度需在 3~64 位之间')
       return
     }
-    if (authMode.value === 'login') await authStore.login(form.username, form.password)
-    else await authStore.register(form.username, form.password, form.nickname)
-    proceedToWorkspace('登录成功，欢迎来到智迹·武汉')
+    if (form.password.length < 6 || form.password.length > 128) {
+      ElMessage.warning('注册密码长度需在 6~128 位之间')
+      return
+    }
+    if (form.nickname.trim().length > 64) {
+      ElMessage.warning('昵称不能超过 64 个字符')
+      return
+    }
+  }
+  submitting.value = true
+  try {
+    if (authMode.value === 'login') {
+      await authStore.login(cleanName, form.password)
+      proceedToWorkspace('登录成功，欢迎来到智迹·武汉')
+    } else {
+      await authStore.register(cleanName, form.password, form.nickname.trim())
+      proceedToWorkspace('注册成功，欢迎来到智迹·武汉')
+    }
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || error.message || '无法连接账号服务，可选择免密体验')
+    ElMessage.error(formatApiError(error, '无法连接账号服务，可选择免密体验'))
   } finally {
     submitting.value = false
   }
 }
 
 function enterAsGuest() {
+  if (submitting.value || showLoader.value) return
+  submitting.value = true
   authStore.loginAsGuest()
   proceedToWorkspace('以游客身份进入工作台')
 }
@@ -262,6 +287,7 @@ const getDepth = (idx) => (idx - currentIdx.value + N) % N
 let introDone = false
 let atRest = true
 let restTimer = null
+let introTimer = null
 let titleAnimations = []
 let wheelAcc = 0
 let touchStartY = null
@@ -523,7 +549,8 @@ function playStackIntro() {
     [{ opacity: 0 }, { opacity: 1 }],
     { duration: 650, delay: 850, easing: 'ease-out', fill: 'backwards' }
   )
-  setTimeout(() => {
+  clearTimeout(introTimer)
+  introTimer = setTimeout(() => {
     introDone = true
   }, maxFinish)
 }
@@ -545,6 +572,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeyDown)
   cancelAnimationFrame(rafId)
   clearTimeout(restTimer)
+  clearTimeout(navTimer)
+  clearTimeout(introTimer)
   titleAnimations.forEach((animation) => animation.cancel())
 })
 </script>

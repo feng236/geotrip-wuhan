@@ -1,8 +1,20 @@
 import { defineStore } from 'pinia'
 import http from '../api/http'
-import { PRESET_TRIPS, DAY_PALETTE, buildWuhanMapSvg } from '../data/wuhanScenicCards'
+import {
+  PRESET_TRIPS,
+  DAY_PALETTE,
+  buildWuhanMapSvg,
+  isValidWuhanPosition,
+  nodePosition,
+} from '../data/wuhanScenicCards'
 import { useAuthStore } from './authStore'
-import { rebuildEditedDay } from '../data/tripEdits'
+import {
+  computeBudgetSummary,
+  rebuildEditedDay,
+  recalculateDayTimeline,
+  sanitizeBookingLinks,
+  updateSummaryTextForDay,
+} from '../data/tripEdits'
 
 const clone = (obj) => JSON.parse(JSON.stringify(obj))
 
@@ -20,8 +32,18 @@ export const useTripStore = defineStore('trip', {
     currentTrip: makeInitialTrip(),
     activeDayIndex: 1,
     selectedKey: '',
+    isDirty: false,
   }),
   actions: {
+    resetSession() {
+      this.loading = false
+      this.savedTrips = clone(PRESET_TRIPS)
+      this.remoteTrips = []
+      this.currentTrip = makeInitialTrip()
+      this.activeDayIndex = 1
+      this.selectedKey = ''
+      this.isDirty = false
+    },
     setActiveDay(dayIndex) {
       this.activeDayIndex = dayIndex
     },
@@ -30,14 +52,24 @@ export const useTripStore = defineStore('trip', {
       this.selectedKey = `${dayIndex}-${sortOrder}`
     },
     async loadHistory() {
-      this.remoteTrips = useAuthStore().isDemoMode ? [] : await http.get('/trips', { silentError: true })
+      if (useAuthStore().isDemoMode) {
+        this.remoteTrips = []
+        return
+      }
+      const data = await http.get('/trips', { silentError: true })
+      this.remoteTrips = Array.isArray(data) ? data : []
     },
     async switchPresetTrip(tripId) {
       if (tripId.startsWith('saved-')) {
         const detail = await http.get(`/trips/${tripId.slice(6)}`, { silentError: true })
-        this.currentTrip = { ...detail, id: tripId, vectorMapSvg: detail.savedMapSvg }
+        this.currentTrip = {
+          ...detail,
+          id: tripId,
+          vectorMapSvg: detail.savedMapSvg || buildWuhanMapSvg(detail, { mode: 'vector' }),
+        }
         this.activeDayIndex = detail.days?.[0]?.dayIndex || 1
         this.selectedKey = ''
+        this.isDirty = false
         return
       }
       const found = this.savedTrips.find((t) => t.id === tripId)
@@ -47,62 +79,56 @@ export const useTripStore = defineStore('trip', {
       this.currentTrip = next
       this.activeDayIndex = next.days?.[0]?.dayIndex || 1
       this.selectedKey = ''
+      this.isDirty = false
+    },
+    async deleteRemoteTrip(tripId) {
+      await http.delete(`/trips/${tripId}`, { silentError: true })
+      this.remoteTrips = this.remoteTrips.filter((trip) => trip.tripId !== tripId)
+      if (this.currentTrip?.tripId === tripId || this.currentTrip?.id === `saved-${tripId}`) {
+        this.currentTrip = makeInitialTrip()
+        this.activeDayIndex = 1
+        this.selectedKey = ''
+        this.isDirty = false
+      }
     },
     recomputeBudget() {
-      const breakdown = { scenic: 0, food: 0, hotel: 0, transport: 0 }
-      const hotels = new Set()
-      const previous = this.currentTrip.budgetSummary || {}
-      const people = Number(previous.people ?? 1)
-      ;(this.currentTrip.days || []).forEach((d) => {
-        ;(d.nodes || []).forEach((n) => {
-          const cost = Math.max(Number(n.ticketPrice || 0), Number(n.estimatedCost || 0))
-          if (n.nodeType === 'HOTEL') {
-            const key = n.poiId || n.name
-            if (!hotels.has(key) && !previous.hotelCostOutsideBudget) {
-              hotels.add(key)
-              breakdown.hotel += cost * Math.ceil(people / 2) * Math.max(this.currentTrip.days.length - 1, 0)
-            }
-          } else if (['FOOD', 'BREAKFAST'].includes(n.nodeType)) breakdown.food += cost * people
-          else breakdown.scenic += cost * people
-          breakdown.transport += Number(n.nextRoute?.estimatedCost || 0)
-        })
-      })
-      const limit = Number(previous.totalBudget ?? 2000)
-      const total = Math.round(Object.values(breakdown).reduce((a, b) => a + b, 0) * 100) / 100
-      this.currentTrip.budgetSummary = {
-        ...previous,
-        totalBudget: limit,
-        estimatedTotalCost: total,
-        isOverBudget: total > limit,
-        breakdown,
-      }
+      this.currentTrip.budgetSummary = computeBudgetSummary(
+        this.currentTrip.days,
+        this.currentTrip.budgetSummary
+      )
       this.currentTrip.vectorMapSvg = buildWuhanMapSvg(this.currentTrip, {
         mode: 'vector',
         selectedKey: this.selectedKey,
       })
     },
     applyDayEdit(day, nodes) {
-      day.nodes = rebuildEditedDay(day.nodes, nodes)
+      const anchorStart = day.nodes?.[0]?.startTime || '09:00'
+      const rebuilt = rebuildEditedDay(day.nodes || [], nodes)
+      day.nodes = recalculateDayTimeline(rebuilt, anchorStart)
       this.currentTrip.optimizationMetrics = {}
-      const dayLine = new RegExp(`^【Day ${day.dayIndex}】.*$`, 'm')
-      const routeText = day.nodes.map((node) => node.name).join(' → ') || '暂无已确认地点'
-      this.currentTrip.summaryText = (this.currentTrip.summaryText || '').replace(dayLine, `【Day ${day.dayIndex}】${routeText}`)
+      this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
+      this.isDirty = true
       this.recomputeBudget()
     },
     async generateByAi(payload) {
       this.loading = true
       try {
-        const data = await http.post('/ai/generate-guide', payload, { silentError: true })
-        this.currentTrip = {
-          ...this.currentTrip,
+        const data = await http.post('/ai/generate-guide', payload, { silentError: true, timeout: 65000 })
+        const days = Array.isArray(data?.days) ? data.days : []
+        const nextTrip = {
           ...data,
           id: '',
-          transportMode: data.parsedIntent?.transport_mode || payload.transportMode || 'transit',
           tripId: null,
-          vectorMapSvg: data.vectorMapSvg || buildWuhanMapSvg(data, { mode: 'vector' }),
+          title: data?.title || '智迹·武汉 AI 定制行程',
+          planMode: data?.planMode || payload.planMode || 'spatial_algo',
+          transportMode: data?.parsedIntent?.transport_mode || payload.transportMode || 'transit',
+          days,
         }
-        this.activeDayIndex = this.currentTrip.days?.[0]?.dayIndex || 1
+        nextTrip.vectorMapSvg = data?.vectorMapSvg || buildWuhanMapSvg(nextTrip, { mode: 'vector' })
+        this.currentTrip = nextTrip
+        this.activeDayIndex = days[0]?.dayIndex || 1
         this.selectedKey = ''
+        this.isDirty = false
         return { offlineDemo: false }
       } catch (error) {
         if (!useAuthStore().isDemoMode) throw error
@@ -118,7 +144,8 @@ export const useTripStore = defineStore('trip', {
           const borrowed = base.days[1].nodes.shift()
           if (borrowed) {
             base.days[0].nodes.splice(1, 0, borrowed)
-            base.days[0].nodes.forEach((n, idx) => { n.sortOrder = idx + 1 })
+            base.days[0].nodes = rebuildEditedDay([], base.days[0].nodes)
+            base.days[1].nodes = rebuildEditedDay([], base.days[1].nodes)
             base.days[0].zoneSummary = '跨江混排（未优化）'
           }
         }
@@ -126,6 +153,7 @@ export const useTripStore = defineStore('trip', {
         this.currentTrip = base
         this.activeDayIndex = base.days[0].dayIndex
         this.selectedKey = ''
+        this.isDirty = false
         return { offlineDemo: true }
       } finally {
         this.loading = false
@@ -134,17 +162,22 @@ export const useTripStore = defineStore('trip', {
     async generateFromXiaohongshu(payload) {
       this.loading = true
       try {
-        const data = await http.post('/ai/xiaohongshu-to-map', payload, { silentError: true })
-        this.currentTrip = {
-          ...this.currentTrip,
+        const data = await http.post('/ai/xiaohongshu-to-map', payload, { silentError: true, timeout: 65000 })
+        const days = Array.isArray(data?.days) ? data.days : []
+        const nextTrip = {
           ...data,
           id: '',
-          transportMode: data.parsedIntent?.transport_mode || payload.transportMode || 'transit',
           tripId: null,
-          vectorMapSvg: data.vectorMapSvg || buildWuhanMapSvg(data, { mode: 'vector' }),
+          title: data?.title || `小红书提取 · 武汉 ${payload.daysCount || days.length || 2} 日路线`,
+          planMode: data?.planMode || 'spatial_algo',
+          transportMode: data?.parsedIntent?.transport_mode || payload.transportMode || 'transit',
+          days,
         }
-        this.activeDayIndex = this.currentTrip.days?.[0]?.dayIndex || 1
+        nextTrip.vectorMapSvg = data?.vectorMapSvg || buildWuhanMapSvg(nextTrip, { mode: 'vector' })
+        this.currentTrip = nextTrip
+        this.activeDayIndex = days[0]?.dayIndex || 1
         this.selectedKey = ''
+        this.isDirty = false
         return { offlineDemo: false }
       } catch (error) {
         if (!useAuthStore().isDemoMode) throw error
@@ -152,8 +185,7 @@ export const useTripStore = defineStore('trip', {
         const base = clone(PRESET_TRIPS[0])
         base.title = `小红书提取 · 武汉 ${daysCount} 日路线`
         if (daysCount === 1) {
-          base.days[0].nodes = [...base.days[0].nodes, ...base.days[1].nodes].slice(0, 5)
-          base.days[0].nodes.forEach((n, i) => { n.sortOrder = i + 1 })
+          base.days[0].nodes = rebuildEditedDay([], [...base.days[0].nodes, ...base.days[1].nodes].slice(0, 5))
           base.days = [base.days[0]]
         } else if (daysCount === 2) {
           base.days = base.days.slice(0, 2)
@@ -178,13 +210,12 @@ export const useTripStore = defineStore('trip', {
             if (!slice.length && pool.length) {
               slice.push(clone(pool[idx % pool.length]))
             }
-            slice.forEach((n, i) => { n.sortOrder = i + 1 })
             return {
               dayIndex: idx + 1,
               dayColor: DAY_PALETTE[idx % DAY_PALETTE.length],
               zoneSummary: slice[0]?.zoneCode || '武汉市区',
               dayTitle: `第 ${idx + 1} 天探访路线`,
-              nodes: slice,
+              nodes: rebuildEditedDay([], slice),
             }
           })
         }
@@ -192,6 +223,7 @@ export const useTripStore = defineStore('trip', {
         this.currentTrip = base
         this.activeDayIndex = base.days[0].dayIndex
         this.selectedKey = ''
+        this.isDirty = false
         this.recomputeBudget()
         return { offlineDemo: true }
       } finally {
@@ -237,67 +269,88 @@ export const useTripStore = defineStore('trip', {
     async recalcDayByAmap(dayIndex, transportMode = 'transit') {
       const day = this.currentTrip.days.find((d) => d.dayIndex === dayIndex)
       if (!day || day.nodes.length < 2) return { noRoute: true }
+      const invalidNode = day.nodes.find((n) => !isValidWuhanPosition(n))
+      if (invalidNode) {
+        throw new Error(`景点「${invalidNode.name || '未命名地点'}」缺少有效的武汉坐标，请先移除后再重算路线`)
+      }
       this.loading = true
       try {
+        const anchorStart = day.nodes?.[0]?.startTime || '09:00'
         const payload = {
           dayIndex,
           transportMode,
           nodes: day.nodes.map((n) => ({
-            poiId: n.poiId || '',
-            name: n.name,
+            poiId: String(n.poiId || ''),
+            name: String(n.name || '未命名地点'),
             lng: n.location.lng,
             lat: n.location.lat,
             nodeType: n.nodeType || 'SCENIC',
-            ticketPrice: n.ticketPrice || 0,
-            visitDurationMin: n.visitDurationMin || 90,
-            guideText: n.guideText || '',
-            address: n.address || '',
+            ticketPrice: Number(n.ticketPrice) || 0,
+            visitDurationMin: Number(n.visitDurationMin) || 90,
+            estimatedCost: Number(n.estimatedCost) || 0,
+            guideText: String(n.guideText || ''),
+            address: String(n.address || ''),
           })),
         }
-        const res = await http.post('/spatial/amap-route', payload, { silentError: true })
+        const res = await http.post('/spatial/amap-route', payload, { silentError: true, timeout: 45000 })
         if (res?.nodes) {
-          day.nodes = day.nodes.map((n, i) => ({ ...n, nextRoute: res.nodes[i]?.nextRoute || null }))
+          const updated = day.nodes.map((n, i) => ({ ...n, nextRoute: res.nodes[i]?.nextRoute || null }))
+          day.nodes = recalculateDayTimeline(updated, anchorStart)
         }
+        this.recomputeBudget()
+        this.isDirty = true
         return { offlineDemo: false, routeSummary: res?.routeSummary }
       } catch (error) {
         if (!useAuthStore().isDemoMode) throw error
-        day.nodes.forEach((n, i) => {
-          if (i < day.nodes.length - 1) {
-            n.nextRoute = { durationMin: 12 + ((i * 7 + dayIndex * 5) % 18) }
-          } else {
-            n.nextRoute = null
-          }
-        })
+        const anchorStart = day.nodes?.[0]?.startTime || '09:00'
+        const updated = day.nodes.map((n, i) => ({
+          ...n,
+          nextRoute: i < day.nodes.length - 1 ? { durationMin: 12 + ((i * 7 + dayIndex * 5) % 18) } : null,
+        }))
+        day.nodes = recalculateDayTimeline(updated, anchorStart)
+        this.recomputeBudget()
+        this.isDirty = true
         return { offlineDemo: true }
       } finally {
         this.loading = false
       }
     },
     async saveCurrentTrip() {
+      const days = this.currentTrip?.days || []
+      if (days.length < 1 || days.length > 7) {
+        throw new Error('行程天数必须在 1~7 天之间才能保存')
+      }
       const flatNodes = []
-      this.currentTrip.days.forEach((day, dIdx) => {
+      days.forEach((day, dIdx) => {
         const color = day.dayColor || DAY_PALETTE[dIdx % DAY_PALETTE.length]
         day.dayColor = color
-        day.nodes.forEach((n, i) => {
+        ;(day.nodes || []).forEach((n, i) => {
+          const pos = nodePosition(n)
+          if (!pos) {
+            throw new Error(`Day ${day.dayIndex} 的景点「${n?.name || '未命名地点'}」缺少有效坐标，请先移除后再保存`)
+          }
+          const duration = Number(n.visitDurationMin)
+          const ticket = Number(n.ticketPrice)
+          const estCost = Number(n.estimatedCost)
           flatNodes.push({
             dayIndex: day.dayIndex,
             sortOrder: i + 1,
             nodeType: n.nodeType || 'SCENIC',
             mealSlot: n.mealSlot || 'NONE',
-            poiId: n.poiId || '',
-            name: n.name,
-            zoneCode: n.zoneCode || '',
-            address: n.address || '',
-            lng: n.location.lng,
-            lat: n.location.lat,
-            startTime: n.startTime || '09:00',
-            visitDurationMin: n.visitDurationMin || 90,
-            ticketPrice: n.ticketPrice || 0,
-            estimatedCost: n.estimatedCost || 0,
-            guideText: n.guideText || '',
-            navUri: n.navUri || '',
-            bookingLinks: n.bookingLinks || [],
-            nextRoute: n.nextRoute || {},
+            poiId: String(n.poiId || ''),
+            name: String(n.name || '未命名地点'),
+            zoneCode: String(n.zoneCode || ''),
+            address: String(n.address || ''),
+            lng: pos[0],
+            lat: pos[1],
+            startTime: String(n.startTime || '09:00'),
+            visitDurationMin: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 90,
+            ticketPrice: Number.isFinite(ticket) && ticket >= 0 ? ticket : 0,
+            estimatedCost: Number.isFinite(estCost) && estCost >= 0 ? estCost : 0,
+            guideText: String(n.guideText || ''),
+            navUri: String(n.navUri || ''),
+            bookingLinks: sanitizeBookingLinks(n.bookingLinks),
+            nextRoute: n.nextRoute && typeof n.nextRoute === 'object' ? n.nextRoute : {},
           })
         })
       })
@@ -308,30 +361,62 @@ export const useTripStore = defineStore('trip', {
         if (existIdx >= 0) this.savedTrips[existIdx] = copy
         else this.savedTrips.unshift(copy)
         this.currentTrip = copy
+        this.isDirty = false
         return { offlineDemo: true }
       }
-      const saved = await http.post(
-          '/trips',
-          {
-            title: this.currentTrip.title,
-            daysCount: this.currentTrip.days.length,
-            planMode: this.currentTrip.planMode || 'spatial_algo',
-            transportMode: this.currentTrip.transportMode || 'transit',
-            totalBudget: this.currentTrip.budgetSummary?.totalBudget ?? 2000,
-            estimatedCost: this.currentTrip.budgetSummary?.estimatedTotalCost || 0,
-            summaryText: this.currentTrip.summaryText || '',
-            metrics: this.currentTrip.optimizationMetrics || {},
-            dayMealBreaks: Object.fromEntries(this.currentTrip.days
-              .filter((day) => day.mealBreaks?.length)
-              .map((day) => [day.dayIndex, day.mealBreaks])),
-            savedMapSvg: buildWuhanMapSvg(this.currentTrip),
-            nodes: flatNodes,
-          },
-          { silentError: true }
+      const safeTitle = (String(this.currentTrip.title || '').trim() || '智迹·武汉定制行程').slice(0, 128)
+      const safeTransportMode = ['transit', 'driving', 'walking'].includes(this.currentTrip.transportMode)
+        ? this.currentTrip.transportMode
+        : 'transit'
+      const rawBudget = Number(this.currentTrip.budgetSummary?.totalBudget)
+      const safeTotalBudget = Number.isFinite(rawBudget) && rawBudget >= 0 ? rawBudget : 2000
+      const rawEstCost = Number(this.currentTrip.budgetSummary?.estimatedTotalCost)
+      const safeEstCost = Number.isFinite(rawEstCost) && rawEstCost >= 0 ? rawEstCost : 0
+      const hhmmRegex = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+      const dayMealBreaks = Object.fromEntries(
+        days
+          .map((day) => {
+            const validMeals = (day.mealBreaks || [])
+              .filter(
+                (m) =>
+                  m &&
+                  typeof m === 'object' &&
+                  m.mealSlot &&
+                  hhmmRegex.test(String(m.startTime || '')) &&
+                  String(m.label || '').trim()
+              )
+              .map((m) => ({
+                mealSlot: String(m.mealSlot),
+                startTime: String(m.startTime),
+                durationMin: Math.max(1, Math.min(180, Math.round(Number(m.durationMin) || 60))),
+                label: String(m.label).trim().slice(0, 80),
+              }))
+            return [day.dayIndex, validMeals]
+          })
+          .filter(([, meals]) => meals.length > 0)
       )
+      const saved = await http.post(
+        '/trips',
+        {
+          title: safeTitle,
+          daysCount: days.length,
+          planMode: this.currentTrip.planMode || 'spatial_algo',
+          transportMode: safeTransportMode,
+          totalBudget: safeTotalBudget,
+          estimatedCost: safeEstCost,
+          summaryText: String(this.currentTrip.summaryText || ''),
+          metrics: this.currentTrip.optimizationMetrics || {},
+          dayMealBreaks,
+          savedMapSvg: buildWuhanMapSvg(this.currentTrip),
+          nodes: flatNodes,
+        },
+        { silentError: true }
+      )
+      this.currentTrip.title = safeTitle
       this.currentTrip.tripId = saved.tripId
       this.currentTrip.id = `saved-${saved.tripId}`
       this.remoteTrips = [saved, ...this.remoteTrips.filter((trip) => trip.tripId !== saved.tripId)]
+      this.isDirty = false
       return { offlineDemo: false, saved }
     },
   },
