@@ -163,6 +163,17 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(day["nodes"] for day in result["days"]))
         self.assertEqual(result["unresolvedPlaces"][0]["name"], "不存在的公园")
 
+    async def test_city_only_model_keyword_still_recommends_places(self):
+        for city in ("武汉", "武汉市"):
+            with self.subTest(city=city):
+                llm = FakeLlm([{"keywords": [city]}], True)
+                with patch.object(service, "LlmClient", return_value=llm):
+                    result = await service.generate_guide_by_prompt(
+                        f"我想去{city}玩5天，有老人小孩，帮我安排不紧张的游玩计划")
+                self.assertEqual(len(result["days"]), 5)
+                self.assertTrue(any(day["nodes"] for day in result["days"]))
+                self.assertEqual(result["unresolvedPlaces"], [])
+
     async def test_copy_preserves_source_order_and_cross_river(self):
         result = await service.convert_xiaohongshu_to_map("Day1：省博、东湖听涛景区\nDay2：黄鹤楼、昙华林、黎黄陂路")
         self.assertEqual([n["name"] for n in result["days"][0]["nodes"]],
@@ -301,6 +312,21 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TestLlmClient(unittest.IsolatedAsyncioTestCase):
+    async def test_configured_timeout_above_ten_seconds_reaches_sdk(self):
+        settings = SimpleNamespace(LLM_API_KEY="test-key", LLM_BASE_URL="https://example.invalid/v1",
+                                   LLM_MODEL_NAME="test-model", LLM_TIMEOUT_SECONDS=25)
+        create = AsyncMock(return_value=SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content='{"days":2}'))]))
+        manager = AsyncMock()
+        manager.__aenter__.return_value = SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        with patch("app.agent_service.llm_client.get_settings", return_value=settings), \
+             patch("openai.AsyncOpenAI", return_value=manager) as sdk:
+            result = await LlmClient().complete_json("JSON", "测试")
+        self.assertEqual(result["days"], 2)
+        self.assertGreater(sdk.call_args.kwargs["timeout"], 24)
+        self.assertLessEqual(sdk.call_args.kwargs["timeout"], 25)
+
     async def test_bad_json_and_invalid_schema_retry_once(self):
         def response(value):
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=value))])

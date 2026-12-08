@@ -152,6 +152,9 @@ def extract_alias_candidates_fallback(raw_text: str) -> list[str]:
 
 def mention_from_keyword(text, keyword):
     """模型关键词仍需经过与规则实体相同的原文、否定和交通语境检查。"""
+    # 城市是旅行目的地，不是一个待定位的景点；泛化需求应继续推荐候选点。
+    if compact(keyword) in {"武汉", "武汉市"}:
+        return None
     start = _body(text).find(keyword)
     return _mention(text, keyword, start) if keyword and start >= 0 and not _inside_title(text, start, start + len(keyword)) else None
 

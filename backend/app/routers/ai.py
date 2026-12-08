@@ -9,7 +9,8 @@ from app.schemas.ai import GenerateGuideRequest, XiaohongshuToMapRequest
 from app.schemas.common import ApiResponse
 
 router = APIRouter(prefix="/api/ai", tags=["AI 攻略生成与小红书成图"])
-REQUEST_TIMEOUT_SECONDS = 22
+# 为前端 65 秒超时预留返回错误响应的时间。
+REQUEST_TIMEOUT_SECONDS = 55
 
 
 async def _run(operation, request):

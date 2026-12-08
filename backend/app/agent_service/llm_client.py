@@ -17,8 +17,8 @@ class LlmClient:
         self.api_key = settings.LLM_API_KEY
         self.base_url = settings.LLM_BASE_URL
         self.model = settings.LLM_MODEL_NAME
-        # 两个阶段共同留在前端现有25秒超时内，路由另有整体截止时间。
-        self.timeout = min(float(settings.LLM_TIMEOUT_SECONDS), 10.0)
+        # 每次结构化调用及其重试共用配置时限；路由另有整体截止时间。
+        self.timeout = float(settings.LLM_TIMEOUT_SECONDS)
 
     def is_configured(self):
         return bool(self.api_key and not self.api_key.startswith("your_"))

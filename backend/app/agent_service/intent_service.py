@@ -109,7 +109,8 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
                 "解析武汉旅行需求，仅输出JSON。字段：days(1-7), people, budget_amount, "
                 "budget_basis(total或per_person), budget_provided, transport_mode(transit/driving/walking), "
                 "avoid_cross_river, needs_hotel, budget_includes_hotel, preferences, keywords。"
-                "不清楚的字段省略。budget_amount保留原始金额，不乘人数。keywords仅列原文明确地点。",
+                "不清楚的字段省略。budget_amount保留原始金额，不乘人数。keywords仅列原文明确的具体景点或店铺，"
+                "不包含武汉等城市名；未指定具体地点时返回空列表，由系统推荐。",
                 prompt, validator=lambda value: TravelIntent.model_validate(value))
         except (RuntimeError, ValueError):
             warnings.append("模型需求解析不可用，已按原文明确信息和默认配置处理。")
