@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildWuhanMapSvg, isValidWuhanPosition, PRESET_TRIPS } from '../src/data/wuhanScenicCards.js'
+import { buildWuhanMapSvg, isValidWuhanPosition, PRESET_TRIPS, unprojectVectorPoint } from '../src/data/wuhanScenicCards.js'
 import {
   chooseAutoExpandedCards,
   computeBudgetSummary,
+  formatDayDate,
+  formatTransitRoute,
   rebuildEditedDay,
   recalculateDayTimeline,
   rescheduleEditedDay,
@@ -11,6 +13,8 @@ import {
   swapExpansionMap,
   updateSummaryTextForDay,
 } from '../src/data/tripEdits.js'
+import { normalizeAmapHotelPoi, normalizeAmapNearbyPoi } from '../src/data/nearbyHotels.js'
+import { WUHAN_TRANSIT_HUBS, findNearestBuiltinTransit, searchLocalPlaces } from '../src/data/wuhanPlaces.js'
 
 const localNodes = [
   { name: '昙华林', location: { lng: 114.3016, lat: 30.5548 }, nextRoute: { source: 'amap', polyline: '114.3016,30.5548;114.301,30.550;114.3026,30.5446' } },
@@ -187,4 +191,179 @@ test('service recovery labels distinguish known causes and do not echo SDK diagn
   assert.match(mapLoadMessage({ message: 'timeout' }), /超时/)
   assert.doesNotMatch(mapLoadMessage({ message: 'do not expose diagnostic' }), /diagnostic/)
   assert.match(modelFallbackMessage('LLM_RATE_LIMIT'), /限流.*空间算法.*重试/)
+})
+
+test('formatDayDate computes cross-month weekdays and rejects invalid dates', () => {
+  const day3 = formatDayDate('2026-12-30', 3)
+  assert.deepEqual(day3, {
+    iso: '2027-01-01',
+    short: '01/01',
+    weekday: '周五',
+    label: '01/01 周五',
+    full: '2027-01-01 周五',
+  })
+  assert.equal(formatDayDate('2026-02-30', 1), null)
+  assert.equal(formatDayDate('', 1), null)
+})
+
+test('formatTransitRoute formats subway lines, walking distance and fare', () => {
+  assert.deepEqual(
+    formatTransitRoute({ transit: { lineSummary: '地铁2号线 → 402路', walkingDistanceMeters: 520, cost: 4 } }),
+    { linesText: '地铁2号线 → 402路', walkText: '步行 520m', fareText: '票价约 ¥4' }
+  )
+  assert.equal(formatTransitRoute(null), null)
+})
+
+test('computeBudgetSummary recalculates scenic and hotel costs from people and custom hotelNights', () => {
+  const result = computeBudgetSummary(
+    [{
+      dayIndex: 1,
+      nodes: [
+        { name: '黄鹤楼', nodeType: 'SCENIC', ticketPrice: 50, estimatedCost: 50, nextRoute: { estimatedCost: 10 } },
+        { name: '武汉某酒店', nodeType: 'HOTEL', ticketPrice: null, estimatedCost: 300 },
+      ],
+    }],
+    { totalBudget: 2000, people: 3, hotelNights: 3 }
+  )
+  assert.equal(result.breakdown.scenic, 150)
+  assert.equal(result.breakdown.hotel, 1800)
+  assert.equal(result.breakdown.transport, 10)
+  assert.equal(result.estimatedTotalCost, 1960)
+  assert.equal(result.hotelNights, 3)
+})
+
+test('normalizeAmapHotelPoi filters >1000m results, parses LngLat/rating/cost and builds links', () => {
+  const outOfRange = normalizeAmapHotelPoi({
+    id: 'h_far',
+    name: '远距离酒店',
+    location: '114.32,30.56',
+    distance: 1250,
+  }, 1000)
+  assert.equal(outOfRange, null)
+
+  const valid = normalizeAmapHotelPoi({
+    id: 'h_near',
+    name: '黄鹤楼旁客栈',
+    address: '解放路100号',
+    location: { getLng: () => 114.303, getLat: () => 30.545 },
+    distance: 320,
+    type: '住宿服务;宾馆酒店;经济型连锁酒店',
+    tel: [],
+    biz_ext: { rating: '4.7', cost: '268' },
+  }, 1000)
+  assert.ok(valid)
+  assert.equal(valid.distanceText, '320m')
+  assert.equal(valid.rating, 4.7)
+  assert.equal(valid.cost, 268)
+  assert.equal(valid.tel, '')
+  assert.equal(valid.typeLabel, '宾馆酒店')
+  assert.match(valid.navUri, /position=114\.303,30\.545/)
+  assert.match(valid.ctripUrl, /ctrip\.com/)
+  assert.match(valid.meituanUrl, /meituan\.com/)
+})
+
+test('ticketLabel and computeBudgetSummary support ORIGIN, TRANSIT and CUSTOM nodes without unknown-cost pollution', () => {
+  assert.equal(ticketLabel({ nodeType: 'ORIGIN' }), '出发点')
+  assert.equal(ticketLabel({ nodeType: 'TRANSIT' }), '交通站')
+  assert.equal(ticketLabel({ nodeType: 'CUSTOM', estimatedCost: null }), '无门票项')
+  assert.equal(ticketLabel({ nodeType: 'CUSTOM', estimatedCost: 35 }), '约 ¥35')
+
+  const budget = computeBudgetSummary(
+    [{
+      dayIndex: 1,
+      nodes: [
+        { name: '我的出发点', nodeType: 'ORIGIN', estimatedCost: null, ticketPrice: null, nextRoute: { estimatedCost: 4 } },
+        { name: '武昌站', nodeType: 'TRANSIT', estimatedCost: 5, ticketPrice: null, nextRoute: { estimatedCost: 6 } },
+        { name: '轮渡打卡', nodeType: 'CUSTOM', estimatedCost: 20, ticketPrice: null, nextRoute: null },
+      ],
+    }],
+    { totalBudget: 1000, people: 2 }
+  )
+  assert.deepEqual(budget.unknownCostPlaces, [])
+  assert.equal(budget.breakdown.transport, 20)
+  assert.equal(budget.breakdown.scenic, 40)
+  assert.equal(budget.estimatedTotalCost, 60)
+})
+
+test('unprojectVectorPoint round-trips coordinates and rejects out-of-bounds picks', () => {
+  const trip = {
+    days: [{
+      dayIndex: 1,
+      nodes: [
+        { name: '黄鹤楼', location: { lng: 114.302556, lat: 30.544639 } },
+        { name: '湖北省博物馆', location: { lng: 114.36531, lat: 30.56122 } },
+      ],
+    }],
+  }
+  const picked = unprojectVectorPoint(450, 280, trip, { focusDayIndex: 1 })
+  assert.ok(picked)
+  assert.ok(Math.abs(picked.lng - 114.333933) < 0.001)
+  assert.ok(Math.abs(picked.lat - 30.55293) < 0.001)
+  assert.equal(unprojectVectorPoint(90000, -90000, trip, { focusDayIndex: 1 }), null)
+})
+
+test('WUHAN_TRANSIT_HUBS are valid Wuhan positions and nearest/local search finds expected stations', () => {
+  assert.ok(WUHAN_TRANSIT_HUBS.length >= 15)
+  for (const hub of WUHAN_TRANSIT_HUBS) {
+    assert.equal(isValidWuhanPosition(hub), true, `invalid hub coords: ${hub.name}`)
+  }
+  const nearest = findNearestBuiltinTransit(114.302556, 30.544639, { maxRadius: 3000, limit: 3 })
+  assert.ok(nearest.length >= 1)
+  assert.equal(nearest[0].name, '司门口黄鹤楼地铁站')
+  assert.ok(nearest[0].distance < 500)
+
+  const hits = searchLocalPlaces('武汉站')
+  assert.ok(hits.some((item) => item.name.includes('武汉站')))
+})
+
+test('normalizeAmapNearbyPoi distinguishes transit, food and hotel links cleanly', () => {
+  const transit = normalizeAmapNearbyPoi({
+    id: 't1',
+    name: '司门口黄鹤楼站',
+    address: '地铁5号线',
+    location: '114.303923,30.541926',
+    distance: 280,
+    type: '交通设施服务;地铁站;地铁站',
+  }, { maxRadius: 1000, category: 'transit' })
+  assert.ok(transit)
+  assert.equal(transit.nodeType, 'TRANSIT')
+  assert.equal(transit.ctripUrl, undefined)
+  assert.equal(transit.meituanUrl, undefined)
+  assert.match(transit.navUri, /uri\.amap\.com\/marker/)
+
+  const food = normalizeAmapNearbyPoi({
+    id: 'f1',
+    name: '蔡林记热干面',
+    address: '户部巷',
+    location: '114.299,30.547',
+    distance: 420,
+    type: '餐饮服务;中餐厅;特色面馆',
+    biz_ext: { rating: '4.6', cost: '22' },
+  }, { maxRadius: 1000, category: 'food' })
+  assert.ok(food)
+  assert.equal(food.nodeType, 'FOOD')
+  assert.equal(food.ctripUrl, undefined)
+  assert.match(food.meituanUrl, /meituan\.com/)
+})
+
+test('buildWuhanMapSvg renders ORIGIN/TRANSIT/CUSTOM prefixes and diamond pendingPick without extra circles', () => {
+  const trip = {
+    days: [{
+      dayIndex: 1,
+      nodes: [
+        { name: '酒店出发点', nodeType: 'ORIGIN', location: { lng: 114.295, lat: 30.548 } },
+        { name: '武昌站', nodeType: 'TRANSIT', location: { lng: 114.317726, lat: 30.528422 } },
+        { name: '江滩打卡', nodeType: 'CUSTOM', location: { lng: 114.306, lat: 30.585 } },
+      ],
+    }],
+  }
+  const svg = buildWuhanMapSvg(trip, {
+    focusDayIndex: 1,
+    pendingPick: { lng: 114.33, lat: 30.56, name: '新落点' },
+  })
+  assert.match(svg, /D1-1 起·酒店出发点/)
+  assert.match(svg, /D1-2 站·武昌站/)
+  assert.match(svg, /D1-3 点·江滩打卡/)
+  assert.match(svg, /svg-pending-pick/)
+  assert.equal((svg.match(/<circle /g) || []).length, 3)
 })

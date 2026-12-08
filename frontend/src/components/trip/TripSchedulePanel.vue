@@ -1,6 +1,6 @@
 <template>
   <div class="schedule-shell">
-    <!-- 顶部单行路线摘要 + 紧凑预算条 -->
+    <!-- 顶部摘要 + 重构后防拥挤预算计算器 -->
     <div class="summary-strip px-card-sm">
       <p
         v-if="tripStore.currentTrip.summaryText"
@@ -9,17 +9,81 @@
       >
         {{ tripStore.currentTrip.summaryText }}
       </p>
-      <div class="budget-row">
-        <span>预算上限 <strong>{{ budget.totalBudget ?? 2000 }}</strong> 元</span>
-        <span :class="{ 'over-text': budget.isOverBudget }">
-          {{ budget.budgetSource === 'legacy_nodes' ? '旧档记录总额' : '当前预估花费' }} <strong>{{ budget.estimatedTotalCost || 0 }}</strong> 元
-          <span class="breakdown" title="游览分项包括已知门票和点位参考消费，不代表所有金额是门票">(游览{{ budget.breakdown?.scenic || 0 }} + 餐饮{{ budget.breakdown?.food || 0 }} + 住{{ budget.breakdown?.hotel || 0 }} + 交通{{ budget.breakdown?.transport || 0 }})</span>
-        </span>
-        <span v-if="budget.isOverBudget" class="over-text">已知费用超预算 {{ budget.overBudgetAmount ?? Math.round((budget.estimatedTotalCost - budget.totalBudget) * 100) / 100 }} 元</span>
-        <span v-if="budget.isOverBudget">可减少收费站点、调整交通或提高预算</span>
-        <span v-if="budget.missingTransportLegs">{{ budget.missingTransportLegs }} 段交通费待重算</span>
-        <span v-if="budget.unknownCostPlaces?.length">{{ budget.unknownCostPlaces.length }} 处地点费用待核实</span>
+
+      <div class="budget-top-row">
+        <div class="budget-total-group">
+          <span class="budget-label">{{ budget.budgetSource === 'legacy_nodes' ? '旧档记录总额' : '当前预估花费' }}</span>
+          <strong class="budget-total-num" :class="{ 'over-text': budget.isOverBudget }">
+            ¥{{ budget.estimatedTotalCost || 0 }}
+          </strong>
+        </div>
+
+        <div class="budget-calc-controls">
+          <label class="calc-pill" title="修改预算上限">
+            <span>上限</span>
+            <input
+              type="number"
+              min="0"
+              max="99999999"
+              step="50"
+              :value="budget.totalBudget ?? 2000"
+              aria-label="预算上限"
+              @change="onBudgetLimitChange($event.target.value)"
+            />
+            <span>元</span>
+          </label>
+          <label class="calc-pill" title="修改出行人数实时重算">
+            <input
+              type="number"
+              min="1"
+              max="30"
+              step="1"
+              :value="budget.people ?? 1"
+              aria-label="出行人数"
+              @change="onPeopleCountChange($event.target.value)"
+            />
+            <span>人</span>
+          </label>
+          <label class="calc-pill" title="修改住宿晚数实时重算">
+            <span>住</span>
+            <input
+              type="number"
+              min="0"
+              max="30"
+              step="1"
+              :value="displayedHotelNights"
+              aria-label="住宿晚数"
+              @change="onHotelNightsChange($event.target.value)"
+            />
+            <span>晚</span>
+          </label>
+        </div>
       </div>
+
+      <div class="budget-chips-row">
+        <span class="cost-chip" title="游览分项包括已知门票和点位参考消费，不代表所有金额是门票">
+          游览 ¥{{ budget.breakdown?.scenic || 0 }}
+        </span>
+        <span class="cost-chip">餐饮 ¥{{ budget.breakdown?.food || 0 }}</span>
+        <span class="cost-chip">住宿 ¥{{ budget.breakdown?.hotel || 0 }}</span>
+        <span class="cost-chip">交通 ¥{{ budget.breakdown?.transport || 0 }}</span>
+      </div>
+
+      <div
+        v-if="budget.isOverBudget || budget.missingTransportLegs || budget.unknownCostPlaces?.length"
+        class="budget-alerts"
+      >
+        <span v-if="budget.isOverBudget" class="alert-badge warn">
+          超预算 ¥{{ budget.overBudgetAmount ?? Math.round((budget.estimatedTotalCost - budget.totalBudget) * 100) / 100 }}（可减少收费站或提高上限）
+        </span>
+        <span v-if="budget.missingTransportLegs" class="alert-badge">
+          {{ budget.missingTransportLegs }} 段交通费待重算
+        </span>
+        <span v-if="budget.unknownCostPlaces?.length" class="alert-badge">
+          {{ budget.unknownCostPlaces.length }} 处费用待核实
+        </span>
+      </div>
+
       <details v-if="budget.legacyBudgetOrigin" class="planning-notes legacy-budget-note">
         <summary>查看旧档费用来源</summary>
         <ul>
@@ -48,7 +112,7 @@
       </div>
     </div>
 
-    <!-- 顶部多天彩标页签 + 当天主题标题与高德重算 -->
+    <!-- 顶部多天彩标页签 + 当天主题标题与日期/高德重算 -->
     <div class="day-nav-header">
       <div class="day-pills-row">
         <button
@@ -66,19 +130,30 @@
         >
           <span class="px-mono">D{{ day.dayIndex }}</span>
           <span class="tab-zone">{{ day.zoneSummary?.replace('片区', '') || `第${day.dayIndex}天` }}</span>
+          <span v-if="dayDateInfo(day.dayIndex)" class="tab-date">{{ dayDateInfo(day.dayIndex).label }}</span>
         </button>
       </div>
 
       <div class="day-title-row">
         <div class="day-title-left">
           <div ref="eyebrowRef" class="day-eyebrow px-mono">
-            DAY 0{{ activeDay.dayIndex }} / 0{{ daysList.length }} · {{ activeDay.zoneSummary || '武汉城区' }}
+            DAY 0{{ activeDay.dayIndex }} / 0{{ daysList.length }}<template v-if="activeDayDate"> · {{ activeDayDate.full }}</template> · {{ activeDay.zoneSummary || '武汉城区' }}
           </div>
           <h3 ref="titleRef" class="day-heading">
             {{ activeDay.dayTitle || `第 ${activeDay.dayIndex} 天漫游行程` }}
           </h3>
         </div>
         <div class="route-controls">
+          <label class="date-inline-picker" title="设置出发日期自动推算每天日期与星期">
+            <span class="date-prefix">出发</span>
+            <input
+              type="date"
+              class="date-input"
+              :value="tripStore.currentTrip.startDate || ''"
+              aria-label="设置出发日期"
+              @change="onStartDateChange($event.target.value)"
+            />
+          </label>
           <select v-model="recalcMode" aria-label="高德重算出行方式" class="route-select">
             <option value="transit">公交/地铁</option>
             <option value="driving">驾车/打车</option>
@@ -103,6 +178,11 @@
       <span>停留 {{ dayTime.visit }} 分钟</span>
       <span>通勤 {{ dayTime.travel }} 分钟<span v-if="dayTime.missing">（部分待重算）</span></span>
       <span v-if="dayTime.meals">另预留餐歇 {{ dayTime.meals }} 分钟</span>
+      <button
+        type="button"
+        class="inline-add-point-btn"
+        @click="mapStore.openAddPlacePanel(true)"
+      >+ 起点/交通站</button>
       <details v-if="dayIssues.length">
         <summary>查看时间冲突</summary>
         <ul>
@@ -121,13 +201,18 @@
           <div
             v-for="(node, idx) in activeDay.nodes || []"
             :key="`${activeDay.dayIndex}-${node.name}-${idx}`"
-            draggable="true"
+            :ref="(el) => setCardRef(el, idx)"
+            :draggable="editingIdx !== idx"
             class="spot-card"
             :class="{
               'is-expanded': isExpanded(idx),
               'is-selected': tripStore.selectedKey === `${activeDay.dayIndex}-${idx + 1}`,
               'is-dragging': draggingIdx === idx,
               'is-drop-target': dropTargetIdx === idx && draggingIdx !== null && draggingIdx !== idx,
+              'type-origin': node.nodeType === 'ORIGIN',
+              'type-transit': node.nodeType === 'TRANSIT',
+              'type-custom': node.nodeType === 'CUSTOM',
+              'type-hotel': node.nodeType === 'HOTEL',
             }"
             :style="{
               animationDelay: `${idx * 45}ms`,
@@ -140,12 +225,15 @@
             @drop.prevent="onDrop(idx)"
             @dragend="onDragEnd"
           >
-            <!-- 默认态清晰露出的卡片头部（序号 + 完整景点名 + 时间门票 + 拖拽手柄） -->
+            <!-- 默认态清晰露出的卡片头部（序号 + 完整景点名 + 时间门票 + 编辑与拖拽手柄） -->
             <div class="spot-head">
               <div class="spot-head-left">
                 <span
                   class="spot-num px-mono"
-                  :style="{ backgroundColor: activeDay.dayColor || DAY_PALETTE[currentSlot % DAY_PALETTE.length] }"
+                  :style="{
+                    backgroundColor: numBadgeBg(node),
+                    color: numBadgeFg(node),
+                  }"
                 >
                   {{ idx + 1 }}
                 </span>
@@ -161,8 +249,23 @@
                 <span class="mini-chip px-mono">{{ node.startTime || '时间待调整' }}</span>
                 <span v-if="node.mealSlot === 'BREAKFAST' || node.nodeType === 'BREAKFAST'" class="mini-chip">早餐</span>
                 <span v-else-if="node.mealSlot === 'LUNCH'" class="mini-chip">午餐</span>
-                <span class="mini-chip fee">{{ ticketLabel(node, node.poiFacts || tripStore.catalogEntry(node)?.poiFacts) }}</span>
+                <span v-else-if="node.nodeType === 'ORIGIN'" class="mini-chip origin-chip">出发点</span>
+                <span v-else-if="node.nodeType === 'TRANSIT'" class="mini-chip transit-chip-tag">交通站</span>
+                <span v-else-if="node.nodeType === 'CUSTOM'" class="mini-chip custom-chip">自定义</span>
+                <span v-else-if="node.nodeType === 'HOTEL'" class="mini-chip hotel-chip">住宿</span>
+                <span
+                  v-if="showFeeChip(node)"
+                  class="mini-chip fee"
+                >{{ cardFeeText(node) }}</span>
                 <span class="duration-chip">{{ node.visitDurationMin || 90 }} 分钟</span>
+                <button
+                  type="button"
+                  class="card-control edit-control"
+                  :aria-expanded="editingIdx === idx"
+                  :aria-label="`编辑 ${node.name}`"
+                  draggable="false"
+                  @click.stop="toggleEditNode(idx, node)"
+                >{{ editingIdx === idx ? '取消' : '编辑' }}</button>
                 <button
                   type="button"
                   class="card-control"
@@ -190,46 +293,137 @@
             <!-- 可用空间不足时才折叠详情 -->
             <div class="spot-details-grid">
               <div class="spot-details-inner" :inert="!isExpanded(idx)">
-                <div v-if="node.nextRoute?.durationMin" class="detail-meta-row">
-                  <span class="transit-chip" :title="node.nextRoute.costNote">
-                    ↓ 赴下一站约 {{ node.nextRoute.durationMin }} 分钟
-                    <template v-if="node.nextRoute.costStatus === 'free'"> · 交通 0 元</template>
-                    <template v-else-if="node.nextRoute.estimatedCost != null"> · {{ node.nextRoute.costStatus === 'provider_estimate' ? '方案参考价' : '估算交通费' }} {{ node.nextRoute.estimatedCost }} 元</template>
-                    <template v-else> · 交通费待核实</template>
-                  </span>
-                </div>
-
-                <p v-if="node.guideText" class="spot-guide">{{ node.guideText }}</p>
-
-                <div class="spot-actions-row" @click.stop>
-                  <div class="spot-links">
-                    <a
-                      v-if="node.navUri"
-                      :href="node.navUri"
-                      target="_blank"
-                      rel="noopener"
-                      draggable="false"
-                    >
-                      高德直连导航 ↗
-                    </a>
-                    <a
-                      v-for="lnk in node.bookingLinks || []"
-                      :key="lnk.platform"
-                      :href="lnk.url"
-                      target="_blank"
-                      rel="noopener"
-                      draggable="false"
-                    >
-                      {{ lnk.platform }} ↗
-                    </a>
+                <!-- 内联编辑表单 -->
+                <div v-if="editingIdx === idx" class="spot-edit-form" @click.stop>
+                  <div class="edit-grid">
+                    <label class="span-2">
+                      <span>地点名称</span>
+                      <input v-model="editForm.name" type="text" maxlength="120" placeholder="输入景点或店名" />
+                    </label>
+                    <label>
+                      <span>开始时间</span>
+                      <input v-model="editForm.startTime" type="time" />
+                    </label>
+                    <label>
+                      <span>停留时长（分钟）</span>
+                      <input v-model.number="editForm.visitDurationMin" type="number" min="5" max="720" step="5" />
+                    </label>
+                    <label>
+                      <span>{{ costInputLabel(node) }}</span>
+                      <input v-model="editForm.costInput" type="number" min="0" step="1" placeholder="留空待核实" />
+                    </label>
+                    <label>
+                      <span>特色菜 / 推荐点</span>
+                      <input v-model="editForm.specialtyDishes" type="text" maxlength="200" placeholder="如：鲜鱼糊汤粉、豆皮" />
+                    </label>
+                    <label>
+                      <span>官网链接</span>
+                      <input v-model="editForm.officialUrl" type="url" placeholder="https://..." />
+                    </label>
+                    <label>
+                      <span>微信小程序名</span>
+                      <input v-model="editForm.miniProgramName" type="text" maxlength="80" placeholder="如：黄鹤楼官方购票" />
+                    </label>
+                    <label class="span-2">
+                      <span>攻略备注</span>
+                      <textarea v-model="editForm.guideText" rows="2" maxlength="500" placeholder="入园建议、排队贴士等"></textarea>
+                    </label>
+                  </div>
+                  <div class="edit-form-actions">
+                    <button type="button" class="px-pill-btn px-pill-sky edit-save-btn" @click="saveNodeEdit(idx, node)">
+                      保存修改
+                    </button>
+                    <button type="button" class="px-pill-btn px-pill-white edit-cancel-btn" @click="cancelEditNode">
+                      取消
+                    </button>
                   </div>
                 </div>
+
+                <!-- 正常展示态 -->
+                <template v-else>
+                  <div v-if="node.nextRoute?.durationMin" class="detail-meta-row">
+                    <span class="transit-chip" :title="node.nextRoute.costNote">
+                      ↓ 赴下一站约 {{ node.nextRoute.durationMin }} 分钟
+                      <template v-if="node.nextRoute.costStatus === 'free'"> · 交通 0 元</template>
+                      <template v-else-if="node.nextRoute.estimatedCost != null"> · {{ node.nextRoute.costStatus === 'provider_estimate' ? '方案参考价' : '估算交通费' }} {{ node.nextRoute.estimatedCost }} 元</template>
+                      <template v-else> · 交通费待核实</template>
+                    </span>
+                    <span v-if="transitBadge(node.nextRoute)" class="subway-chip">
+                      <strong v-if="transitBadge(node.nextRoute).linesText">🚇 {{ transitBadge(node.nextRoute).linesText }}</strong>
+                      <span v-if="transitBadge(node.nextRoute).walkText"> · {{ transitBadge(node.nextRoute).walkText }}</span>
+                      <span v-if="transitBadge(node.nextRoute).fareText"> · {{ transitBadge(node.nextRoute).fareText }}</span>
+                    </span>
+                  </div>
+
+                  <div v-if="node.specialtyDishes" class="specialty-tag">
+                    特色推荐：{{ node.specialtyDishes }}
+                  </div>
+
+                  <p v-if="node.guideText" class="spot-guide">{{ node.guideText }}</p>
+
+                  <div class="spot-actions-row" @click.stop>
+                    <div class="spot-links">
+                      <a
+                        v-if="node.navUri"
+                        :href="node.navUri"
+                        target="_blank"
+                        rel="noopener"
+                        draggable="false"
+                      >
+                        高德直连导航 ↗
+                      </a>
+                      <a
+                        v-for="lnk in nodeLinks(node)"
+                        :key="`${lnk.platform}-${lnk.url}`"
+                        :href="lnk.url"
+                        target="_blank"
+                        rel="noopener"
+                        draggable="false"
+                      >
+                        {{ lnk.platform }} ↗
+                      </a>
+                      <button
+                        v-if="node.miniProgramName"
+                        type="button"
+                        class="mini-prog-btn"
+                        draggable="false"
+                        @click="copyMiniProgram(node.miniProgramName)"
+                      >
+                        小程序：{{ node.miniProgramName }}（复制）
+                      </button>
+                    </div>
+                    <div class="nearby-card-triggers">
+                      <button
+                        v-if="node.nodeType !== 'HOTEL'"
+                        type="button"
+                        class="nearby-hotel-trigger"
+                        draggable="false"
+                        @click="openNearbyFromCard(activeDay.dayIndex, idx + 1, node, 'hotel')"
+                      >
+                        🏨 1km酒店
+                      </button>
+                      <button
+                        type="button"
+                        class="nearby-transit-trigger"
+                        draggable="false"
+                        @click="openNearbyFromCard(activeDay.dayIndex, idx + 1, node, 'transit')"
+                      >
+                        🚇 地铁站
+                      </button>
+                    </div>
+                  </div>
+                </template>
               </div>
             </div>
           </div>
 
           <div v-if="!activeDay.nodes?.length" class="empty-day px-card-sm">
-            当天行程节点已全部移除，可切换至“AI 与小红书”重新生成规划
+            <div>当天行程节点已全部移除，可添加用户点位 / 交通站点或切换至“AI 与小红书”重新生成规划</div>
+            <button
+              type="button"
+              class="px-pill-btn px-pill-sky empty-add-btn"
+              @click="mapStore.openAddPlacePanel(true)"
+            >+ 添加点位 / 交通站</button>
           </div>
         </div>
       </div>
@@ -263,22 +457,121 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
 import { formatApiError } from '../../api/http'
-import { chooseAutoExpandedCards, swapExpansionMap } from '../../data/tripEdits'
+import {
+  formatDayDate,
+  formatTransitRoute,
+  sanitizeHttpUrl,
+} from '../../data/tripEdits'
 import { ticketLabel } from '../../data/poiFacts'
 import { DAY_PALETTE, nodePosition } from '../../data/wuhanScenicCards'
+import { NON_TICKET_NODE_TYPES } from '../../data/wuhanPlaces'
 
 const tripStore = useTripStore()
 const mapStore = useMapStore()
 
 const daysList = computed(() => tripStore.currentTrip.days || [])
 const budget = computed(() => tripStore.currentTrip.budgetSummary || {})
+const displayedHotelNights = computed(() => {
+  if (budget.value.hotelNights != null) return budget.value.hotelNights
+  return Math.max((daysList.value.length || 1) - 1, 0)
+})
 const legacyRoutePeople = ref(1)
 watch(() => tripStore.currentTrip.id, () => { legacyRoutePeople.value = Number(budget.value.people) || 1 })
+
+const dayDateInfo = (dayIndex) => formatDayDate(tripStore.currentTrip.startDate, dayIndex)
+const activeDayDate = computed(() => dayDateInfo(activeDay.value?.dayIndex))
+const transitBadge = (nextRoute) => formatTransitRoute(nextRoute)
+const isNonTicketNode = (node) => NON_TICKET_NODE_TYPES.includes(node?.nodeType)
+
+function showFeeChip(node) {
+  const t = String(node?.nodeType || '').toUpperCase()
+  if (['ORIGIN', 'TRANSIT'].includes(t)) return Number(node?.estimatedCost) > 0
+  return true
+}
+
+function cardFeeText(node) {
+  const t = String(node?.nodeType || '').toUpperCase()
+  if (['ORIGIN', 'TRANSIT'].includes(t) && Number(node?.estimatedCost) > 0) {
+    return `衔接 ¥${node.estimatedCost}`
+  }
+  return ticketLabel(node, node.poiFacts || tripStore.catalogEntry(node)?.poiFacts)
+}
+
+function costInputLabel(node) {
+  const t = String(node?.nodeType || '').toUpperCase()
+  if (t === 'ORIGIN' || t === 'TRANSIT') return '交通衔接费（元，选填）'
+  if (t === 'CUSTOM') return '参考消费（元，选填）'
+  if (isNonTicketNode(node)) return '参考消费（元，留空待核实）'
+  return '门票（元，0免费，留空待核实）'
+}
+
+function numBadgeBg(node) {
+  const t = String(node?.nodeType || '').toUpperCase()
+  if (t === 'ORIGIN') return '#2EB886'
+  if (t === 'TRANSIT') return '#0EA5E9'
+  if (t === 'CUSTOM') return '#F59E0B'
+  if (t === 'HOTEL') return '#7C5CFC'
+  return activeDay.value.dayColor || DAY_PALETTE[currentSlot.value % DAY_PALETTE.length]
+}
+
+function numBadgeFg(node) {
+  const t = String(node?.nodeType || '').toUpperCase()
+  return ['ORIGIN', 'TRANSIT', 'HOTEL'].includes(t) ? '#FFFFFF' : '#10223F'
+}
+
+function openNearbyFromCard(dayIndex, order, node, category) {
+  mapStore.nearbyCategory = category
+  focusNode(dayIndex, order, node)
+}
+
+function nodeLinks(node) {
+  const list = [...(node?.bookingLinks || [])]
+  if (node?.officialUrl && !list.some((item) => item?.url === node.officialUrl || item?.platform === '官网')) {
+    list.unshift({ platform: '官网', url: node.officialUrl })
+  }
+  return list
+}
+
+function onBudgetLimitChange(val) {
+  const num = Number(val)
+  if (!Number.isFinite(num) || num < 0) return
+  tripStore.updateBudgetSettings({ totalBudget: num })
+}
+
+function onPeopleCountChange(val) {
+  const num = Number(val)
+  if (!Number.isFinite(num) || num < 1) return
+  tripStore.updateBudgetSettings({ people: num })
+}
+
+function onHotelNightsChange(val) {
+  if (val === '') {
+    tripStore.updateBudgetSettings({ hotelNights: '' })
+    return
+  }
+  const num = Number(val)
+  if (!Number.isFinite(num) || num < 0) return
+  tripStore.updateBudgetSettings({ hotelNights: num })
+}
+
+function onStartDateChange(val) {
+  tripStore.setStartDate(val)
+}
+
+async function copyMiniProgram(name) {
+  if (!name) return
+  try {
+    await navigator.clipboard?.writeText(name)
+    ElMessage.success(`已复制小程序名称「${name}」，可在微信搜一搜打开`)
+  } catch {
+    ElMessage.info(`微信小程序：${name}`)
+  }
+}
 const planningNotes = computed(() => {
   const trip = tripStore.currentTrip
   return [...new Set([
@@ -296,21 +589,48 @@ const recalcMode = computed({
 
 const currentSlot = ref(0)
 const dayAnimKey = ref(0)
-const autoExpanded = ref([])
-const manualExpansion = ref({})
+const expandedIdx = ref(0)
+const editingIdx = ref(null)
+const editForm = reactive({
+  name: '',
+  startTime: '09:00',
+  visitDurationMin: 90,
+  costInput: '',
+  specialtyDishes: '',
+  officialUrl: '',
+  miniProgramName: '',
+  guideText: '',
+})
 const draggingIdx = ref(null)
 const dropTargetIdx = ref(null)
 
 const deckScrollRef = ref(null)
 const eyebrowRef = ref(null)
 const titleRef = ref(null)
+const cardRefs = new Map()
+
+function setCardRef(el, idx) {
+  if (el) cardRefs.set(idx, el)
+  else cardRefs.delete(idx)
+}
 
 let titleTimer = null
-let deckObserver
 
 const activeDay = computed(
   () => daysList.value[currentSlot.value] || daysList.value[0] || { dayIndex: 1, nodes: [] }
 )
+
+function defaultExpandedIndex(dayIndex) {
+  const targetDay = daysList.value.find((d) => d.dayIndex === dayIndex)
+  const nodes = targetDay?.nodes || []
+  if (!nodes.length) return null
+  const match = String(tripStore.selectedKey || '').match(/^(\d+)-(\d+)$/)
+  if (match && Number(match[1]) === dayIndex) {
+    const orderIdx = Number(match[2]) - 1
+    if (orderIdx >= 0 && orderIdx < nodes.length) return orderIdx
+  }
+  return 0
+}
 const dayIssues = computed(() => activeDay.value.scheduleSummary?.issues || (activeDay.value.nodes || [])
   .filter((node) => !node.startTime || (node.requestedStartTime && node.startTime > node.requestedStartTime))
   .map((node) => ({ node: node.name, requestedStartTime: node.requestedStartTime,
@@ -353,14 +673,17 @@ function switchToSlot(nextSlot, forward) {
   const n = daysList.value.length
   if (n <= 1 || nextSlot === currentSlot.value) return
   currentSlot.value = nextSlot
-  manualExpansion.value = {}
+  editingIdx.value = null
   draggingIdx.value = null
   dropTargetIdx.value = null
   dayAnimKey.value++
 
   const nextDay = daysList.value[nextSlot]
   if (nextDay) {
+    expandedIdx.value = defaultExpandedIndex(nextDay.dayIndex)
     tripStore.setActiveDay(nextDay.dayIndex)
+  } else {
+    expandedIdx.value = null
   }
   animateTitleSwap(forward)
 }
@@ -377,68 +700,130 @@ function jumpToSlot(targetIdx) {
   switchToSlot(targetIdx, targetIdx > currentSlot.value)
 }
 
-function measureDeck() {
-  const wrap = deckScrollRef.value
-  if (!wrap?.clientHeight) return
-  const list = wrap.querySelector('.deck-list')
-  if (!list) return
-  const px = (style, key) => Number.parseFloat(style[key]) || 0
-  const wrapStyle = getComputedStyle(wrap)
-  const cards = [...list.querySelectorAll('.spot-card')]
-  const gap = px(getComputedStyle(list), 'rowGap')
-  let free = wrap.clientHeight - px(wrapStyle, 'paddingTop') - px(wrapStyle, 'paddingBottom')
-    - Math.max(cards.length - 1, 0) * gap - 4
-  const detailHeights = cards.map((card) => {
-    const style = getComputedStyle(card)
-    const head = card.querySelector('.spot-head')
-    const details = card.querySelector('.spot-details-inner')
-    free -= (head?.offsetHeight || 0) + px(style, 'paddingTop') + px(style, 'paddingBottom')
-      + px(style, 'borderTopWidth') + px(style, 'borderBottomWidth')
-    return details?.scrollHeight ? details.scrollHeight + 7 : 0
-  })
-  const available = chooseAutoExpandedCards(detailHeights, free, manualExpansion.value)
-  if (available.join(',') !== autoExpanded.value.join(',')) autoExpanded.value = available
+function isExpanded(idx) {
+  return editingIdx.value === idx || expandedIdx.value === idx
 }
 
-function isExpanded(idx) {
-  return manualExpansion.value[idx] ?? autoExpanded.value.includes(idx)
+function toggleEditNode(idx, node) {
+  if (editingIdx.value === idx) {
+    editingIdx.value = null
+    expandedIdx.value = idx
+    return
+  }
+  const existingOfficial = node.officialUrl || (node.bookingLinks || []).find((l) => l?.platform === '官网')?.url || ''
+  const rawCost = isNonTicketNode(node)
+    ? (node.estimatedCost ?? node.ticketPrice)
+    : (node.ticketPrice ?? node.estimatedCost)
+  const isUnverified = node.ticketCostStatus === 'unknown' || rawCost == null
+  editForm.name = node.name || ''
+  editForm.startTime = /^\d{2}:\d{2}$/.test(node.startTime || '') ? node.startTime : '09:00'
+  editForm.visitDurationMin = Number(node.visitDurationMin) || 90
+  editForm.costInput = isUnverified ? '' : String(rawCost)
+  editForm.specialtyDishes = node.specialtyDishes || ''
+  editForm.officialUrl = existingOfficial
+  editForm.miniProgramName = node.miniProgramName || ''
+  editForm.guideText = node.guideText || ''
+  expandedIdx.value = idx
+  editingIdx.value = idx
+}
+
+function cancelEditNode() {
+  editingIdx.value = null
+}
+
+function saveNodeEdit(idx, node) {
+  const cleanName = editForm.name.trim()
+  if (!cleanName) {
+    ElMessage.warning('地点名称不能为空')
+    return
+  }
+  const rawUrl = editForm.officialUrl.trim()
+  if (rawUrl && !sanitizeHttpUrl(rawUrl)) {
+    ElMessage.warning('官网链接格式需以 http:// 或 https:// 开头')
+    return
+  }
+  const rawCostStr = String(editForm.costInput ?? '').trim()
+  const patch = {
+    name: cleanName,
+    startTime: editForm.startTime,
+    visitDurationMin: Number(editForm.visitDurationMin) || 90,
+    specialtyDishes: editForm.specialtyDishes,
+    officialUrl: rawUrl,
+    miniProgramName: editForm.miniProgramName,
+    guideText: editForm.guideText,
+  }
+  if (isNonTicketNode(node)) {
+    patch.estimatedCost = rawCostStr === '' ? null : Number(rawCostStr)
+  } else {
+    patch.ticketPrice = rawCostStr === '' ? null : Number(rawCostStr)
+  }
+  tripStore.updateNode(activeDay.value.dayIndex, idx, patch)
+  editingIdx.value = null
+  expandedIdx.value = idx
+  ElMessage.success('已更新站点内容与预算时间轴')
 }
 
 function toggleDetails(idx) {
-  manualExpansion.value = { ...manualExpansion.value, [idx]: !isExpanded(idx) }
-  nextTick(measureDeck)
+  if (expandedIdx.value === idx) {
+    expandedIdx.value = null
+    if (editingIdx.value === idx) editingIdx.value = null
+  } else {
+    editingIdx.value = null
+    expandedIdx.value = idx
+  }
 }
 
 function openNodeDetails(idx, node) {
   focusNode(activeDay.value.dayIndex, idx + 1, node)
-  if (!isExpanded(idx)) {
-    manualExpansion.value = { ...manualExpansion.value, [idx]: true }
-    nextTick(measureDeck)
-  }
 }
 
 function removeNodeAt(index) {
-  manualExpansion.value = {}
+  const prevLen = (activeDay.value.nodes || []).length
+  const prevExpanded = expandedIdx.value
+  editingIdx.value = null
   tripStore.removeNode(activeDay.value.dayIndex, index)
+  const nextLen = Math.max(0, prevLen - 1)
+  if (!nextLen) {
+    expandedIdx.value = null
+  } else if (prevExpanded === index || (prevExpanded != null && prevExpanded >= nextLen)) {
+    expandedIdx.value = Math.min(index, nextLen - 1)
+  } else if (prevExpanded != null && prevExpanded > index) {
+    expandedIdx.value = prevExpanded - 1
+  }
 }
 
-onMounted(() => {
-  deckObserver = new ResizeObserver(measureDeck)
-  if (deckScrollRef.value) deckObserver.observe(deckScrollRef.value)
-  measureDeck()
-})
 onBeforeUnmount(() => {
-  deckObserver?.disconnect()
   clearTimeout(titleTimer)
 })
-watch(() => activeDay.value.nodes, () => nextTick(measureDeck), { deep: true })
-watch(() => tripStore.currentTrip, () => {
-  manualExpansion.value = {}
-  nextTick(measureDeck)
+watch(() => tripStore.currentTrip.id, () => {
+  editingIdx.value = null
+  expandedIdx.value = defaultExpandedIndex(activeDay.value.dayIndex)
 })
+watch(
+  () => [tripStore.selectedKey, activeDay.value.nodes?.[0]?.name || ''],
+  ([key]) => {
+    const match = String(key || '').match(/^(\d+)-(\d+)$/)
+    if (!match) return
+    const dayIdx = Number(match[1])
+    const orderIdx = Number(match[2]) - 1
+    if (dayIdx !== activeDay.value.dayIndex) return
+    const len = (activeDay.value.nodes || []).length
+    if (orderIdx >= 0 && orderIdx < len) {
+      if (editingIdx.value !== null && editingIdx.value !== orderIdx) editingIdx.value = null
+      expandedIdx.value = orderIdx
+      nextTick(() => {
+        cardRefs.get(orderIdx)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      })
+    }
+  }
+)
 
 // ======================== 左键按住拖拽直接交换位置 ========================
 function onDragStart(e, idx) {
+  if (editingIdx.value === idx) {
+    e.preventDefault()
+    return
+  }
   draggingIdx.value = idx
   dropTargetIdx.value = idx
   if (e.dataTransfer) {
@@ -473,9 +858,9 @@ function onDrop(targetIdx) {
   const nodes = activeDay.value.nodes || []
   const nameA = nodes[fromIdx]?.name?.split('（')[0] || `第${fromIdx + 1}站`
   const nameB = nodes[targetIdx]?.name?.split('（')[0] || `第${targetIdx + 1}站`
+  editingIdx.value = null
+  expandedIdx.value = targetIdx
   tripStore.swapNodes(activeDay.value.dayIndex, fromIdx, targetIdx)
-  manualExpansion.value = swapExpansionMap(manualExpansion.value, fromIdx, targetIdx)
-  nextTick(measureDeck)
   ElMessage.success(`已交换「${nameA}」与「${nameB}」的游览顺序`)
   onDragEnd()
 }
@@ -486,6 +871,9 @@ function onDragEnd() {
 }
 
 function focusNode(dayIndex, order, node) {
+  const idx = order - 1
+  if (editingIdx.value !== null && editingIdx.value !== idx) editingIdx.value = null
+  expandedIdx.value = idx
   tripStore.selectNode(dayIndex, order)
   if (nodePosition(node)) {
     mapStore.focusNode(node)
@@ -522,9 +910,10 @@ watch(
   (newDayIdx) => {
     const slot = daysList.value.findIndex((d) => d.dayIndex === newDayIdx)
     if (slot >= 0 && slot !== currentSlot.value) {
-      manualExpansion.value = {}
+      editingIdx.value = null
       currentSlot.value = slot
       dayAnimKey.value++
+      expandedIdx.value = defaultExpandedIndex(newDayIdx)
     }
   }
 )
@@ -532,7 +921,10 @@ watch(
 watch(
   () => daysList.value.length,
   (len) => {
-    if (currentSlot.value >= len) currentSlot.value = 0
+    if (currentSlot.value >= len) {
+      currentSlot.value = 0
+      expandedIdx.value = defaultExpandedIndex(activeDay.value.dayIndex)
+    }
   }
 )
 </script>
@@ -546,33 +938,123 @@ watch(
   gap: 8px;
 }
 
-/* 顶部紧凑摘要与预算 */
+/* 顶部摘要与防拥挤预算计算器 */
 .summary-strip {
-  padding: 9px 12px;
+  padding: 11px 14px;
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .summary-line {
-  margin: 0 0 6px;
-  font-size: 12px;
-  line-height: 1.4;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.budget-row {
+.budget-top-row {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  font-size: 12px;
-  margin-bottom: 5px;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.breakdown {
-  color: var(--muted);
-  font-size: 11px;
+.budget-total-group {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.budget-label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.budget-total-num {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.budget-calc-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.calc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 9999px;
+  background: #F4F9FF;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.calc-pill input {
+  width: 52px;
+  border: 0;
+  border-bottom: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  padding: 0 2px;
+}
+
+.calc-pill:first-child input {
+  width: 64px;
+}
+
+.budget-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cost-chip {
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(16, 34, 63, 0.25);
+  background: #FFFFFF;
+  color: var(--ink);
+}
+
+.budget-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.alert-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #FFF6DB;
+  border: 1px solid #D99B26;
+  color: #7A4B00;
+}
+
+.alert-badge.warn {
+  background: #FFF1EC;
+  border-color: #D45B47;
+  color: #B43222;
 }
 
 .over-text {
@@ -581,7 +1063,7 @@ watch(
 
 .budget-track {
   width: 100%;
-  height: 6px;
+  height: 8px;
   background: var(--bg);
   border: 1.5px solid var(--ink);
   border-radius: 9999px;
@@ -604,26 +1086,34 @@ watch(
 .day-pills-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
 }
 
 .day-tab-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 11px;
+  gap: 6px;
+  padding: 5px 12px;
   background: #FFFFFF;
   color: var(--muted);
   border: 2px solid var(--ink);
   border-radius: 9999px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
 }
 
 .day-tab-pill .px-mono {
-  font-size: 9px;
+  font-size: 11px;
+}
+
+.tab-date {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(16, 34, 63, 0.2);
 }
 
 .day-tab-pill.active {
@@ -633,6 +1123,7 @@ watch(
 
 .day-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -643,22 +1134,22 @@ watch(
 }
 
 .day-eyebrow {
-  font-size: 9px;
+  font-size: 11.5px;
   color: var(--sky);
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 
 .day-heading {
   margin: 0;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 800;
   color: var(--ink);
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .recalc-btn {
-  padding: 5px 12px;
-  font-size: 12px;
+  padding: 6px 13px;
+  font-size: 13px;
   border-width: 2px;
   flex-shrink: 0;
 }
@@ -678,7 +1169,7 @@ watch(
   min-height: 0;
   overflow-y: auto;
   overflow-x: visible;
-  padding: 8px 14px 10px 6px;
+  padding: 12px 16px 16px 12px;
 }
 
 .deck-list {
@@ -693,18 +1184,26 @@ watch(
   background: #FFFFFF;
   border: 2.5px solid var(--ink);
   border-radius: 16px;
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 7px 11px;
-  cursor: grab;
+  box-shadow: 2px 2px 0 rgba(16, 34, 63, 0.72);
+  padding: 9px 13px;
+  opacity: 0.94;
+  cursor: pointer;
   user-select: none;
   transform-origin: center center;
   transition:
     transform 0.28s cubic-bezier(0.22, 1.25, 0.36, 1),
     box-shadow 0.25s ease,
-    margin-top 0.25s ease,
+    padding 0.22s ease,
+    opacity 0.2s ease,
     background-color 0.2s ease,
     border-color 0.2s ease;
   animation: deckCardIn 0.36s cubic-bezier(0.22, 1.15, 0.36, 1) both;
+}
+
+.spot-card:hover:not(.is-expanded) {
+  opacity: 1;
+  transform: translateY(-1px);
+  box-shadow: 3px 3px 0 var(--ink);
 }
 
 @keyframes deckCardIn {
@@ -718,12 +1217,45 @@ watch(
   }
 }
 
+.spot-card.type-origin:not(.is-expanded) {
+  border-left: 5px solid #2EB886;
+}
+
+.spot-card.type-transit:not(.is-expanded) {
+  border-left: 5px solid #0EA5E9;
+}
+
+.spot-card.type-custom:not(.is-expanded) {
+  border-left: 5px solid #F59E0B;
+}
+
+.spot-card.type-hotel:not(.is-expanded) {
+  border-left: 5px solid #7C5CFC;
+}
+
 .spot-card.is-selected {
   background: #F4F9FF;
 }
 
-/* 光标放上去：弹性扩大跃出并展开完全信息 */
-.spot-card.is-expanded { background: #FFFFFF; }
+/* 当前展开卡：放大跃出突出展示 */
+.spot-card.is-expanded {
+  background: #FFFFFF;
+  opacity: 1;
+  z-index: 5;
+  padding: 12px 15px;
+  border-color: var(--ink);
+  transform: scale(1.025) translateY(-2px);
+  box-shadow: 0 12px 24px -8px rgba(16, 34, 63, 0.24), 5px 5px 0 var(--ink);
+}
+
+.spot-card.is-selected.is-expanded {
+  background: #FFFFFF;
+  box-shadow: 0 0 0 2px rgba(91, 155, 234, 0.45), 0 12px 24px -8px rgba(16, 34, 63, 0.24), 5px 5px 0 var(--ink);
+}
+
+.spot-card.is-expanded .spot-title {
+  font-size: 17px;
+}
 
 /* 正在拖拽的原卡 */
 .spot-card.is-dragging {
@@ -753,21 +1285,21 @@ watch(
 }
 
 .spot-num {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 9999px;
   border: 2px solid var(--ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink);
   flex-shrink: 0;
 }
 
 .spot-title {
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 16px;
   font-weight: 800;
   color: var(--ink);
   background: transparent;
@@ -786,40 +1318,44 @@ watch(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  padding-left: 33px;
+  gap: 6px;
+  padding-left: 37px;
 }
 
-.duration-chip { font-size: 11px; color: var(--muted); margin-right: auto; }
+.duration-chip { font-size: 13px; color: var(--muted); margin-right: auto; }
 
 .card-control {
   border: 1.5px solid var(--ink);
   border-radius: 10px;
   background: #FFF;
   color: var(--ink);
-  padding: 2px 5px;
-  font-size: 10px;
+  padding: 3px 8px;
+  font-size: 12.5px;
+  font-weight: 700;
   cursor: pointer;
 }
 
+.edit-control { background: #EEF6FF; }
 .remove-control { background: #FFF1ED; }
 
-.route-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
-.route-select { border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; color: var(--ink); padding: 4px 5px; font-size: 11px; }
+.route-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.route-select { border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); padding: 5px 8px; font-size: 13px; font-weight: 700; }
+.date-inline-picker { display: inline-flex; align-items: center; gap: 4px; border: 2px solid var(--ink); border-radius: 10px; background: #FFFBE6; padding: 3px 7px; font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.date-input { border: 0; background: transparent; color: var(--ink); font-size: 12.5px; font-weight: 700; font-family: inherit; padding: 0; }
 
 .meal-breaks { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
-.day-time-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 6px 3px; font-size: 11px; color: var(--muted); }
-.planning-notes { font-size: 11px; margin: 3px 0; }
-.planning-notes summary { cursor: pointer; }
+.day-time-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 6px 3px; font-size: 13px; color: var(--muted); }
+.planning-notes { font-size: 12.5px; margin: 2px 0; }
+.planning-notes summary { cursor: pointer; font-weight: 700; }
 .planning-notes ul { margin: 4px 0; padding-left: 17px; max-height: 8em; overflow: auto; }
 .legacy-budget-note input { width: 4.5em; padding: 1px 3px; margin: 2px; }
 .day-time-summary summary { cursor: pointer; color: var(--ink); }
 .day-time-summary ul { margin: 4px 0 0; padding-left: 15px; }
-.meal-chip { border: 1.5px solid var(--ink); border-radius: 10px; background: #FFF6DB; padding: 4px 9px; font-size: 12px; }
+.meal-chip { border: 1.5px solid var(--ink); border-radius: 10px; background: #FFF6DB; padding: 4px 10px; font-size: 13px; font-weight: 700; }
 
 .mini-chip {
-  font-size: 10px;
-  padding: 2px 7px;
+  font-size: 12px;
+  padding: 2px 8px;
   border: 1.5px solid var(--ink);
   border-radius: 9999px;
   background: var(--bg);
@@ -827,14 +1363,86 @@ watch(
   font-weight: 700;
 }
 
+.mini-chip.px-mono {
+  font-size: 10.5px;
+  padding: 3px 8px;
+  letter-spacing: 0.02em;
+}
+
 .mini-chip.fee {
   background: #FFF5EB;
 }
 
-.swap-hint-pill {
-  font-size: 11px;
+.mini-chip.hotel-chip {
+  background: #EFE9FF;
+}
+
+.mini-chip.origin-chip {
+  background: #E6F9F1;
+  border-color: #1B8A61;
+  color: #0F5132;
+}
+
+.mini-chip.transit-chip-tag {
+  background: #E6F6FE;
+  border-color: #0284C7;
+  color: #0C4A6E;
+}
+
+.mini-chip.custom-chip {
+  background: #FFF7E0;
+  border-color: #D97706;
+  color: #78350F;
+}
+
+.inline-add-point-btn {
+  margin-left: auto;
+  border: 1.5px solid var(--ink);
+  border-radius: 9999px;
+  background: #E6F6FE;
+  color: #0C4A6E;
+  font-size: 12px;
   font-weight: 800;
-  padding: 2px 8px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.inline-add-point-btn:hover {
+  background: #CBEBFF;
+}
+
+.nearby-card-triggers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.nearby-transit-trigger {
+  border: 1.5px solid #0284C7;
+  border-radius: 9999px;
+  background: #E6F6FE;
+  color: #0C4A6E;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nearby-transit-trigger:hover {
+  background: #CFEFFE;
+}
+
+.empty-add-btn {
+  margin-top: 10px;
+  padding: 6px 14px;
+  font-size: 13px;
+  border-width: 2px;
+}
+
+.swap-hint-pill {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 2px 9px;
   border-radius: 9999px;
   border: 1.5px solid var(--ink);
   background: var(--sun);
@@ -842,7 +1450,7 @@ watch(
 }
 
 .drag-grip {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   letter-spacing: -1px;
   color: var(--muted);
@@ -864,7 +1472,7 @@ watch(
 .spot-card.is-expanded .spot-details-grid {
   grid-template-rows: 1fr;
   opacity: 1;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .spot-details-inner {
@@ -872,14 +1480,14 @@ watch(
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .detail-meta-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  font-size: 12px;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13.5px;
   color: var(--muted);
   padding-top: 8px;
   border-top: 2px dashed rgba(16, 34, 63, 0.16);
@@ -894,19 +1502,44 @@ watch(
   font-weight: 700;
 }
 
+.subway-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #EEF6FF;
+  border: 1.5px solid #5B9BEA;
+  color: #10223F;
+  font-size: 13px;
+}
+
+.specialty-tag {
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #FFF2E8;
+  border: 1.5px solid #FF8A3D;
+  color: #8F3300;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .spot-guide {
   margin: 0;
-  padding: 8px 10px;
+  padding: 9px 11px;
   background: #F4F9FF;
   border: 1.5px solid var(--ink);
   border-radius: 10px;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.55;
   color: var(--ink);
 }
 
 .spot-actions-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -914,8 +1547,10 @@ watch(
 
 .spot-links {
   display: flex;
-  gap: 12px;
-  font-size: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
 }
 
 .spot-links a {
@@ -928,10 +1563,91 @@ watch(
   text-decoration: underline;
 }
 
+.mini-prog-btn {
+  border: 1.5px solid var(--ink);
+  border-radius: 9999px;
+  background: #ECFAF3;
+  color: #166534;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nearby-hotel-trigger {
+  border: 1.5px solid #7C5CFC;
+  border-radius: 9999px;
+  background: #F5F1FF;
+  color: #4B2BB8;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nearby-hotel-trigger:hover {
+  background: #E9E0FF;
+}
+
+/* 卡片内联编辑表单 */
+.spot-edit-form {
+  padding: 10px;
+  border-top: 2px dashed rgba(16, 34, 63, 0.2);
+  background: #F8FBFF;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.edit-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.edit-grid label.span-2 {
+  grid-column: 1 / -1;
+}
+
+.edit-grid input,
+.edit-grid textarea {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.edit-form-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.edit-save-btn,
+.edit-cancel-btn {
+  padding: 5px 14px;
+  font-size: 13px;
+  border-width: 2px;
+}
+
 .empty-day {
   padding: 28px 16px;
   text-align: center;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
 }
 
@@ -998,10 +1714,10 @@ watch(
 .interaction-tip {
   flex-shrink: 0;
   text-align: center;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
-  padding: 4px 8px;
+  padding: 5px 10px;
   background: rgba(255, 255, 255, 0.7);
   border: 1.5px solid rgba(16, 34, 63, 0.2);
   border-radius: 9999px;

@@ -88,7 +88,7 @@ export const PRESET_TRIPS = [
     title: '智迹·武汉 3 日过早文化亲子游',
     planMode: 'spatial_algo',
     summaryText:
-      '【Day 1 武昌古城线】粮道街过早 → 黄鹤楼 → 湖北省博物馆；【Day 2 汉口风情线】古德寺 → 黎黄陂路 → 汉口江滩；【Day 3 东湖大学线】武汉大学 → 东湖绿道 → 磨山景区（防跨江聚类已将无效过江从 5 次降至 0 次）。',
+      '【Day 1 武昌古城线】粮道街过早 → 黄鹤楼 → 湖北省博物馆；【Day 2 汉口风情线】古德寺 → 黎黄陂路 → 汉口江滩；【Day 3 东湖大学线】武汉大学 → 东湖绿道 → 磨山景区。',
     optimizationMetrics: {
       naiveDistanceKm: 74.6,
       optimizedDistanceKm: 31.2,
@@ -578,7 +578,7 @@ export function isValidWuhanPosition(node) {
   return nodePosition(node) !== null
 }
 
-function inWuhanBounds(lng, lat) {
+export function inWuhanBounds(lng, lat) {
   return (
     Number.isFinite(lng) && Number.isFinite(lat) &&
     lng >= WUHAN_BOUNDS.minLng &&
@@ -627,18 +627,52 @@ function esc(s) {
   return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }
 
-/**
- * 武汉行程离线示意图。路线来自行程，水系与片区是简化图形，不提供路网导航。
- */
-export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '' } = {}) {
-  const w = 900
-  const h = 560
-  const mapPad = 84
+const VECTOR_MAP_WIDTH = 900
+const VECTOR_MAP_HEIGHT = 560
+const VECTOR_MAP_PAD = 84
+
+function computeTripVectorBounds(trip, focusDayIndex = null) {
   const days = (trip?.days || []).filter((day) => focusDayIndex == null || day.dayIndex === focusDayIndex)
   const bounds = fittedBounds(days.flatMap((day) => (day.nodes || []).flatMap((node, index) => [
     ...(nodePosition(node) ? [nodePosition(node)] : []),
     ...routeLeg(node, day.nodes[index + 1]),
   ])))
+  return { days, bounds }
+}
+
+export function unprojectVectorPoint(svgX, svgY, trip, { focusDayIndex = null } = {}) {
+  const x = Number(svgX)
+  const y = Number(svgY)
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+  const { bounds } = computeTripVectorBounds(trip, focusDayIndex)
+  const midLng = (bounds.minLng + bounds.maxLng) / 2
+  const midLat = (bounds.minLat + bounds.maxLat) / 2
+  const cosLat = Math.cos(midLat * Math.PI / 180)
+  const scale = Math.min(
+    (VECTOR_MAP_WIDTH - VECTOR_MAP_PAD * 2) / Math.max((bounds.maxLng - bounds.minLng) * cosLat, 0.009),
+    (VECTOR_MAP_HEIGHT - VECTOR_MAP_PAD * 2) / Math.max(bounds.maxLat - bounds.minLat, 0.009)
+  )
+  const lng = Math.round((midLng + (x - VECTOR_MAP_WIDTH / 2) / (cosLat * scale)) * 1000000) / 1000000
+  const lat = Math.round((midLat - (y - VECTOR_MAP_HEIGHT / 2) / scale) * 1000000) / 1000000
+  if (!inWuhanBounds(lng, lat)) return null
+  return { lng, lat }
+}
+
+const SVG_TYPE_STYLE = {
+  ORIGIN: { fill: '#2EB886', prefix: '起·' },
+  TRANSIT: { fill: '#0EA5E9', prefix: '站·' },
+  CUSTOM: { fill: '#F59E0B', prefix: '点·' },
+  HOTEL: { fill: '#7C5CFC', prefix: '住·' },
+}
+
+/**
+ * 武汉行程离线示意图。路线来自行程，水系与片区是简化图形，不提供路网导航。
+ */
+export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '', pendingPick = null } = {}) {
+  const w = VECTOR_MAP_WIDTH
+  const h = VECTOR_MAP_HEIGHT
+  const mapPad = VECTOR_MAP_PAD
+  const { days, bounds } = computeTripVectorBounds(trip, focusDayIndex)
   const point = ([lng, lat]) => proj(lng, lat, bounds, w, h, mapPad)
   const hasStops = days.some((day) => day.nodes?.some(nodePosition))
   const parts = [
@@ -693,8 +727,10 @@ export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '' 
       const [cx, cy] = proj(...position, bounds, w, h, mapPad)
       const key = `${day.dayIndex}-${nIdx + 1}`
       const active = selectedKey === key
+      const typeStyle = SVG_TYPE_STYLE[String(node.nodeType || '').toUpperCase()]
+      const markerFill = typeStyle?.fill || color
       const shortName = String(node.name || '未命名地点').split('（')[0].slice(0, 9)
-      const tagText = `D${day.dayIndex}-${nIdx + 1} ${shortName}`
+      const tagText = `D${day.dayIndex}-${nIdx + 1} ${typeStyle ? `${typeStyle.prefix}${shortName}` : shortName}`
       const tagW = Math.max(88, [...tagText].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 12.5 : 7.5), 0) + 14)
       const limitX = (x) => Math.min(w - tagW / 2 - 8, Math.max(tagW / 2 + 8, x))
       const limitY = (y) => Math.min(h - 14, Math.max(14, y))
@@ -711,12 +747,26 @@ export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '' 
       if (active) {
         markers.push(`<rect x="${cx - 16}" y="${cy - 16}" width="32" height="32" rx="8" fill="none" stroke="#FF8A3D" stroke-width="3"/>`)
       }
-      markers.push(`<circle cx="${cx}" cy="${cy}" r="11" fill="${color}" stroke="#10223F" stroke-width="2"/>`)
+      markers.push(`<circle cx="${cx}" cy="${cy}" r="11" fill="${markerFill}" stroke="#10223F" stroke-width="2"/>`)
       markers.push(`<text x="${cx}" y="${cy + 4}" font-size="12" font-weight="bold" fill="#FFFFFF" text-anchor="middle">${nIdx + 1}</text>`)
       markers.push(`<rect x="${tagX - tagW / 2}" y="${labelY - 11}" width="${tagW}" height="21" rx="5" fill="${active ? '#FBC94B' : '#FFFFFF'}" stroke="#10223F" stroke-width="1.5"/>`)
       markers.push(`<text x="${tagX}" y="${labelY + 4}" font-size="12" font-weight="bold" fill="#10223F" text-anchor="middle">${esc(tagText)}</text></g>`)
     })
   })
+
+  if (pendingPick && inWuhanBounds(pendingPick.lng, pendingPick.lat)) {
+    const [px, py] = proj(pendingPick.lng, pendingPick.lat, bounds, w, h, mapPad)
+    const pickLabel = String(pendingPick.name || '待确认选点').split('（')[0].slice(0, 10)
+    const labelW = Math.max(84, [...pickLabel].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 12.5 : 7.5), 0) + 16)
+    const boxX = Math.min(w - labelW - 8, Math.max(8, px - labelW / 2))
+    const boxY = py > 46 ? py - 38 : py + 18
+    markers.push('<g class="svg-pending-pick" aria-label="待加入选点">')
+    markers.push(`<line x1="${px - 14}" y1="${py}" x2="${px + 14}" y2="${py}" stroke="#FF8A3D" stroke-width="2"/>`)
+    markers.push(`<line x1="${px}" y1="${py - 14}" x2="${px}" y2="${py + 14}" stroke="#FF8A3D" stroke-width="2"/>`)
+    markers.push(`<path d="M ${px} ${py - 12} L ${px + 10} ${py} L ${px} ${py + 12} L ${px - 10} ${py} Z" fill="#FF8A3D" stroke="#10223F" stroke-width="2"/>`)
+    markers.push(`<rect x="${boxX}" y="${boxY}" width="${labelW}" height="22" rx="6" fill="#10223F" stroke="#FBC94B" stroke-width="1.5"/>`)
+    markers.push(`<text x="${boxX + labelW / 2}" y="${boxY + 15}" font-size="11.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">${esc(pickLabel)}</text></g>`)
+  }
 
   parts.push(...markers)
   parts.push('<g aria-hidden="true"><rect x="18" y="527" width="242" height="24" rx="6" fill="#fbfaf4" stroke="#dbe6dd"/><path d="M29 539h18m90 0h18" stroke="#427ca3" stroke-width="2"/><path d="M137 539h18" stroke="#fbfaf4" stroke-width="3"/><path d="M137 539h18" stroke="#427ca3" stroke-width="2" stroke-dasharray="4 3"/><text x="54" y="543" font-size="11" fill="#395750">高德路线</text><text x="161" y="543" font-size="11" fill="#395750">估算连线</text></g>')

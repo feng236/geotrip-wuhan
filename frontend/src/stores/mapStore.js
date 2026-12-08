@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { markRaw } from 'vue'
-import { DAY_PALETTE, nodePosition, routeLeg } from '../data/wuhanScenicCards'
+import { DAY_PALETTE, inWuhanBounds, nodePosition, routeLeg } from '../data/wuhanScenicCards'
+import { getNodeTypeMeta } from '../data/wuhanPlaces'
 
 export const DAY_COLORS = DAY_PALETTE
 
@@ -14,13 +15,155 @@ export const useMapStore = defineStore('map', {
     mapInstance: null,
     AMapRef: null,
     dayOverlayGroups: {},
+    hotelOverlayGroup: null,
+    hotelRadiusCircle: null,
+    pickMode: false,
+    pendingPick: null,
+    pendingPickMarker: null,
+    addPlacePanelOpen: false,
+    nearbyCategory: 'hotel',
   }),
   actions: {
     initMap(AMap, mapInstance) {
       this.AMapRef = markRaw(AMap)
       this.mapInstance = markRaw(mapInstance)
     },
+    clearNearbyHotelsOnAmap() {
+      const map = this.mapInstance
+      if (this.hotelOverlayGroup) {
+        try {
+          this.hotelOverlayGroup.clearOverlays?.()
+          map?.remove(this.hotelOverlayGroup)
+        } catch {
+          // 忽略地图销毁期异常
+        }
+        this.hotelOverlayGroup = null
+      }
+      if (this.hotelRadiusCircle) {
+        try {
+          map?.remove(this.hotelRadiusCircle)
+        } catch {
+          // 忽略地图销毁期异常
+        }
+        this.hotelRadiusCircle = null
+      }
+    },
+    openAddPlacePanel(open = true) {
+      this.addPlacePanelOpen = Boolean(open)
+      if (this.addPlacePanelOpen) this.pickMode = false
+    },
+    setPickMode(enabled) {
+      this.pickMode = Boolean(enabled)
+      if (this.pickMode) {
+        this.addPlacePanelOpen = false
+      }
+    },
+    syncPendingPickOnAmap() {
+      const AMap = this.AMapRef
+      const map = this.mapInstance
+      if (this.pendingPickMarker) {
+        try {
+          map?.remove(this.pendingPickMarker)
+        } catch {
+          // 忽略地图销毁期异常
+        }
+        this.pendingPickMarker = null
+      }
+      const pick = this.pendingPick
+      if (!AMap || !map || !pick || !inWuhanBounds(pick.lng, pick.lat)) return
+      const el = document.createElement('div')
+      el.style.cssText = 'background:#10223F;color:#FFFFFF;padding:4px 10px;border:2px solid #FBC94B;border-radius:9999px;font-size:12px;font-weight:800;white-space:nowrap;box-shadow:2px 2px 0 #FF8A3D;'
+      el.textContent = `🎯 ${String(pick.name || '待确认选点').slice(0, 10)}`
+      const marker = new AMap.Marker({
+        position: [pick.lng, pick.lat],
+        content: el,
+        anchor: 'bottom-center',
+        offset: new AMap.Pixel(0, -6),
+      })
+      this.pendingPickMarker = markRaw(marker)
+      map.add(marker)
+    },
+    setPendingPick(pick) {
+      if (!pick || !inWuhanBounds(Number(pick.lng), Number(pick.lat))) {
+        this.clearPendingPick()
+        return
+      }
+      this.pendingPick = {
+        ...pick,
+        lng: Math.round(Number(pick.lng) * 1000000) / 1000000,
+        lat: Math.round(Number(pick.lat) * 1000000) / 1000000,
+      }
+      this.syncPendingPickOnAmap()
+    },
+    clearPendingPick() {
+      this.pendingPick = null
+      if (this.pendingPickMarker) {
+        try {
+          this.mapInstance?.remove(this.pendingPickMarker)
+        } catch {
+          // 忽略地图销毁期异常
+        }
+        this.pendingPickMarker = null
+      }
+    },
+    renderNearbyPlacesOnAmap(centerPos, places, categoryMeta = {}, onPlaceClick) {
+      this.clearNearbyHotelsOnAmap()
+      const AMap = this.AMapRef
+      const map = this.mapInstance
+      if (!AMap || !map || !Array.isArray(centerPos) || centerPos.length < 2) return
+      if (!Number.isFinite(centerPos[0]) || !Number.isFinite(centerPos[1])) return
+
+      const accent = categoryMeta?.color || '#7C5CFC'
+      const icon = categoryMeta?.icon || '🏨'
+      const fallbackLabel = categoryMeta?.label || '地点'
+
+      if (typeof AMap.Circle === 'function') {
+        const circle = new AMap.Circle({
+          center: centerPos,
+          radius: 1000,
+          strokeColor: accent,
+          strokeOpacity: 0.75,
+          strokeWeight: 2,
+          strokeStyle: 'dashed',
+          fillColor: accent,
+          fillOpacity: 0.08,
+        })
+        this.hotelRadiusCircle = markRaw(circle)
+        map.add(circle)
+      }
+
+      if (!Array.isArray(places) || !places.length) return
+      const grp = markRaw(new AMap.OverlayGroup())
+      places.forEach((place) => {
+        const pos = nodePosition(place)
+        if (!pos) return
+        const el = document.createElement('div')
+        el.style.cssText = `background:#FFFDF7;color:#10223F;padding:3px 9px;border:2px solid ${accent};border-radius:9999px;font-size:12px;font-weight:700;white-space:nowrap;box-shadow:2px 2px 0 #10223F;cursor:pointer;`
+        const shortName = String(place.name || fallbackLabel).split('（')[0].slice(0, 9)
+        el.textContent = `${icon} ${shortName}`
+        const marker = new AMap.Marker({
+          position: pos,
+          content: el,
+          anchor: 'bottom-center',
+          offset: new AMap.Pixel(0, -4),
+        })
+        marker.on('click', () => onPlaceClick?.(place))
+        grp.addOverlay(marker)
+      })
+      this.hotelOverlayGroup = grp
+      map.add(grp)
+    },
+    renderNearbyHotelsOnAmap(centerPos, hotels, onHotelClick) {
+      this.renderNearbyPlacesOnAmap(
+        centerPos,
+        hotels,
+        { color: '#7C5CFC', icon: '🏨', label: '酒店' },
+        onHotelClick
+      )
+    },
     destroyMap() {
+      this.clearNearbyHotelsOnAmap()
+      this.clearPendingPick()
       this.mapInstance?.destroy()
       this.mapInstance = null
       this.AMapRef = null
@@ -62,9 +205,16 @@ export const useMapStore = defineStore('map', {
           }
 
           const shortName = String(node.name || '未命名').split('（')[0].slice(0, 8)
+          const nodeType = String(node.nodeType || 'SCENIC').toUpperCase()
+          const isSpecialType = ['ORIGIN', 'TRANSIT', 'CUSTOM', 'HOTEL'].includes(nodeType)
+          const meta = getNodeTypeMeta(node)
+          const badgeBg = isSpecialType ? meta.color : color
+          const badgeFg = isSpecialType && ['ORIGIN', 'TRANSIT', 'HOTEL'].includes(nodeType) ? '#FFFFFF' : '#10223F'
           const label = document.createElement('div')
-          label.style.cssText = `background:${color};color:#10223F;padding:3px 9px;border:2px solid #10223F;border-radius:9999px;font-size:12px;font-weight:700;white-space:nowrap;`
-          label.textContent = `D${day.dayIndex}-${idx + 1} ${shortName}`
+          label.style.cssText = `background:${badgeBg};color:${badgeFg};padding:3px 9px;border:2px solid #10223F;border-radius:9999px;font-size:12px;font-weight:700;white-space:nowrap;`
+          label.textContent = isSpecialType
+            ? `${meta.icon} D${day.dayIndex}-${idx + 1} ${shortName}`
+            : `D${day.dayIndex}-${idx + 1} ${shortName}`
           const marker = new AMap.Marker({
             position: pos,
             content: label,

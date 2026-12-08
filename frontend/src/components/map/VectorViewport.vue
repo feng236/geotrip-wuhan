@@ -3,7 +3,7 @@
     <div
       ref="surface"
       class="vector-surface svg-holder"
-      :class="{ pannable: view.zoom > 1, dragging }"
+      :class="{ pannable: !picking && view.zoom > 1, dragging, picking }"
       tabindex="0"
       aria-label="矢量地图，可使用加减号缩放，方向键平移，Home 复位"
       v-html="renderedSvg"
@@ -33,8 +33,9 @@ import {
 const props = defineProps({
   svg: { type: String, required: true },
   scopeRevision: { type: Number, default: 0 },
+  picking: { type: Boolean, default: false },
 })
-const emit = defineEmits(['select-node'])
+const emit = defineEmits(['select-node', 'pick-point'])
 const surface = ref(null)
 const view = ref(initialVectorView())
 const dragging = ref(false)
@@ -108,7 +109,16 @@ function selectMarker(target) {
 }
 
 function onClick(event) {
-  if (!suppressClick) selectMarker(event.target)
+  if (suppressClick) return
+  if (props.picking) {
+    const svg = surface.value?.querySelector('svg')
+    const matrix = svg?.getScreenCTM()
+    if (!matrix) return
+    const pt = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+    emit('pick-point', { x: pt.x, y: pt.y })
+    return
+  }
+  selectMarker(event.target)
 }
 
 function onKeyDown(event) {
@@ -129,6 +139,7 @@ function onKeyDown(event) {
 .vector-surface { box-sizing: border-box; width: 100%; height: 100%; padding: 8px; touch-action: none; user-select: none; }
 .vector-surface:focus-visible { outline: 2px solid var(--sky); outline-offset: -4px; }
 .vector-surface.pannable { cursor: grab; }
+.vector-surface.picking, .vector-surface.picking :deep(svg *) { cursor: crosshair !important; }
 .vector-surface.dragging, .vector-surface.dragging :deep(svg *) { cursor: grabbing !important; }
 .vector-controls { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 6px; }
 .vector-btn { min-width: 36px; height: 36px; border: 2px solid var(--ink); border-radius: 9px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; }

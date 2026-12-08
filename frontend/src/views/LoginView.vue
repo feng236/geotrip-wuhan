@@ -10,7 +10,7 @@
       <section class="login-left">
         <div class="brand-wrap">
           <DottedBrandCanvas top-text="GEOTRIP" bottom-text="WUHAN" />
-          <p class="brand-tagline">智迹·武汉 — 空间感知与防跨江旅游规划平台</p>
+          <p class="brand-tagline">智迹·武汉 — 空间感知与智能旅游规划平台</p>
         </div>
 
         <div class="auth-box px-card">
@@ -621,7 +621,7 @@ onBeforeUnmount(() => {
 
 .brand-tagline {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--muted);
   letter-spacing: 0.04em;
@@ -642,14 +642,14 @@ onBeforeUnmount(() => {
 }
 
 .tab-pill {
-  padding: 7px 12px;
-  font-size: 13px;
+  padding: 8px 12px;
+  font-size: 14.5px;
 }
 
 .submit-btn {
   width: 100%;
   padding: 11px 18px;
-  font-size: 14px;
+  font-size: 15px;
   margin-top: 6px;
 }
 
@@ -660,11 +660,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .api-tag {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -673,7 +673,7 @@ onBeforeUnmount(() => {
   border: 0;
   color: var(--ink);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
   text-decoration: underline;
 }

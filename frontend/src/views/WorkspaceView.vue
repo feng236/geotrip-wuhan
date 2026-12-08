@@ -10,17 +10,36 @@
           <span class="px-mono sub-badge">GEOTRIP</span>
         </div>
 
+        <div class="trip-title-edit">
+          <input
+            v-if="editingTitle"
+            ref="titleInputRef"
+            v-model="titleDraft"
+            type="text"
+            class="trip-title-input"
+            maxlength="128"
+            aria-label="编辑行程标题"
+            @keydown.enter="commitTitleEdit"
+            @keydown.esc="editingTitle = false"
+            @blur="commitTitleEdit"
+          />
+          <button
+            v-else
+            type="button"
+            class="trip-title-btn"
+            title="点击修改行程标题"
+            @click="startEditTitle"
+          >
+            <span class="trip-title-txt">{{ tripStore.currentTrip.title || '智迹·武汉定制行程' }}</span>
+            <span class="edit-icon" aria-hidden="true">✎</span>
+          </button>
+        </div>
+
         <span
+          v-if="tripStore.currentTrip.optimizationMetrics?.distanceReductionPct > 0"
           class="metric-pill"
-          :class="{ warn: tripStore.currentTrip.planMode === 'ai_direct' }"
         >
-          {{
-            tripStore.currentTrip.planMode === 'ai_direct'
-              ? 'AI直排对照 · 未做防跨江聚类'
-              : tripStore.currentTrip.optimizationMetrics?.optimizedCrossRiverCount != null
-                ? `里程降幅 ${tripStore.currentTrip.optimizationMetrics.distanceReductionPct ?? '—'}% · 跨江 ${tripStore.currentTrip.optimizationMetrics.optimizedCrossRiverCount} 次`
-                : '当前行程暂无优化指标'
-          }}
+          里程优化 -{{ tripStore.currentTrip.optimizationMetrics.distanceReductionPct }}%
         </span>
       </div>
 
@@ -52,25 +71,6 @@
           {{ deleting ? '删除中...' : '删除' }}
         </button>
 
-        <div class="mode-pills">
-          <button
-            type="button"
-            class="px-pill-btn tab-btn"
-            :class="activeTab === 'schedule' ? 'px-pill-sky' : 'px-pill-white'"
-            @click="activeTab = 'schedule'"
-          >
-            每日日程 ({{ tripStore.currentTrip.days?.length || 0 }}天)
-          </button>
-          <button
-            type="button"
-            class="px-pill-btn tab-btn"
-            :class="activeTab === 'ai' ? 'px-pill-orange' : 'px-pill-white'"
-            @click="activeTab = 'ai'"
-          >
-            AI 与小红书
-          </button>
-        </div>
-
         <button
           type="button"
           class="px-pill-btn save-btn"
@@ -89,8 +89,55 @@
     <!-- 左控右图工作台主体 -->
     <main class="main-split">
       <aside class="left-panel">
-        <TripSchedulePanel v-show="activeTab === 'schedule'" />
-        <AiPlannerPanel v-show="activeTab === 'ai'" @generated="activeTab = 'schedule'" />
+        <!-- 左侧正上方双核心功能卡片切换栏 -->
+        <div class="left-mode-switcher" role="tablist" aria-label="核心功能切换">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'schedule'"
+            class="mode-feature-card"
+            :class="{ 'is-active is-sky': activeTab === 'schedule' }"
+            @click="activeTab = 'schedule'"
+          >
+            <span class="mode-icon-box" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="3" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </span>
+            <span class="mode-card-text">
+              <strong>每日日程</strong>
+              <small>{{ tripStore.currentTrip.days?.length || 0 }} 天 · {{ totalStopsCount }} 站</small>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'ai'"
+            class="mode-feature-card"
+            :class="{ 'is-active is-orange': activeTab === 'ai' }"
+            @click="activeTab = 'ai'"
+          >
+            <span class="mode-icon-box" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l1.9 5.5L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.5L12 3z" />
+                <path d="M5 18l.7 1.8L7.5 20.5l-1.8.7L5 23l-.7-1.8L2.5 20.5l1.8-.7L5 18z" />
+              </svg>
+            </span>
+            <span class="mode-card-text">
+              <strong>AI 与小红书</strong>
+              <small>智能生成 · 游记成图</small>
+            </span>
+          </button>
+        </div>
+
+        <div class="left-panel-body">
+          <TripSchedulePanel v-show="activeTab === 'schedule'" />
+          <AiPlannerPanel v-show="activeTab === 'ai'" @generated="activeTab = 'schedule'" />
+        </div>
       </aside>
 
       <section class="right-map">
@@ -115,13 +162,14 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTripStore } from '../stores/tripStore'
 import { useAuthStore } from '../stores/authStore'
 import http, { formatApiError } from '../api/http'
 import { buildWuhanMapSvg } from '../data/wuhanScenicCards'
+import { formatDayDate } from '../data/tripEdits'
 import NavigatePill from '../components/common/NavigatePill.vue'
 import AiPlannerPanel from '../components/ai/AiPlannerPanel.vue'
 import TripSchedulePanel from '../components/trip/TripSchedulePanel.vue'
@@ -131,10 +179,29 @@ const router = useRouter()
 const tripStore = useTripStore()
 const authStore = useAuthStore()
 
-// 进入主工作台默认直接展示酷炫的 3D 每日日程滑动栈
+// 进入主工作台默认直接展示每日日程
 const activeTab = ref('schedule')
 const saving = ref(false)
 const deleting = ref(false)
+const editingTitle = ref(false)
+const titleDraft = ref('')
+const titleInputRef = ref(null)
+
+const totalStopsCount = computed(() =>
+  (tripStore.currentTrip.days || []).reduce((sum, day) => sum + (day.nodes?.length || 0), 0)
+)
+
+function startEditTitle() {
+  titleDraft.value = tripStore.currentTrip.title || ''
+  editingTitle.value = true
+  nextTick(() => titleInputRef.value?.focus())
+}
+
+function commitTitleEdit() {
+  if (!editingTitle.value) return
+  editingTitle.value = false
+  tripStore.updateTripTitle(titleDraft.value)
+}
 
 const canDeleteRemote = computed(
   () =>
@@ -318,11 +385,13 @@ async function handleExport(format) {
   const lines = []
   const csvCell = (val) => `"${String(val ?? '').replace(/\r?\n/g, ' ').replaceAll('"', '""')}"`
   if (format === 'xlsx') {
-    lines.push('天数,序号,时间,景点名称,门票(元),游览时长(分),攻略建议')
+    lines.push('天数,日期,序号,时间,景点名称,门票(元),游览时长(分),攻略建议')
     ;(tripStore.currentTrip.days || []).forEach((d) => {
+      const dateStr = formatDayDate(tripStore.currentTrip.startDate, d.dayIndex)?.full || ''
       ;(d.nodes || []).forEach((n, idx) => {
         lines.push([
           `Day ${d.dayIndex}`,
+          csvCell(dateStr),
           idx + 1,
           n.startTime || '09:00',
           csvCell(n.name),
@@ -336,10 +405,13 @@ async function handleExport(format) {
     exportPreview.title = '行程表导出预览（可直接下载为 CSV / 表格）'
   } else {
     lines.push(`=== ${tripStore.currentTrip.title} ===`)
+    if (tripStore.currentTrip.startDate) lines.push(`出发日期：${tripStore.currentTrip.startDate}`)
     lines.push(tripStore.currentTrip.summaryText || '')
     lines.push('')
     ;(tripStore.currentTrip.days || []).forEach((d) => {
-      lines.push(`--- Day ${d.dayIndex}: ${d.zoneSummary} (${d.dayTitle || ''}) ---`)
+      const dInfo = formatDayDate(tripStore.currentTrip.startDate, d.dayIndex)
+      const dateSuffix = dInfo ? ` (${dInfo.full})` : ''
+      lines.push(`--- Day ${d.dayIndex}${dateSuffix}: ${d.zoneSummary} (${d.dayTitle || ''}) ---`)
       ;(d.nodes || []).forEach((n, idx) => {
         lines.push(`${idx + 1}. [${n.startTime}] ${n.name} | 门票 ${n.ticketPrice || 0}元 | 时长 ${n.visitDurationMin || 90}分`)
         lines.push(`   攻略：${n.guideText || ''}`)
@@ -394,27 +466,74 @@ function downloadLocalFile() {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 16px;
+  font-size: 19px;
 }
 
 .sub-badge {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--sky);
 }
 
-.metric-pill {
-  font-size: 12px;
+.trip-title-edit {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.trip-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 5px 12px;
+  border: 2px dashed rgba(16, 34, 63, 0.35);
+  border-radius: 9999px;
+  background: #F4F9FF;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
   font-weight: 700;
-  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.trip-title-btn:hover {
+  border-style: solid;
+  border-color: var(--ink);
+  background: #FFFBE6;
+}
+
+.trip-title-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit-icon {
+  font-size: 13px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.trip-title-input {
+  width: 240px;
+  padding: 5px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 9999px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #FFFBE6;
+}
+
+.metric-pill {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 5px 12px;
   border-radius: 9999px;
   border: 2px solid var(--ink);
   background: #ECFAF3;
   color: #166534;
-}
-
-.metric-pill.warn {
-  background: #FFF1E6;
-  color: #B45309;
 }
 
 .actions-cluster {
@@ -425,12 +544,12 @@ function downloadLocalFile() {
 }
 
 .trip-save-state {
-  padding: 3px 7px;
-  border: 1px solid currentColor;
+  padding: 4px 10px;
+  border: 1.5px solid currentColor;
   border-radius: 10px;
   color: var(--muted);
   background: #fff;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -440,30 +559,24 @@ function downloadLocalFile() {
 .preset-select {
   border: 2px solid var(--ink);
   border-radius: 9999px;
-  padding: 5px 12px;
-  font-size: 12px;
+  padding: 6px 12px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--ink);
   background: #FFFFFF;
-  max-width: 190px;
+  max-width: 210px;
 }
 
-.mode-pills {
-  display: flex;
-  gap: 6px;
-}
-
-.tab-btn,
 .save-btn,
 .delete-btn {
   padding: 6px 14px;
-  font-size: 12px;
+  font-size: 13.5px;
   border-width: 2.5px;
 }
 
 .user-chip {
-  font-size: 10px;
-  padding: 5px 10px;
+  font-size: 12px;
+  padding: 5px 11px;
   border: 2px solid var(--ink);
   border-radius: 9999px;
   background: var(--bg);
@@ -478,12 +591,95 @@ function downloadLocalFile() {
 }
 
 .left-panel {
-  width: 490px;
-  max-width: 47vw;
+  width: clamp(500px, 39vw, 600px);
+  max-width: 49vw;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 10px;
   overflow: visible;
+}
+
+.left-mode-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.mode-feature-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  background: #FFFFFF;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 rgba(16, 34, 63, 0.2);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.mode-feature-card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.mode-feature-card.is-active {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.mode-feature-card.is-active.is-sky {
+  background: var(--sky);
+  color: #FFFFFF;
+}
+
+.mode-feature-card.is-active.is-orange {
+  background: var(--accent);
+  color: #0B1830;
+}
+
+.mode-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: 2px solid var(--ink);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mode-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mode-card-text strong {
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.mode-card-text small {
+  font-size: 12.5px;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.left-panel-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .right-map {

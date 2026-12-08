@@ -122,23 +122,38 @@ export function computeBudgetSummary(days, previous = {}) {
   const prev = previous || {}
   const people = Math.max(1, Number(prev.people ?? 1) || 1)
   const safeDays = Array.isArray(days) ? days : []
+  const hasCustomNights =
+    prev.hotelNights !== undefined &&
+    prev.hotelNights !== null &&
+    prev.hotelNights !== '' &&
+    Number.isFinite(Number(prev.hotelNights)) &&
+    Number(prev.hotelNights) >= 0
+  const nights = hasCustomNights
+    ? Math.max(0, Math.round(Number(prev.hotelNights)))
+    : Math.max(safeDays.length - 1, 0)
 
   safeDays.forEach((d) => {
     const nodes = d?.nodes || []
     nodes.forEach((n, i) => {
-      if (n?.estimatedCost == null || (n?.ticketPrice == null && n?.poiFacts?.ticket?.status !== 'not_applicable')) {
+      const nodeType = String(n?.nodeType || 'SCENIC').toUpperCase()
+      const isWaypoint = ['ORIGIN', 'TRANSIT', 'CUSTOM'].includes(nodeType)
+      if (!isWaypoint && (n?.estimatedCost == null || (n?.ticketPrice == null && n?.poiFacts?.ticket?.status !== 'not_applicable'))) {
         unknownCostPlaces.add(n.name)
       }
       if (i < nodes.length - 1 && n?.nextRoute?.estimatedCost == null) missingTransportLegs++
       const cost = Math.max(Number(n?.ticketPrice || 0) || 0, Number(n?.estimatedCost || 0) || 0)
-      if (n?.nodeType === 'HOTEL') {
+      if (nodeType === 'HOTEL') {
         const key = n.poiId || n.name
         if (!hotels.has(key) && !prev.hotelCostOutsideBudget) {
           hotels.add(key)
-          breakdown.hotel += cost * Math.ceil(people / 2) * Math.max(safeDays.length - 1, 0)
+          breakdown.hotel += cost * Math.ceil(people / 2) * nights
         }
-      } else if (['FOOD', 'BREAKFAST'].includes(n?.nodeType)) {
+      } else if (['FOOD', 'BREAKFAST'].includes(nodeType)) {
         breakdown.food += cost * people
+      } else if (['ORIGIN', 'TRANSIT'].includes(nodeType)) {
+        breakdown.transport += cost * people
+      } else if (nodeType === 'CUSTOM') {
+        if (cost > 0) breakdown.scenic += cost * people
       } else {
         breakdown.scenic += cost * people
       }
@@ -157,6 +172,8 @@ export function computeBudgetSummary(days, previous = {}) {
   const total = round2(breakdown.scenic + breakdown.food + breakdown.hotel + breakdown.transport)
   return {
     ...prev,
+    people,
+    ...(hasCustomNights ? { hotelNights: nights } : {}),
     budgetSource: 'current_calculation',
     totalBudget: limit,
     estimatedTotalCost: total,
@@ -166,6 +183,58 @@ export function computeBudgetSummary(days, previous = {}) {
     missingTransportLegs,
     isCostComplete: unknownCostPlaces.size === 0 && missingTransportLegs === 0,
     breakdown,
+  }
+}
+
+export function formatDayDate(startDate, dayIndex = 1) {
+  const match = String(startDate || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const base = new Date(year, month - 1, day)
+  if (base.getFullYear() !== year || base.getMonth() !== month - 1 || base.getDate() !== day) {
+    return null
+  }
+  const offset = Math.max(0, Math.round(Number(dayIndex) || 1) - 1)
+  const target = new Date(year, month - 1, day + offset)
+  const yyyy = target.getFullYear()
+  const mm = String(target.getMonth() + 1).padStart(2, '0')
+  const dd = String(target.getDate()).padStart(2, '0')
+  const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  const weekday = weekdays[target.getDay()]
+  return {
+    iso: `${yyyy}-${mm}-${dd}`,
+    short: `${mm}/${dd}`,
+    weekday,
+    label: `${mm}/${dd} ${weekday}`,
+    full: `${yyyy}-${mm}-${dd} ${weekday}`,
+  }
+}
+
+export function formatTransitRoute(nextRoute) {
+  const transit = nextRoute?.transit
+  if (!transit || typeof transit !== 'object') return null
+  const linesText = String(transit.lineSummary || '').trim() ||
+    (Array.isArray(transit.lineNames) ? transit.lineNames.filter(Boolean).join(' → ') : '')
+  const walkMeters = Number(transit.walkingDistanceMeters)
+  const walkText = Number.isFinite(walkMeters) && walkMeters > 0
+    ? (walkMeters < 1000 ? `步行 ${Math.round(walkMeters)}m` : `步行 ${(walkMeters / 1000).toFixed(1)}km`)
+    : ''
+  const fare = Number(transit.cost)
+  const fareText = Number.isFinite(fare) && fare > 0 ? `票价约 ¥${Math.round(fare * 10) / 10}` : ''
+  if (!linesText && !walkText && !fareText) return null
+  return { linesText, walkText, fareText }
+}
+
+export function sanitizeHttpUrl(url) {
+  const raw = String(url || '').trim()
+  if (!raw) return ''
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : ''
+  } catch {
+    return ''
   }
 }
 

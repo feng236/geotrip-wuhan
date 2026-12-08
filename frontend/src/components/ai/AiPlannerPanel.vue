@@ -15,13 +15,21 @@
           <option value="walking">步行</option>
         </select>
       </label>
-      <small>填写总预算后优先使用此值。按原文保留景点的行程，超预算时会提示。</small>
+      <label for="trip-start-date">
+        <span>出发日期</span>
+        <input id="trip-start-date" v-model="startDate" type="date" />
+      </label>
+      <label for="trip-people">
+        <span>出行人数</span>
+        <input id="trip-people" v-model.number="people" type="number" min="1" max="30" step="1" />
+      </label>
+      <small>填写总预算、出发日期与人数后将自动应用到行程排程与费用计算。</small>
     </div>
     <!-- 卡片 1：一句话生成攻略（天空蓝顶标） -->
     <div class="px-card-sm panel-box">
       <div class="box-header sky-bar">
         <strong>1. AI 一句话生成武汉攻略</strong>
-        <span class="mini-tag">智能体 · 规则排线</span>
+        <span class="mini-tag">智能体 · 路径规划</span>
       </div>
 
       <div class="box-body">
@@ -43,33 +51,6 @@
           :rows="2"
           placeholder="如：武汉3天、带父母、预算2000、想吃地道过早"
         />
-
-        <div class="mode-row">
-          <span class="label">路线规划模式：</span>
-          <el-radio-group v-model="planMode" size="small">
-            <el-radio-button value="spatial_algo">多目标防跨江</el-radio-button>
-            <el-radio-button value="ai_direct">AI 直接设路线</el-radio-button>
-          </el-radio-group>
-        </div>
-
-        <div v-if="planMode === 'spatial_algo'" class="weights-box">
-          <div class="w-item">
-            <span>距离防跨江 {{ weights.distance.toFixed(2) }}</span>
-            <el-slider v-model="weights.distance" :min="0" :max="1" :step="0.05" size="small" />
-          </div>
-          <div class="w-item">
-            <span>时间预算 {{ weights.time.toFixed(2) }}</span>
-            <el-slider v-model="weights.time" :min="0" :max="1" :step="0.05" size="small" />
-          </div>
-          <div class="w-item">
-            <span>门票成本 {{ weights.cost.toFixed(2) }}</span>
-            <el-slider v-model="weights.cost" :min="0" :max="1" :step="0.05" size="small" />
-          </div>
-          <div class="w-item">
-            <span>偏好推荐 {{ weights.preference.toFixed(2) }}</span>
-            <el-slider v-model="weights.preference" :min="0" :max="1" :step="0.05" size="small" />
-          </div>
-        </div>
 
         <button
           type="button"
@@ -116,11 +97,10 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { formatApiError } from '../../api/http'
-import { modelFallbackMessage } from '../../data/serviceFailure'
 
 const emit = defineEmits(['generated'])
 
@@ -134,10 +114,17 @@ const presets = [
 ]
 
 const prompt = ref('武汉3天、带父母、预算2000、想吃地道过早')
-const planMode = ref('spatial_algo')
 const totalBudget = ref('')
 const transportMode = ref('')
-const weights = reactive({ distance: 0.35, time: 0.25, cost: 0.2, preference: 0.2 })
+const startDate = ref(tripStore.currentTrip.startDate || '')
+const people = ref(Number(tripStore.currentTrip.budgetSummary?.people || 1))
+
+watch(() => tripStore.currentTrip.startDate, (val) => {
+  startDate.value = val || ''
+})
+watch(() => tripStore.currentTrip.budgetSummary?.people, (val) => {
+  if (val != null && Number.isFinite(Number(val))) people.value = Number(val)
+})
 
 const xhsText = ref('周末武汉游玩！早起冲粮道街赵师傅吃热干面，上午爬黄鹤楼，下午去省博和东湖绿道，第二天逛古德寺和汉口江滩。')
 const xhsDays = ref(2)
@@ -152,6 +139,14 @@ function tripOptions() {
     options.totalBudget = num
   }
   if (transportMode.value) options.transportMode = transportMode.value
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(startDate.value || '').trim())) {
+    options.startDate = String(startDate.value).trim()
+  }
+  const numPeople = Number(people.value)
+  if (!Number.isFinite(numPeople) || numPeople < 1 || numPeople > 30) {
+    throw new Error('出行人数需在 1 ~ 30 人之间')
+  }
+  options.people = Math.round(numPeople)
   return options
 }
 
@@ -161,28 +156,18 @@ async function onGenerateGuide() {
     ElMessage.warning('请输入 2~1000 字的出行需求')
     return
   }
-  if (planMode.value === 'spatial_algo') {
-    const weightSum = weights.distance + weights.time + weights.cost + weights.preference
-    if (weightSum <= 0) {
-      ElMessage.warning('四维偏好权重不能全为 0，请至少调高一项')
-      return
-    }
-  }
   try {
     feedback.value = ''
     const res = await tripStore.generateByAi({
       prompt: cleanPrompt,
-      planMode: planMode.value,
+      planMode: 'spatial_algo',
       ...tripOptions(),
-      avoidCrossRiver: planMode.value === 'spatial_algo',
-      weights: { ...weights },
+      avoidCrossRiver: false,
+      weights: { distance: 0.35, time: 0.25, cost: 0.2, preference: 0.2 },
     })
     if (res?.offlineDemo) ElMessage.info('已按离线示例生成日程')
     else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的行程点，请检查输入')
-    else if (planMode.value === 'ai_direct' && tripStore.currentTrip.effectivePlanMode === 'spatial_algo') {
-      feedback.value = modelFallbackMessage(tripStore.currentTrip.planFallbackReason)
-      ElMessage.warning(feedback.value)
-    } else ElMessage.success('攻略与路线已生成')
+    else ElMessage.success('攻略与路线已生成')
     emit('generated')
   } catch (error) {
     feedback.value = formatApiError(error, '攻略生成失败')
@@ -215,7 +200,7 @@ async function onExtractXhs() {
 </script>
 
 <style scoped>
-.planner-feedback { margin: 0; padding: 8px 10px; border: 1px solid #af7130; border-radius: 7px; color: #633904; background: #fff4dc; font-size: 12px; }
+.planner-feedback { margin: 0; padding: 10px 12px; border: 1.5px solid #af7130; border-radius: 10px; color: #633904; background: #fff4dc; font-size: 13.5px; }
 .ai-panel {
   height: 100%;
   overflow-y: auto;
@@ -228,15 +213,15 @@ async function onExtractXhs() {
 .trip-settings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 12px 14px;
 }
 
 .trip-settings label {
   display: grid;
   gap: 5px;
   min-width: 0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -244,27 +229,27 @@ async function onExtractXhs() {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
-  border: 1.5px solid var(--ink);
-  border-radius: 8px;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
   background: #fff;
   color: var(--ink);
-  font-size: 12px;
+  font-size: 14px;
 }
 
-.trip-settings small { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+.trip-settings small { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
 
 .panel-box {
   overflow: hidden;
 }
 
 .box-header {
-  padding: 9px 14px;
+  padding: 11px 14px;
   border-bottom: 2.5px solid var(--ink);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: 15.5px;
 }
 
 .sky-bar {
@@ -276,70 +261,56 @@ async function onExtractXhs() {
 }
 
 .mini-tag {
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--muted);
 }
 
 .box-body {
-  padding: 12px 14px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+
+.box-body :deep(.el-textarea__inner) {
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .preset-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .preset-chip {
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 5px 12px;
+  font-size: 13.5px;
   border-width: 2px;
-}
-
-.mode-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.weights-box {
-  background: #F4F9FF;
-  border: 2px solid var(--ink);
-  border-radius: 12px;
-  padding: 8px 12px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 14px;
-  font-size: 12px;
 }
 
 .action-btn {
   width: 100%;
-  padding: 10px 16px;
-  font-size: 13px;
+  padding: 11px 16px;
+  font-size: 15px;
 }
 
 .xhs-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .days-picker {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .days-label {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
@@ -347,7 +318,7 @@ async function onExtractXhs() {
 
 .xhs-btn {
   flex: 1;
-  padding: 8px 14px;
-  font-size: 13px;
+  padding: 10px 14px;
+  font-size: 15px;
 }
 </style>
