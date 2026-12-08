@@ -1,6 +1,7 @@
 """B 模块需求解析：人数和预算口径由代码计算。"""
 
 import re
+from app.agent_service.llm_client import llm_failure_label, llm_failure_reason
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
@@ -102,7 +103,7 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
                        total_budget=None, transport_override=None):
     explicit = explicit_intent(prompt)
     TravelIntent.model_validate(explicit)
-    data, warnings = {}, []
+    data, warnings, failure_reason = {}, [], None
     if llm.is_configured():
         try:
             data = await llm.complete_json(
@@ -112,9 +113,11 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
                 "不清楚的字段省略。budget_amount保留原始金额，不乘人数。keywords仅列原文明确的具体景点或店铺，"
                 "不包含武汉等城市名；未指定具体地点时返回空列表，由系统推荐。",
                 prompt, validator=lambda value: TravelIntent.model_validate(value))
-        except (RuntimeError, ValueError):
-            warnings.append("模型需求解析不可用，已按原文明确信息和默认配置处理。")
+        except (RuntimeError, ValueError) as error:
+            failure_reason = llm_failure_reason(error)
+            warnings.append(f"{llm_failure_label(error)}，需求解析已按原文明确信息和默认配置处理。")
     else:
+        failure_reason = "LLM_NOT_CONFIGURED"
         warnings.append("未配置大模型，当前使用规则解析和空间算法。")
     data = {**data, "transport_mode": transport_mode, "avoid_cross_river": avoid_cross_river, **explicit}
     if total_budget is not None:
@@ -124,4 +127,4 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
         warnings.append("未设置预算，暂按系统默认总预算2000元筛选，可在需求中修改。")
     if transport_override is not None:
         data["transport_mode"] = transport_override
-    return TravelIntent.model_validate(data), warnings
+    return TravelIntent.model_validate(data), warnings, failure_reason

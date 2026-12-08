@@ -61,4 +61,5 @@ class AmapRouteRequest(BaseModel):
 
     dayIndex: int = Field(default=1, ge=1)
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
+    people: int = Field(default=1, ge=1, le=30)
     nodes: List[PoiNodeInput] = Field(..., min_length=1)

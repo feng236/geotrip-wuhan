@@ -8,10 +8,11 @@ import {
   nodePosition,
 } from '../data/wuhanScenicCards'
 import { useAuthStore } from './authStore'
+import { applyCatalogToPreset } from '../data/poiFacts'
 import {
   computeBudgetSummary,
   rebuildEditedDay,
-  recalculateDayTimeline,
+  rescheduleEditedDay,
   sanitizeBookingLinks,
   updateSummaryTextForDay,
 } from '../data/tripEdits'
@@ -33,8 +34,38 @@ export const useTripStore = defineStore('trip', {
     activeDayIndex: 1,
     selectedKey: '',
     isDirty: false,
+    poiCatalog: [],
   }),
   actions: {
+    async loadPoiCatalog() {
+      if (this.poiCatalog.length) {
+        this.enrichPresets()
+        return
+      }
+      try {
+        const data = await http.get('/spatial/vector-map', { silentError: true })
+        this.poiCatalog = Array.isArray(data?.pois) ? data.pois : []
+        this.enrichPresets()
+      } catch {
+        // Preset plans remain available even if the backend is offline.
+      }
+    },
+    catalogEntry(node) {
+      if (!node) return undefined
+      return this.poiCatalog.find((p) => node.poiId && p.amap_poi_id === node.poiId)
+        || this.poiCatalog.find((p) => p.name === node.name)
+    },
+    enrichPresets() {
+      if (!this.poiCatalog.length) return
+      const enrich = (trip) => {
+        const next = applyCatalogToPreset(trip, (node) => this.catalogEntry(node))
+        next.vectorMapSvg = buildWuhanMapSvg(next)
+        return next
+      }
+      this.savedTrips = this.savedTrips.map((trip) => trip.id?.startsWith('preset-') ? enrich(trip) : trip)
+      // Adding catalog facts to the same template must not reset the user's map viewport.
+      if (!this.isDirty && this.currentTrip.id?.startsWith('preset-')) Object.assign(this.currentTrip, enrich(this.currentTrip))
+    },
     resetSession() {
       this.loading = false
       this.savedTrips = clone(PRESET_TRIPS)
@@ -104,7 +135,7 @@ export const useTripStore = defineStore('trip', {
     applyDayEdit(day, nodes) {
       const anchorStart = day.nodes?.[0]?.startTime || '09:00'
       const rebuilt = rebuildEditedDay(day.nodes || [], nodes)
-      day.nodes = recalculateDayTimeline(rebuilt, anchorStart)
+      Object.assign(day, rescheduleEditedDay(day, rebuilt, anchorStart))
       this.currentTrip.optimizationMetrics = {}
       this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
       this.isDirty = true
@@ -266,7 +297,7 @@ export const useTripStore = defineStore('trip', {
       this.selectedKey = ''
       this.applyDayEdit(day, day.nodes.filter((_, i) => i !== index))
     },
-    async recalcDayByAmap(dayIndex, transportMode = 'transit') {
+    async recalcDayByAmap(dayIndex, transportMode = 'transit', routePeople) {
       const day = this.currentTrip.days.find((d) => d.dayIndex === dayIndex)
       if (!day || day.nodes.length < 2) return { noRoute: true }
       const invalidNode = day.nodes.find((n) => !isValidWuhanPosition(n))
@@ -279,8 +310,9 @@ export const useTripStore = defineStore('trip', {
         const payload = {
           dayIndex,
           transportMode,
+          people: Math.min(30, Math.max(1, Math.round(Number(routePeople ?? this.currentTrip.budgetSummary?.people) || 1))),
           nodes: day.nodes.map((n) => ({
-            poiId: String(n.poiId || ''),
+            poiId: String(n.poiId || this.catalogEntry(n)?.amap_poi_id || ''),
             name: String(n.name || '未命名地点'),
             lng: n.location.lng,
             lat: n.location.lat,
@@ -294,8 +326,18 @@ export const useTripStore = defineStore('trip', {
         }
         const res = await http.post('/spatial/amap-route', payload, { silentError: true, timeout: 45000 })
         if (res?.nodes) {
-          const updated = day.nodes.map((n, i) => ({ ...n, nextRoute: res.nodes[i]?.nextRoute || null }))
-          day.nodes = recalculateDayTimeline(updated, anchorStart)
+          const updated = day.nodes.map((n, i) => {
+            const confirmed = res.nodes[i]
+            return {
+              ...n,
+              location: confirmed?.location || n.location,
+              poiFacts: confirmed?.poiFacts || n.poiFacts,
+              nextRoute: confirmed?.nextRoute || null,
+              navUri: confirmed?.navUri || n.navUri,
+            }
+          })
+          Object.assign(day, rescheduleEditedDay(day, updated, anchorStart))
+          this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
         }
         this.recomputeBudget()
         this.isDirty = true
@@ -307,7 +349,8 @@ export const useTripStore = defineStore('trip', {
           ...n,
           nextRoute: i < day.nodes.length - 1 ? { durationMin: 12 + ((i * 7 + dayIndex * 5) % 18) } : null,
         }))
-        day.nodes = recalculateDayTimeline(updated, anchorStart)
+        Object.assign(day, rescheduleEditedDay(day, updated, anchorStart))
+        this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
         this.recomputeBudget()
         this.isDirty = true
         return { offlineDemo: true }
@@ -332,21 +375,24 @@ export const useTripStore = defineStore('trip', {
           const duration = Number(n.visitDurationMin)
           const ticket = Number(n.ticketPrice)
           const estCost = Number(n.estimatedCost)
+          const entry = this.catalogEntry(n)
+          const ticketStatus = (n.poiFacts || entry?.poiFacts)?.ticket?.status
           flatNodes.push({
             dayIndex: day.dayIndex,
             sortOrder: i + 1,
             nodeType: n.nodeType || 'SCENIC',
             mealSlot: n.mealSlot || 'NONE',
-            poiId: String(n.poiId || ''),
+            poiId: String(n.poiId || entry?.amap_poi_id || ''),
             name: String(n.name || '未命名地点'),
             zoneCode: String(n.zoneCode || ''),
             address: String(n.address || ''),
             lng: pos[0],
             lat: pos[1],
-            startTime: String(n.startTime || '09:00'),
+            startTime: String(n.startTime ?? ''),
+            requestedStartTime: n.requestedStartTime || null,
             visitDurationMin: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 90,
-            ticketPrice: Number.isFinite(ticket) && ticket >= 0 ? ticket : 0,
-            estimatedCost: Number.isFinite(estCost) && estCost >= 0 ? estCost : 0,
+            ticketPrice: n.ticketPrice == null || ticketStatus === 'unknown' ? null : (Number.isFinite(ticket) && ticket >= 0 ? ticket : 0),
+            estimatedCost: n.estimatedCost == null ? null : (Number.isFinite(estCost) && estCost >= 0 ? estCost : 0),
             guideText: String(n.guideText || ''),
             navUri: String(n.navUri || ''),
             bookingLinks: sanitizeBookingLinks(n.bookingLinks),
@@ -372,6 +418,15 @@ export const useTripStore = defineStore('trip', {
       const safeTotalBudget = Number.isFinite(rawBudget) && rawBudget >= 0 ? rawBudget : 2000
       const rawEstCost = Number(this.currentTrip.budgetSummary?.estimatedTotalCost)
       const safeEstCost = Number.isFinite(rawEstCost) && rawEstCost >= 0 ? rawEstCost : 0
+      const budget = this.currentTrip.budgetSummary
+      const safeMoney = (value) => Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0
+      const budgetSnapshot = budget?.breakdown ? {
+        breakdown: Object.fromEntries(['scenic', 'food', 'hotel', 'transport'].map(
+          (key) => [key, safeMoney(budget.breakdown[key])]
+        )),
+        people: Math.max(1, Math.round(safeMoney(budget.people))),
+        hotelCostOutsideBudget: safeMoney(budget.hotelCostOutsideBudget),
+      } : undefined
       const hhmmRegex = /^(?:[01]\d|2[0-3]):[0-5]\d$/
       const dayMealBreaks = Object.fromEntries(
         days
@@ -404,6 +459,8 @@ export const useTripStore = defineStore('trip', {
           transportMode: safeTransportMode,
           totalBudget: safeTotalBudget,
           estimatedCost: safeEstCost,
+          budgetSnapshot,
+          legacyBudgetOrigin: budget?.legacyBudgetOrigin || undefined,
           summaryText: String(this.currentTrip.summaryText || ''),
           metrics: this.currentTrip.optimizationMetrics || {},
           dayMealBreaks,

@@ -6,6 +6,7 @@ import {
   computeBudgetSummary,
   rebuildEditedDay,
   recalculateDayTimeline,
+  rescheduleEditedDay,
   sanitizeBookingLinks,
   swapExpansionMap,
   updateSummaryTextForDay,
@@ -70,6 +71,48 @@ test('isValidWuhanPosition rejects missing, NaN and out-of-bounds coordinates', 
   assert.equal(isValidWuhanPosition({ location: { lng: 114.302556, lat: 30.544639 } }), true)
 })
 
+test('out-of-bounds nodes do not enter SVG framing, markers or route legs', () => {
+  const valid = { days: [{ dayIndex: 1, nodes: localNodes }] }
+  const invalid = { name: '越界节点', location: { lng: 0, lat: 0 } }
+  const nullPosition = { name: '缺少坐标', location: null }
+  const withInvalid = { days: [{ dayIndex: 1, nodes: [...localNodes, invalid, nullPosition] }] }
+  assert.equal(buildWuhanMapSvg(withInvalid), buildWuhanMapSvg(valid))
+  assert.match(buildWuhanMapSvg({ days: [{ dayIndex: 1, nodes: [invalid] }] }), /当前没有可落图的行程节点/)
+})
+
+test('vector zoom retains the chosen anchor and pan clamps within the map', () => {
+  const fit = initialVectorView()
+  assert.deepEqual(vectorViewBox(fit), [0, 0, 900, 560])
+  const zoomed = zoomVectorView(fit, 2, 0.25, 0.75)
+  assert.deepEqual(vectorViewBox(zoomed), [112.5, 210, 450, 280])
+  assert.deepEqual(vectorViewBox(panVectorView(zoomed, -500, 500)), [0, 280, 450, 280])
+  assert.deepEqual(zoomVectorView(zoomed, 0.5), fit)
+})
+
+test('unverified zero is not free and preset entrance changes invalidate neighboring segments', () => {
+  assert.equal(ticketLabel({ ticketPrice: 0 }), '待核实')
+  assert.equal(ticketLabel({ ticketPrice: 0, poiFacts: { ticket: { status: 'free' } } }), '免费')
+  const poiFacts = { access: { label: '入口', lng: 114.376195, lat: 30.573833 } }
+  const [first, middle, last] = localNodes
+  const result = applyCatalogToPreset({ days: [{ nodes: [first, middle, last] }] },
+    (node) => node === middle ? { amap_poi_id: 'test-id', poiFacts } : undefined)
+  assert.equal(result.days[0].nodes[0].nextRoute, null)
+  assert.equal(result.days[0].nodes[1].nextRoute, null)
+  assert.equal(new URL(result.days[0].nodes[1].navUri).searchParams.get('position'), '114.376195,30.573833')
+})
+
+test('editing uses actual travel time, moves lunch and flags requested times and overflow', () => {
+  const a = { name: '第一站', visitDurationMin: 120, nextRoute: { durationMin: 30 } }
+  const b = { name: '第二站', visitDurationMin: 120, requestedStartTime: '11:00' }
+  const lunch = { mealSlot: 'LUNCH', durationMin: 35, label: '午餐自理（预留时间）' }
+  const day = rescheduleEditedDay({ mealBreaks: [lunch] }, [a, b], '09:00')
+  assert.equal(day.mealBreaks[0].startTime, '11:45')
+  assert.equal(day.nodes[1].startTime, '12:50')
+  assert.equal(day.scheduleSummary.issues[0].requestedStartTime, '11:00')
+  assert.equal(rescheduleEditedDay({}, [a, b], '23:00').nodes[1].startTime, null)
+  assert.match(updateSummaryTextForDay('【Day 1】旧；12:00 午餐自理（预留时间） 35 分钟', { dayIndex: 1, ...day }), /；11:45 午餐自理/)
+})
+
 test('recalculateDayTimeline keeps times monotonic and clamped below 23:55', () => {
   const reordered = recalculateDayTimeline([
     { name: '站A', visitDurationMin: 90, nextRoute: { durationMin: 20 } },
@@ -132,4 +175,16 @@ test('buildWuhanMapSvg shares identical projection padding across basemap, route
   assert.equal(circles.length, 2)
   assert.deepEqual([circles[0][1], circles[0][2]], [bx1, by1])
   assert.deepEqual([circles[1][1], circles[1][2]], [bx2, by2])
+})
+import { initialVectorView, panVectorView, vectorViewBox, zoomVectorView } from '../src/data/vectorViewport.js'
+import { applyCatalogToPreset, ticketLabel } from '../src/data/poiFacts.js'
+import { mapLoadMessage, modelFallbackMessage } from '../src/data/serviceFailure.js'
+
+test('service recovery labels distinguish known causes and do not echo SDK diagnostics', () => {
+  assert.match(mapLoadMessage({}, false), /已离线/)
+  assert.match(mapLoadMessage({ status: 403, message: 'do not expose diagnostic' }), /鉴权失败/)
+  assert.match(mapLoadMessage({ status: 429 }), /限流/)
+  assert.match(mapLoadMessage({ message: 'timeout' }), /超时/)
+  assert.doesNotMatch(mapLoadMessage({ message: 'do not expose diagnostic' }), /diagnostic/)
+  assert.match(modelFallbackMessage('LLM_RATE_LIMIT'), /限流.*空间算法.*重试/)
 })

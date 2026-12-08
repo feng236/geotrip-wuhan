@@ -270,7 +270,41 @@
           "历史文化",
           "地标",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "verified",
+            "amount": 70,
+            "note": "普通日场挂牌价，夜游与优惠票另计。",
+            "source": {
+              "title": "武汉市2026年度政府定价景区门票及景区内配套交通运输价格清单",
+              "url": "https://fgw.wuhan.gov.cn/zfxxgk/zfxxgk_4/sysf/202604/P020260518549310243435.pdf",
+              "checkedOn": "2026-12-08",
+              "validUntil": "2026-12-31"
+            }
+          },
+          "reservation": {
+            "status": "not_required",
+            "note": "普通日场按已公布免预约安排，活动或客流限制以最新通知为准。",
+            "source": {
+              "title": "武汉市人民政府 · 黄鹤楼免预约入园公告",
+              "url": "https://www.wuhan.gov.cn/sy/whyw/202407/t20240711_2427365.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "黄鹤楼公园西门游客中心",
+            "lng": 114.300743,
+            "lat": 30.545078,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -296,7 +330,40 @@
           "室内",
           "雨天备选",
           "免费预约"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "free",
+            "amount": 0,
+            "note": "常设展入馆免费，演出等收费项目另计。",
+            "source": {
+              "title": "湖北省博物馆 · 参观服务",
+              "url": "https://www.hbww.org.cn/fuwu/index.html",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "required",
+            "note": "通过馆方公布渠道实名预约。",
+            "source": {
+              "title": "湖北省博物馆 · 参观服务",
+              "url": "https://www.hbww.org.cn/fuwu/index.html",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "湖北省博物馆南馆",
+            "lng": 114.365937,
+            "lat": 30.560642,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "百度"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -322,7 +389,36 @@
           "赏樱",
           "人文",
           "拍照"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "unknown",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "not_required",
+            "note": "普通校园参访持身份证，从珞珈门或弘毅门步行入校。樱花季须看当年的校方通知。",
+            "source": {
+              "title": "武汉大学 · 校园参访新规",
+              "url": "https://www.wuhan.gov.cn/zwgk/tzgg/202605/t20260514_2764315.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "武汉大学珞珈门（国立武汉大学牌楼）",
+            "lng": 114.358238,
+            "lat": 30.53334,
+            "amapPlaceId": "B0FFHS4NWX",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "百度",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -347,7 +443,39 @@
           "街区",
           "拍照",
           "文艺"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "note": "此行程点为街区，单独的展览、活动及馆舍不包含在内。",
+            "source": {
+              "title": "武汉市人民政府 · 昙华林历史风貌区",
+              "url": "https://www.wuhan.gov.cn/sy/whyw/202311/t20231108_2296966.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "not_required",
+            "note": "仅指街区步行浏览，馆舍和活动按各自公告。",
+            "source": {
+              "title": "武汉市人民政府 · 昙华林历史风貌区",
+              "url": "https://www.wuhan.gov.cn/sy/whyw/202311/t20231108_2296966.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "昙华林游客服务中心（街面集合点）",
+            "lng": 114.315703,
+            "lat": 30.550864,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -373,7 +501,23 @@
           "热干面",
           "油饼包烧麦",
           "粮道街"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -398,7 +542,24 @@
           "过早",
           "小吃",
           "热干面"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -424,7 +585,23 @@
           "夜景",
           "鄂菜",
           "雨天备选"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -450,7 +627,39 @@
           "室内",
           "雨天备选",
           "免费"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "free",
+            "amount": 0,
+            "note": "馆方参观须知列明展览免费；活动政策以馆方公告为准。",
+            "source": {
+              "title": "湖北美术馆 · 参观须知",
+              "url": "https://wlt.hubei.gov.cn/hbmoa/bggk/fwzn/",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "required",
+            "note": "馆方服务指南列有预约要求和渠道，出发前查看当日公告。",
+            "source": {
+              "title": "湖北美术馆 · 参观须知",
+              "url": "https://wlt.hubei.gov.cn/hbmoa/bggk/fwzn/",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "湖北美术馆大门",
+            "lng": 114.365273,
+            "lat": 30.563834,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "百度"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -475,7 +684,24 @@
           "舒适型",
           "近地铁",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "携程",
+            "美团",
+            "高德"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -500,7 +726,40 @@
           "轮渡",
           "跨江体验",
           "夜景"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "reference",
+            "amount": 1.5,
+            "note": "仅武中线普客船票历史参考，不适用于观光船。",
+            "source": {
+              "title": "武汉市文旅局 · 夜游武汉综合服务信息",
+              "url": "https://wlj.wuhan.gov.cn/whly/yhwh/202308/P020230802546986231620.pdf",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "note": "旅行社团体实行预约。散客在节假日可能另有安排，请查运营方当天通知。",
+            "source": {
+              "title": "武汉市交通运输局 · 武中线团队预约",
+              "url": "https://jtj.wuhan.gov.cn/jtzx/zwdt/202504/t20250403_2562576.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "武汉轮渡中华路码头售票处",
+            "lng": 114.294885,
+            "lat": 30.550493,
+            "amapPlaceId": "B001B0IVQC",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -526,7 +785,36 @@
           "绿道",
           "骑行",
           "自然风光"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "free",
+            "amount": 0,
+            "note": "听涛景区门票免费，不含观光交通和园中收费项目。",
+            "source": {
+              "title": "武汉市2026年度政府定价景区门票及景区内配套交通运输价格清单",
+              "url": "https://fgw.wuhan.gov.cn/zfxxgk/zfxxgk_4/sysf/202604/P020260518549310243435.pdf",
+              "checkedOn": "2026-12-08",
+              "validUntil": "2026-12-31"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "听涛风景区观光车梨园大门站",
+            "lng": 114.376195,
+            "lat": 30.573833,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "百度"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -551,7 +839,40 @@
           "赏樱",
           "自然风光",
           "拍照"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "reference",
+            "amount": 60,
+            "note": "2026 花季参考价格，不代表当前营业或下一花季票价。",
+            "source": {
+              "title": "武汉东湖风景区管理委员会 · 东湖漫游地图",
+              "url": "https://www.whdonghu.gov.cn/ztzl_6323/wlzl/202601/t20260122_2716447.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "note": "开放随花季和公告变化，出发前核对当前公告。",
+            "source": {
+              "title": "武汉市人民政府 · 2026 东湖樱花季",
+              "url": "https://3g.wuhan.gov.cn/zjwh/whly/202603/t20260307_2736571.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "东湖樱花园售票处",
+            "lng": 114.408809,
+            "lat": 30.544399,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -576,7 +897,40 @@
           "商圈",
           "夜景",
           "美食"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "note": "此行程点为步行街，店内活动与演出费用另查。",
+            "source": {
+              "title": "武汉市商务局 · 江汉路、黎黄陂路及光谷步行街导览",
+              "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202609/t20260908_2844581.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "not_required",
+            "note": "仅指街道步行游览，不包括街区场馆。",
+            "source": {
+              "title": "武汉市商务局 · 江汉路、黎黄陂路及光谷步行街导览",
+              "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202609/t20260908_2844581.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "世界城光谷步行街珞雄路地铁站侧",
+            "lng": 114.402329,
+            "lat": 30.505311,
+            "amapPlaceId": "B0FFF0EHR9",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -601,7 +955,35 @@
           "科技",
           "地标",
           "室内观光"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "verified",
+            "amount": 30,
+            "note": "运营介绍所列普通单次票，出闸失效；其他票种和活动价另查。",
+            "source": {
+              "title": "武汉东湖高新区 · 光谷空轨简介和票种",
+              "url": "https://www.wehdz.gov.cn/2022/ztzl_75799/gggzh/kgjj/",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "武汉空轨九峰山站",
+            "lng": 114.489969,
+            "lat": 30.499739,
+            "amapPlaceId": "B0LDL5NSEY",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -626,7 +1008,24 @@
           "建筑",
           "拍照",
           "宗教文化"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "unknown",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "百度"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -652,7 +1051,30 @@
           "夜景",
           "散步",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "unknown",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "汉口江滩粤汉码头门",
+            "lng": 114.304784,
+            "lat": 30.590206,
+            "amapPlaceId": "B0M279L5XN",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "百度"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -677,7 +1099,41 @@
           "百年老街",
           "商圈",
           "夜景"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "note": "仅指步行街，沿线场馆另查。",
+            "source": {
+              "title": "武汉市商务局 · 江汉路、黎黄陂路及光谷步行街导览",
+              "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202609/t20260908_2844581.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "not_required",
+            "note": "仅指街道步行游览，不包括沿线场馆。",
+            "source": {
+              "title": "武汉市商务局 · 江汉路、黎黄陂路及光谷步行街导览",
+              "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202609/t20260908_2844581.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "江汉路地铁站 C 口（步行街入口一侧）",
+            "lng": 114.293446,
+            "lat": 30.579042,
+            "amapPlaceId": "BX10013365",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -702,7 +1158,40 @@
           "租界建筑",
           "咖啡",
           "拍照"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "note": "此行程点为风貌街，个别建筑及商户收费另查。",
+            "source": {
+              "title": "武汉市商务局 · 江汉路、黎黄陂路及光谷步行街导览",
+              "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202609/t20260908_2844581.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "not_required",
+            "note": "仅指街道步行游览，不包括沿线场馆。",
+            "source": {
+              "title": "武汉市商务局 · 江汉路、黎黄陂路及光谷步行街导览",
+              "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202609/t20260908_2844581.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "黎黄陂路沿江大道端（街头博物馆）",
+            "lng": 114.302226,
+            "lat": 30.586444,
+            "amapPlaceId": "B001B0B59E",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -728,7 +1217,28 @@
           "室内",
           "雨天备选",
           "免费"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "unknown",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "note": "馆方公告自 2026-08-29 起闭馆，恢复时间另行通知，出发前请核对最新开馆公告。",
+            "source": {
+              "title": "武汉美术馆 · 汉口馆与琴台馆闭馆通知",
+              "url": "https://www.wuhan.gov.cn/zwgk/tzgg/202608/t20260829_2840574.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "百度"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -753,7 +1263,33 @@
           "历史文化",
           "室内",
           "雨天备选"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "free",
+            "amount": 0,
+            "note": "公共博物馆免费开放项目；票务不等于免预约。",
+            "source": {
+              "title": "江汉关博物馆 · 2026 年单位预算与免费开放项目",
+              "url": "https://www.wuhan.gov.cn/ztzl/yjs/2026/drz/whswhhlyj_36982/bndys_36983/202602/P020260227356033789913.pdf",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "required",
+            "note": "官方导览注明免费预约；临时开放政策以馆方为准。",
+            "source": {
+              "title": "武汉市商务局 · 江汉路、黎黄陂路及光谷步行街导览",
+              "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202609/t20260908_2844581.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -779,7 +1315,23 @@
           "豆皮",
           "鸡冠饺",
           "牛肉面"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -805,7 +1357,23 @@
           "正餐",
           "豆皮",
           "鄂菜"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -829,7 +1397,24 @@
         "tags": [
           "舒适型",
           "近地铁"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "携程",
+            "美团",
+            "高德"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -854,7 +1439,40 @@
           "历史文化",
           "江景",
           "拍照"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "free",
+            "amount": 0,
+            "note": "适用于日间参观，不含夜游活动。",
+            "source": {
+              "title": "武汉市人民政府 · 晴川阁恢复开放",
+              "url": "https://3g.wuhan.gov.cn/zjwh/whly/202603/t20260310_2737818.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "required",
+            "note": "日间免费预约开放，出发前核对馆方预约时段。",
+            "source": {
+              "title": "武汉市人民政府 · 晴川阁恢复开放",
+              "url": "https://3g.wuhan.gov.cn/zjwh/whly/202603/t20260310_2737818.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": {
+            "label": "晴川阁大门牌坊",
+            "lng": 114.284493,
+            "lat": 30.555489,
+            "amapPlaceId": "B0FFL80841",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -879,7 +1497,31 @@
           "寺庙",
           "文化",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "reference",
+            "amount": 10.0,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "归元禅寺东门小山门",
+            "lng": 114.260731,
+            "lat": 30.545761,
+            "amapPlaceId": "B0FFLPE6KU",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -904,7 +1546,23 @@
           "建筑",
           "室内",
           "雨天备选"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "unknown",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "百度"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -930,7 +1588,31 @@
           "拍照",
           "文艺",
           "免费"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "unknown",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "汉阳造广告创意园龟山北路 1 号",
+            "lng": 114.268372,
+            "lat": 30.556515,
+            "amapPlaceId": "B001B16QFV",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "小红书"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -956,7 +1638,36 @@
           "长江大桥",
           "父母友好",
           "免费"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "free",
+            "amount": 0,
+            "note": "公园门票免费。",
+            "source": {
+              "title": "武汉市2026年度政府定价景区门票及景区内配套交通运输价格清单",
+              "url": "https://fgw.wuhan.gov.cn/zfxxgk/zfxxgk_4/sysf/202604/P020260518549310243435.pdf",
+              "checkedOn": "2026-12-08",
+              "validUntil": "2026-12-31"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "龟山公园停车场出入口",
+            "lng": 114.275215,
+            "lat": 30.555848,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "百度"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -982,7 +1693,29 @@
           "室内",
           "雨天备选",
           "免费预约"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "unknown",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "note": "馆方公告自 2026-08-29 起闭馆，恢复时间另行通知，出发前请核对最新开馆公告。",
+            "source": {
+              "title": "武汉美术馆 · 汉口馆与琴台馆闭馆通知",
+              "url": "https://www.wuhan.gov.cn/zwgk/tzgg/202608/t20260829_2840574.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "小红书"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1008,7 +1741,35 @@
           "亲子",
           "室外",
           "拍照"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "reference",
+            "amount": 60,
+            "note": "原价据 2026 年园博园五折活动公告换算，活动已过期，现价要核实。",
+            "source": {
+              "title": "武汉市人民政府 · 武汉园博园门票优惠及原价说明",
+              "url": "https://www.wuhan.gov.cn/sy/whyw/202605/t20260503_2760178.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "武汉园博园东门游客服务中心",
+            "lng": 114.22511,
+            "lat": 30.617651,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1034,7 +1795,31 @@
           "拍照",
           "小吃",
           "亲子"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "unknown",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "汉口里东门（园博园地铁站 A1 口旁）",
+            "lng": 114.225603,
+            "lat": 30.620168,
+            "amapPlaceId": "B0L3AOZDS1",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "小红书"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1060,7 +1845,29 @@
           "室内",
           "雨天备选",
           "免费预约"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "free",
+            "amount": 0,
+            "note": "文旅局资料列明门票免费领取，临展和预约规则另查。",
+            "source": {
+              "title": "武汉市文旅局 · 武汉博物馆参观服务",
+              "url": "https://wlj.wuhan.gov.cn/zfxxgk/fdzdgknr/jgjj/zsdw/202008/t20200827_1437246.shtml",
+              "checkedOn": "2026-12-08"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "百度",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1086,7 +1893,37 @@
           "亲子",
           "室外",
           "科普"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "verified",
+            "amount": 35,
+            "note": "普通票，优惠及活动价另查。",
+            "source": {
+              "title": "武汉市2026年度政府定价景区门票及景区内配套交通运输价格清单",
+              "url": "https://fgw.wuhan.gov.cn/zfxxgk/zfxxgk_4/sysf/202604/P020260518549310243435.pdf",
+              "checkedOn": "2026-12-08",
+              "validUntil": "2026-12-31"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "中国科学院武汉植物园售票处",
+            "lng": 114.420114,
+            "lat": 30.542583,
+            "amapPlaceId": "B0FFG4G85B",
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1112,7 +1949,36 @@
           "观鸟",
           "亲子",
           "免费"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "verified",
+            "amount": 13,
+            "note": "政府定价清单所列普通门票。",
+            "source": {
+              "title": "武汉市2026年度政府定价景区门票及景区内配套交通运输价格清单",
+              "url": "https://fgw.wuhan.gov.cn/zfxxgk/zfxxgk_4/sysf/202604/P020260518549310243435.pdf",
+              "checkedOn": "2026-12-08",
+              "validUntil": "2026-12-31"
+            }
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": {
+            "label": "落雁景区北门售票处",
+            "lng": 114.438049,
+            "lat": 30.562255,
+            "checkedOn": "2026-12-08",
+            "source": "高德地图 POI"
+          },
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "小红书"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1137,7 +2003,24 @@
           "过早",
           "热干面",
           "老字号"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "大众点评"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1163,7 +2046,24 @@
           "糊汤粉",
           "本地",
           "平价"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "大众点评",
+            "小红书"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1189,7 +2089,24 @@
           "豆皮",
           "甜食",
           "老字号"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "大众点评"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1215,7 +2132,24 @@
           "豆皮",
           "老字号",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1241,7 +2175,24 @@
           "老字号",
           "过早",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1267,7 +2218,24 @@
           "湖北菜",
           "本地",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "大众点评",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1293,7 +2261,24 @@
           "正餐",
           "宴请",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "携程",
+            "美团"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1318,7 +2303,24 @@
           "小龙虾",
           "夜宵",
           "朋友聚餐"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "小红书"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1344,7 +2346,24 @@
           "大排档",
           "民俗",
           "夜宵"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "携程"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1370,7 +2389,24 @@
           "咖啡",
           "夜生活",
           "拍照"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "小红书"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1396,7 +2432,24 @@
           "正餐",
           "本地",
           "平价"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "高德",
+            "美团",
+            "大众点评"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1422,7 +2475,24 @@
           "楚河汉街",
           "江景",
           "亲子"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "携程",
+            "美团",
+            "高德"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1448,7 +2518,24 @@
           "光谷",
           "商务",
           "交通便利"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "携程",
+            "美团",
+            "高德"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1474,7 +2561,24 @@
           "汉口江滩",
           "高端",
           "父母友好"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "携程",
+            "美团",
+            "高德"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1500,7 +2604,24 @@
           "黄鹤楼",
           "地铁口",
           "平价"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "携程",
+            "美团",
+            "高德"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",
@@ -1526,7 +2647,24 @@
           "汉阳",
           "家庭",
           "亲子"
-        ]
+        ],
+        "poiFacts": {
+          "ticket": {
+            "status": "not_applicable",
+            "amount": null,
+            "source": null
+          },
+          "reservation": {
+            "status": "unknown",
+            "source": null
+          },
+          "access": null,
+          "referencePlatforms": [
+            "携程",
+            "美团",
+            "高德"
+          ]
+        }
       },
       "geometry": {
         "type": "Point",

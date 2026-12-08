@@ -16,9 +16,47 @@ for p in (str(ROOT_DIR), str(BACKEND_DIR)):
 
 from db.seed_helper import load_seed_pois, load_seed_templates  # noqa: E402
 from app.schemas.spatial import PoiNodeInput  # noqa: E402
-from app.spatial_engine.amap_client import parse_route_response  # noqa: E402
+from app.spatial_engine.amap_client import AmapClient, parse_route_response  # noqa: E402
 from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
-from app.spatial_engine.scheduler import _build_distance_matrix  # noqa: E402
+from app.spatial_engine.scheduler import _build_distance_matrix, _node_cost, _ticket_price  # noqa: E402
+
+
+class TestAmapFailureModes(unittest.IsolatedAsyncioTestCase):
+    async def test_provider_rate_limit_timeout_network_and_auth_use_safe_codes(self):
+        import httpx
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+
+        with patch("app.spatial_engine.amap_client.get_settings",
+                   return_value=SimpleNamespace(AMAP_WEB_SERVICE_KEY="private-key", AMAP_QPS_LIMIT=3)):
+            for failure, code in [
+                (httpx.Response(429), "AMAP_RATE_LIMIT"),
+                (httpx.Response(200, json={"status": "0", "info": "DAILY_QUERY_OVER_LIMIT"}), "AMAP_RATE_LIMIT"),
+                (httpx.Response(403), "AMAP_AUTH"),
+                (httpx.ReadTimeout("private-key"), "AMAP_TIMEOUT"),
+                (httpx.ConnectError("private-key"), "AMAP_NETWORK"),
+            ]:
+                with self.subTest(code=code):
+                    client = AmapClient()
+                    session = AsyncMock()
+                    get = session.__aenter__.return_value.get
+                    if isinstance(failure, Exception):
+                        get.side_effect = failure
+                    else:
+                        get.return_value = failure
+                    with patch("app.spatial_engine.amap_client.httpx.AsyncClient", return_value=session):
+                        self.assertIsNone(await client._request("/test", {}))
+                    self.assertEqual(client.last_error, code)
+
+
+class TestReviewedPrices(unittest.TestCase):
+    def test_selection_uses_reviewed_price_and_preserves_separate_estimated_consumption(self):
+        old_seed = {"ticket_price": 0, "avg_cost": 0, "poiFacts": {"ticket": {"status": "verified", "amount": 13}}}
+        self.assertEqual((_ticket_price(old_seed), _node_cost(old_seed)), (13, 13))
+        discontinued_fee = {"ticket_price": 10, "avg_cost": 10, "poiFacts": {"ticket": {"status": "free", "amount": 0}}}
+        self.assertEqual((_ticket_price(discontinued_fee), _node_cost(discontinued_fee)), (0, 0))
+        separate_consumption = {**discontinued_fee, "avg_cost": 30}
+        self.assertEqual((_ticket_price(separate_consumption), _node_cost(separate_consumption)), (0, 30))
 
 
 class TestRouteablePoi(unittest.TestCase):

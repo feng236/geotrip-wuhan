@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Dict, List
+from db.poi_review import attach_poi_facts
 
 
 def _load_seed_module() -> ModuleType:
@@ -16,7 +17,7 @@ def _load_seed_module() -> ModuleType:
 
 
 def load_seed_pois() -> List[Dict[str, Any]]:
-    return _load_seed_module().WUHAN_SEED_POIS
+    return [attach_poi_facts(poi) for poi in _load_seed_module().WUHAN_SEED_POIS]
 
 
 def load_seed_templates() -> List[Dict[str, Any]]:

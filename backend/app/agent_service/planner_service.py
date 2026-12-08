@@ -4,6 +4,7 @@ import json
 import math
 import re
 import sys
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
@@ -13,14 +14,17 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from db.seed_helper import load_seed_pois
+from db.poi_review import poi_facts, with_route_access
 from db.coord_transform import haversine_km
 from app.agent_service.intent_service import TravelIntent, parse_intent
-from app.agent_service.llm_client import LlmClient
+from app.agent_service.llm_client import LlmClient, LlmUnavailableError, llm_failure_label, llm_failure_reason
 from app.agent_service.travelogue_extractor import (
-    PlaceMention, extract_place_mentions, extract_travelogue, normalize_wuhan_place_name, mention_from_keyword)
+    PlaceMention, extract_place_mentions, extract_travelogue, normalize_wuhan_place_name,
+    mention_from_keyword, unverified_activities)
 from app.agent_service.travel_tools import resolve_places
 from app.core.deeplink import build_amap_marker_uri, build_ota_booking_links
 from app.spatial_engine.scheduler import plan_multi_day_trip
+from app.spatial_engine.transport_estimate import estimate_transport_cost
 from app.spatial_engine.metrics import build_optimization_metrics
 from app.spatial_engine.wuhan_geo import infer_wuhan_zone_fallback
 from app.spatial_engine.vector_map import DAY_COLORS, render_route_svg
@@ -42,8 +46,8 @@ class AiPlan(BaseModel):
     days: list[PlanDay]
 
 
-def _enrich(poi):
-    item = dict(poi)
+def _enrich(poi, *, for_date=None):
+    item = with_route_access(poi, poi_facts(poi, today=for_date) if for_date else None)
     zone, bank = infer_wuhan_zone_fallback(float(item["lng"]), float(item["lat"]))
     item["zoneCode"] = item.get("zoneCode") or zone
     item["riverBank"] = item.get("riverBank") or bank
@@ -157,18 +161,32 @@ def _assemble_formatted_days(raw_days, transport_mode="transit", people=1, warni
             unscheduled.append({"name": node["name"], "dayIndex": day_index, "reason": "超出当天时间容量"})
             warnings.append(f"第{day_index}天行程过满，{node['name']}未排入；请减少地点或增加天数。")
         output = []
+        time_issues = []
         for index, (_, node, current, duration, delayed) in enumerate(timed):
             lng, lat = float(node["lng"]), float(node["lat"])
             ticket = _money(node.get("ticket_price", node.get("ticketPrice")))
             cost = _money(node.get("avg_cost", node.get("estimatedCost", ticket)))
+            facts = node.get("poiFacts")
+            if facts:
+                state = facts["ticket"]["status"]
+                if state in {"verified", "free", "reference"}:
+                    # When the seed's average duplicates a stale ticket, use the reviewed ticket
+                    # for both. A distinct consumption estimate remains separate.
+                    if cost == ticket:
+                        cost = facts["ticket"]["amount"]
+                    ticket = facts["ticket"]["amount"]
+                elif state in {"unknown", "not_applicable"}:
+                    ticket = None
             kind = node.get("category", node.get("nodeType", "SCENIC"))
             kind = "FOOD" if kind == "BREAKFAST" else kind
             desired = node.get("requestedStartTime")
             if delayed:
+                time_issues.append({"node": node["name"], "reason": "与前序游览、通勤或餐时冲突",
+                                    "requestedStartTime": desired, "scheduledStartTime": _clock(current)})
                 warnings.append(f"第{day_index}天{node['name']}原定{desired}与前序安排冲突，已顺延；原定时间保留供确认。")
             category = "food" if kind == "FOOD" else "hotel" if kind == "HOTEL" else "scenic"
             known = max(ticket or 0, cost or 0)
-            if ticket is None or cost is None:
+            if (ticket is None and (not facts or facts["ticket"]["status"] != "not_applicable")) or cost is None:
                 unknown.append(node["name"])
             if kind == "HOTEL":
                 # 种子房费按每间每晚计；相同酒店在行程中重复出现不重复计费。
@@ -183,10 +201,10 @@ def _assemble_formatted_days(raw_days, transport_mode="transit", people=1, warni
                 nxt = timed[index + 1][1]
                 distance = haversine_km(lng, lat, float(nxt["lng"]), float(nxt["lat"])) * 1.35
                 minutes = max(1, math.ceil(distance / speed * 60))
-                route_cost = 0.0 if transport_mode == "walking" else round(distance * 1.2 * people, 2)
-                breakdown["transport"] += route_cost
+                route_cost = estimate_transport_cost(transport_mode, distance * 1000, people)
+                breakdown["transport"] += route_cost["estimatedCost"]
                 next_route = {"mode": transport_mode, "distanceMeters": round(distance * 1000),
-                              "durationMin": minutes, "source": "estimate", "estimatedCost": route_cost,
+                              "durationMin": minutes, "source": "estimate", **route_cost,
                               "polyline": f"{lng:.6f},{lat:.6f};{float(nxt['lng']):.6f},{float(nxt['lat']):.6f}"}
             guide = node.get("guideText") or node.get("guide_text") or "停留时长为规划建议，请核实开放情况。"
             if node["name"] in unknown:
@@ -199,11 +217,19 @@ def _assemble_formatted_days(raw_days, transport_mode="transit", people=1, warni
                            "guideText": guide, "navUri": build_amap_marker_uri(lng, lat, node["name"]),
                            "bookingLinks": build_ota_booking_links(node["name"], kind), "nextRoute": next_route,
                            "source": node.get("source", "seed"), "sourceName": node.get("sourceName", node["name"]),
+                           "poiFacts": facts,
                            "sourceDay": node.get("sourceDay"), "sourceOrder": node.get("sourceOrder"),
                            "requestedStartTime": desired, "costKnown": ticket is not None and cost is not None})
         zones = sorted({n["zoneCode"] for n in output if n["zoneCode"]})
+        visit_minutes = sum(node["visitDurationMin"] for node in output)
+        travel_minutes = sum((node["nextRoute"] or {}).get("durationMin", 0) for node in output)
+        meal_minutes = sum(meal["durationMin"] for meal in meal_breaks)
+        for node in omitted:
+            time_issues.append({"node": node["name"], "reason": "停留加通勤超出当日时间容量"})
         days.append({"dayIndex": day_index, "dayColor": DAY_COLORS[(day_index-1) % len(DAY_COLORS)],
-                     "zoneSummary": "/".join(zones) or "武汉", "nodes": output, "mealBreaks": meal_breaks})
+                     "zoneSummary": "/".join(zones) or "武汉", "nodes": output, "mealBreaks": meal_breaks,
+                     "scheduleSummary": {"visitMin": visit_minutes, "transportMin": travel_minutes,
+                                         "mealBreakMin": meal_minutes, "issues": time_issues}})
         suffix = "".join(f"；{meal['startTime']} {meal['label']} {meal['durationMin']} 分钟" for meal in meal_breaks)
         summary.append(f"【Day {day_index}】" + (" → ".join(n["name"] for n in output) or "暂无已确认地点") + suffix)
     if any(n["nextRoute"] for day in days for n in day["nodes"]):
@@ -226,7 +252,11 @@ def _spatial(pois, intent, weights, warnings):
     prepared = [dict(p, ticketPrice=_money(p.get("ticket_price")) or 0,
                      estimatedCost=_money(p.get("avg_cost")) or 0) for p in pois]
     result = plan_multi_day_trip(prepared, days=intent.days, avoid_cross_river=intent.avoid_cross_river,
-                                 weights=weights, preferences=intent.preferences, max_budget=intent.total_budget)
+                                 weights=weights, preferences=intent.preferences, max_budget=intent.total_budget,
+                                 transport_mode=intent.transport_mode, people=intent.people,
+                                 include_hotel_in_budget=intent.budget_includes_hotel and any(
+                                     p.get("category", p.get("nodeType")) == "HOTEL" for p in prepared
+                                 ), mount_meals=False)
     # A新版会额外挂载吃住。B只接受本次已经确认的候选，避免“只去X”被扩成推荐游。
     allowed = {p["name"]: p for p in pois}
     days = [[_enrich({**allowed[p["name"]], **p}) for p in day if p["name"] in allowed]
@@ -272,7 +302,7 @@ def _validate_ai_plan(data, pois, intent):
 
 def _response(raw_days, intent, mode, metrics, warnings, **extra):
     assembled = _assemble_formatted_days(raw_days, intent.transport_mode, intent.people, warnings,
-                                         reserve_lunch=mode == "xiaohongshu")
+                                         reserve_lunch=True)
     if assembled["unscheduledPlaces"]:
         metrics = {}
     hotel_outside = 0.0
@@ -280,6 +310,9 @@ def _response(raw_days, intent, mode, metrics, warnings, **extra):
         hotel_outside = assembled["breakdown"]["hotel"]
         assembled["breakdown"]["hotel"] = 0.0
         assembled["estimatedTotalCost"] = round(assembled["estimatedTotalCost"] - hotel_outside, 2)
+    over_budget = round(max(0, assembled["estimatedTotalCost"] - intent.total_budget), 2)
+    if over_budget:
+        warnings.append(f"已知费用超预算 {over_budget:g} 元，可减少收费景点、缩短打车路段或提高总预算。")
     warnings = list(dict.fromkeys(warnings))
     note = f"人数{intent.people}；总预算{intent.total_budget:g}元"
     if intent.budget_basis == "per_person":
@@ -293,7 +326,7 @@ def _response(raw_days, intent, mode, metrics, warnings, **extra):
                 "budgetBasis": intent.budget_basis, "budgetProvided": intent.budget_provided,
                 "perPersonBudget": intent.budget_amount if intent.budget_basis == "per_person" else None,
                 "estimatedTotalCost": assembled["estimatedTotalCost"],
-                "isOverBudget": assembled["estimatedTotalCost"] > intent.total_budget,
+                "isOverBudget": over_budget > 0, "overBudgetAmount": over_budget,
                 "breakdown": assembled["breakdown"], "hotelCostOutsideBudget": hotel_outside,
                 "isCostComplete": not assembled["unknownCostPlaces"],
                 "unknownCostPlaces": assembled["unknownCostPlaces"]},
@@ -306,7 +339,7 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                                    avoid_cross_river=True, weights=None, *, total_budget=None,
                                    transport_override=None) -> Dict[str, Any]:
     llm = LlmClient()
-    intent, warnings = await parse_intent(prompt, llm, transport_mode, avoid_cross_river,
+    intent, warnings, intent_failure = await parse_intent(prompt, llm, transport_mode, avoid_cross_river,
                                          total_budget=total_budget, transport_override=transport_override)
     mentions = extract_place_mentions(prompt)
     # 模型给出的关键词必须在原文出现，不能成为虚构POI的入口。
@@ -330,14 +363,18 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                                           category="HOTEL", source_order=len(mentions)+1))
             warnings.append("按住宿需求增加本地种子酒店候选，房价需以实际预订为准。")
     pois, unresolved, transit = await resolve_places(mentions)
-    pois = list({p["poiId"]: _enrich(p) for p in pois}.values())
+    # If only part of a dated trip lies within the price sheet's validity, do not
+    # present that price as confirmed for the whole schedule.
+    last_day = intent.start_date + timedelta(days=intent.days - 1) if intent.start_date else None
+    pois = list({p["poiId"]: _enrich(p, for_date=last_day) for p in pois}.values())
     if unresolved:
         warnings.append("部分地点未核验，已列入unresolvedPlaces，不用其他景点替代。")
     effective_mode = "spatial_algo"
+    plan_fallback_reason = None
     if not pois:
         raw_days, metrics = [[] for _ in range(intent.days)], {}
         warnings.append("没有可确认的地点，请补充完整地名或检查高德配置。")
-    elif plan_mode == "ai_direct" and llm.is_configured():
+    elif plan_mode == "ai_direct" and intent_failure in {None, "LLM_INVALID_RESPONSE"}:
         try:
             system = (Path(__file__).parent / "prompts" / "system_agent.txt").read_text("utf-8")
             data = await llm.complete_json(system, json.dumps({"intent": intent.model_dump(mode="json"),
@@ -352,15 +389,17 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                          for node in day.nodes] for day in sorted(plan.days, key=lambda d: d.dayIndex)]
             metrics = _metrics(raw_days, "AI-Direct-Validated")
             effective_mode = "ai_direct"
-        except (RuntimeError, ValueError):
-            warnings.append("AI排程未通过校验或超时，已降级为空间算法。")
+        except (RuntimeError, ValueError) as error:
+            plan_fallback_reason = llm_failure_reason(error)
+            warnings.append(f"{llm_failure_label(error)}，AI 排程已改用空间算法。")
             raw_days, metrics = _spatial(pois, intent, weights, warnings)
     else:
         raw_days, metrics = _spatial(pois, intent, weights, warnings)
         if plan_mode == "ai_direct":
-            warnings.append("AI直接排程不可用，已降级为空间算法。")
+            plan_fallback_reason = intent_failure
+            warnings.append(f"{LlmUnavailableError(intent_failure)}，AI 排程已改用空间算法。")
     return _response(raw_days, intent, plan_mode, metrics, warnings, effectivePlanMode=effective_mode,
-                     unresolvedPlaces=unresolved, transitHints=transit)
+                     planFallbackReason=plan_fallback_reason, unresolvedPlaces=unresolved, transitHints=transit)
 
 
 async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode="transit", *,
@@ -405,4 +444,5 @@ async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode
     return _response(raw_days, intent, "xiaohongshu", metrics, warnings,
                      extractedNames=list(dict.fromkeys(m.name for m in mentions if m.role == "visit")),
                      unresolvedPlaces=unresolved, transitHints=transit, excludedActivities=excluded,
+                     unverifiedActivities=unverified_activities(raw_text, excluded),
                      preservesSourceOrder=bool(source_days))

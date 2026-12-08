@@ -5,6 +5,7 @@ from functools import lru_cache
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
 from app.agent_service.intent_service import china_today, number
+from app.agent_service.llm_client import llm_failure_label
 
 WUHAN_ALIASES = {
     "省博": "湖北省博物馆", "湖北博物馆": "湖北省博物馆",
@@ -23,6 +24,8 @@ WUHAN_ALIASES = {
     "八一路东湖新村": "东湖新村", "东湖新村": "东湖新村",
     "巴公房子": "巴公房子", "武汉快活里剧场": "快活里剧场",
     "快活里剧场": "快活里剧场", "江汉二路": "江汉二路",
+    "鄂省博": "湖北省博物馆", "东湖听涛": "东湖生态旅游风景区（听涛景区）",
+    "户部巷小吃街": "户部巷", "江汉路步行街": "江汉路步行街",
 }
 
 
@@ -59,8 +62,38 @@ def _names():
 
 
 def day_markers(text):
-    return [(m.start(), int(m[1]) if m[1] else number(m[2]))
-            for m in re.finditer(r"(?im)(?:\bDay\s*(\d+)\b|第([一二三四五六七八九十两\d]+)天)", text)]
+    markers = []
+    for m in re.finditer(r"(?i)(?:(?<![a-z0-9])(?:day|d)\s*([1-7])(?![a-z0-9])|第\s*([一二三四五六七八九十两\d]+)\s*[天日])", text):
+        day = number(m[1] or m[2])
+        if day and 1 <= day <= 7:
+            markers.append((m.start(), day))
+    return markers
+
+
+_CLOCK = re.compile(
+    r"(?<![\d.])(?:(凌晨|早上|上午|中午|下午|晚上|晚间)\s*)?"
+    r"([0-2]?\d|[一二两三四五六七八九十]{1,3})"
+    r"(?:[:：]([0-5]\d)(?!\d)|[点時时](?:\s*(半|[0-5]?\d\s*分))?)"
+)
+
+
+def _nearby_clock(before):
+    # A clock attaches to the immediately following stop, not to every stop on the same line.
+    tail = re.split(r"[，,。；;！？!?\n]|然后|再去|随后|接着|最后", before)[-1]
+    for m in reversed(list(_CLOCK.finditer(tail))):
+        if not re.fullmatch(r"\s*(?:(?:左右|前后|之前|前|集合)\s*)?(?:[：:]\s*)?(?:(?:去|到|在|逛|参观|游览|打卡|抵达|前往|进入|吃|看)\s*)?", tail[m.end():]):
+            continue
+        period, raw_hour, mm, suffix = m.groups()
+        hour = number(raw_hour)
+        if hour is None or hour > 23:
+            continue
+        if (period in {"下午", "晚上", "晚间"} and 1 <= hour < 12) or (period == "中午" and 1 <= hour <= 2):
+            hour += 12
+        if period == "凌晨" and hour == 12:
+            hour = 0
+        minutes = int(mm) if mm else 30 if suffix == "半" else int(suffix.rstrip("分").strip()) if suffix else 0
+        return f"{hour:02d}:{minutes:02d}"
+    return None
 
 
 def expired_activities(text, today=None):
@@ -92,8 +125,7 @@ def _mention(text, raw, start, name=None):
     if text[start + len(raw):].startswith("生") and "大学" in raw:
         return None
     role = "transit" if raw.endswith("站") and re.search(r"地铁|乘|坐|换乘|到", before) else "visit"
-    times = re.findall(r"(?<!\d)([0-2]?\d):([0-5]\d)", before)
-    time = "%02d:%s" % (int(times[-1][0]), times[-1][1]) if times and int(times[-1][0]) < 24 else None
+    time = _nearby_clock(before)
     name = normalize_wuhan_place_name(name or raw)
     category = "FOOD" if name in ("粮道街", "江汉二路", "八一路", "东湖新村") else "SCENIC"
     if "酒店" in name or "宾馆" in name:
@@ -121,6 +153,13 @@ def _body(text):
 
 def _inside_title(text, start, end):
     return any(m.start() < start and end < m.end() for m in re.finditer(r"[《<][^》>\n]+[》>]", text))
+
+
+def unverified_activities(text, excluded):
+    expired = {item["name"] for item in excluded}
+    return [{"name": name, "reason": "活动场次、有效期和价格未核实，不计入行程或预算"}
+            for name in dict.fromkeys(m[1] for m in re.finditer(r"[《<]([^》>\n]+)[》>]", _body(text)))
+            if name not in expired]
 
 
 def extract_place_mentions(text: str):
@@ -191,12 +230,10 @@ async def extract_travelogue(text, llm, today=None):
                 mention = _mention(body, raw, start)
                 if mention:
                     mentions.append(mention)
-        except (RuntimeError, ValueError):
-            warnings.append("模型抽取不可用，已使用本地地名和原文规则；库外地点可能需要补充确认。")
+        except (RuntimeError, ValueError) as error:
+            warnings.append(f"{llm_failure_label(error)}，已使用本地地名和原文规则；库外地点可能需要补充确认。")
     else:
         warnings.append("当前使用本地规则抽取，库外未识别地点不会用默认景点替代。")
-    active_titles = [m[1] for m in re.finditer(r"[《<]([^》>]+)[》>]", text)
-                     if not any(m[1] == item["name"] for item in excluded)]
-    if active_titles:
+    if unverified_activities(text, excluded):
         warnings.append("文中活动/剧目未核验当前场次，仅作待核实信息，不确认为已安排活动。")
     return _deduplicate(mentions), excluded, warnings

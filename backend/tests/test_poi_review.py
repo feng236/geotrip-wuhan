@@ -1,0 +1,41 @@
+from pathlib import Path
+from datetime import date
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.routers.spatial import _use_catalog_entrances
+from db.poi_review import poi_facts
+from db.seed_helper import load_seed_pois
+
+
+class TestPoiReview(unittest.TestCase):
+    def test_all_seed_locations_expose_field_review_status(self):
+        pois = load_seed_pois()
+        self.assertEqual(len(pois), 50)
+        self.assertTrue(all(p["poiFacts"]["reservation"]["status"] for p in pois))
+        museum = next(p["poiFacts"] for p in pois if p["amap_poi_id"] == "WH_SEED_002")
+        self.assertEqual(museum["ticket"]["status"], "free")
+        self.assertEqual(museum["reservation"]["status"], "required")
+        self.assertTrue(museum["ticket"]["source"]["checkedOn"])
+
+    def test_zero_without_evidence_is_not_free(self):
+        metadata = poi_facts({"name": "未检查景点", "ticket_price": 0, "category": "SCENIC"})
+        self.assertEqual(metadata["ticket"]["status"], "unknown")
+        self.assertIsNone(metadata["ticket"]["amount"])
+
+    def test_expired_annual_price_retains_source_without_promising_free(self):
+        seed = next(p for p in load_seed_pois() if p["amap_poi_id"] == "WH_SEED_011")
+        active = poi_facts(seed, today=date(2026, 12, 31))["ticket"]
+        expired = poi_facts(seed, today=date(2027, 1, 1))["ticket"]
+        self.assertEqual(active["status"], "free")
+        self.assertEqual((expired["status"], expired["amount"], expired["historicalAmount"]), ("unknown", None, 0))
+        self.assertTrue(expired["source"]["url"])
+
+    def test_route_uses_identified_entrance_without_moving_unidentified_points(self):
+        old = {"name": "黄鹤楼公园", "lng": 114.302556, "lat": 30.544639}
+        original, known = _use_catalog_entrances([old, {**old, "poiId": "WH_SEED_001"}])
+        self.assertEqual(original, old)
+        self.assertEqual((known["lng"], known["lat"]), (114.300743, 30.545078))
+        self.assertEqual(known["poiFacts"]["access"]["label"], "黄鹤楼公园西门游客中心")

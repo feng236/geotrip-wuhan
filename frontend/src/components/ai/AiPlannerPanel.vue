@@ -1,5 +1,6 @@
 <template>
   <div class="ai-panel px-scroll">
+    <p v-if="feedback" class="planner-feedback" role="status">{{ feedback }}</p>
     <div class="px-card-sm trip-settings">
       <label for="trip-budget">
         <span>行程总预算（元）</span>
@@ -119,10 +120,12 @@ import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { formatApiError } from '../../api/http'
+import { modelFallbackMessage } from '../../data/serviceFailure'
 
 const emit = defineEmits(['generated'])
 
 const tripStore = useTripStore()
+const feedback = ref('')
 
 const presets = [
   { label: '3日带父母过早', text: '武汉3天、带父母、预算2000、想吃地道过早' },
@@ -166,6 +169,7 @@ async function onGenerateGuide() {
     }
   }
   try {
+    feedback.value = ''
     const res = await tripStore.generateByAi({
       prompt: cleanPrompt,
       planMode: planMode.value,
@@ -176,11 +180,13 @@ async function onGenerateGuide() {
     if (res?.offlineDemo) ElMessage.info('已按离线示例生成日程')
     else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的行程点，请检查输入')
     else if (planMode.value === 'ai_direct' && tripStore.currentTrip.effectivePlanMode === 'spatial_algo') {
-      ElMessage.warning('AI 直接排程不可用，已改用空间算法')
+      feedback.value = modelFallbackMessage(tripStore.currentTrip.planFallbackReason)
+      ElMessage.warning(feedback.value)
     } else ElMessage.success('攻略与路线已生成')
     emit('generated')
   } catch (error) {
-    ElMessage.error(formatApiError(error, '攻略生成失败'))
+    feedback.value = formatApiError(error, '攻略生成失败')
+    ElMessage.error(feedback.value)
   }
 }
 
@@ -191,6 +197,7 @@ async function onExtractXhs() {
     return
   }
   try {
+    feedback.value = ''
     const res = await tripStore.generateFromXiaohongshu({
       rawText: cleanText,
       daysCount: xhsDays.value,
@@ -201,12 +208,14 @@ async function onExtractXhs() {
     else ElMessage.success('已从文案抽取地点并成图')
     emit('generated')
   } catch (error) {
-    ElMessage.error(formatApiError(error, '文案成图失败'))
+    feedback.value = formatApiError(error, '文案成图失败')
+    ElMessage.error(feedback.value)
   }
 }
 </script>
 
 <style scoped>
+.planner-feedback { margin: 0; padding: 8px 10px; border: 1px solid #af7130; border-radius: 7px; color: #633904; background: #fff4dc; font-size: 12px; }
 .ai-panel {
   height: 100%;
   overflow-y: auto;

@@ -12,10 +12,31 @@
       <div class="budget-row">
         <span>预算上限 <strong>{{ budget.totalBudget ?? 2000 }}</strong> 元</span>
         <span :class="{ 'over-text': budget.isOverBudget }">
-          预估花费 <strong>{{ budget.estimatedTotalCost || 0 }}</strong> 元
-          <span class="breakdown">(门票{{ budget.breakdown?.scenic || 0 }} + 餐饮{{ budget.breakdown?.food || 0 }} + 住{{ budget.breakdown?.hotel || 0 }} + 交通{{ budget.breakdown?.transport || 0 }})</span>
+          {{ budget.budgetSource === 'legacy_nodes' ? '旧档记录总额' : '当前预估花费' }} <strong>{{ budget.estimatedTotalCost || 0 }}</strong> 元
+          <span class="breakdown" title="游览分项包括已知门票和点位参考消费，不代表所有金额是门票">(游览{{ budget.breakdown?.scenic || 0 }} + 餐饮{{ budget.breakdown?.food || 0 }} + 住{{ budget.breakdown?.hotel || 0 }} + 交通{{ budget.breakdown?.transport || 0 }})</span>
         </span>
+        <span v-if="budget.isOverBudget" class="over-text">已知费用超预算 {{ budget.overBudgetAmount ?? Math.round((budget.estimatedTotalCost - budget.totalBudget) * 100) / 100 }} 元</span>
+        <span v-if="budget.isOverBudget">可减少收费站点、调整交通或提高预算</span>
+        <span v-if="budget.missingTransportLegs">{{ budget.missingTransportLegs }} 段交通费待重算</span>
+        <span v-if="budget.unknownCostPlaces?.length">{{ budget.unknownCostPlaces.length }} 处地点费用待核实</span>
       </div>
+      <details v-if="budget.legacyBudgetOrigin" class="planning-notes legacy-budget-note">
+        <summary>查看旧档费用来源</summary>
+        <ul>
+          <li>原存档总额 {{ budget.legacyBudgetOrigin.recordedTotal }} 元，从原节点和路段还原的分项合计 {{ budget.legacyBudgetOrigin.recoveredSubtotal }} 元。</li>
+          <li v-if="budget.legacyBudgetOrigin.unmatchedAmount > 0">还有 {{ budget.legacyBudgetOrigin.unmatchedAmount }} 元无法归入原分项，不把差额补到任意类别。</li>
+          <li v-if="budget.legacyBudgetOrigin.unmatchedAmount < 0">原分项合计比原存档总额多 {{ -budget.legacyBudgetOrigin.unmatchedAmount }} 元，两项原值均保留。</li>
+          <li v-if="budget.legacyBudgetOrigin.peopleUnknown">
+            原出行人数未记录。新交通估算不会更改旧档金额。
+            <label>本次交通估算人数 <input v-model.number="legacyRoutePeople" type="number" min="1" max="30" step="1" /></label>
+          </li>
+          <li>旧记录中未注明的零价不代表免费。可以点击「高德重算路线」取得新版交通费估算。</li>
+        </ul>
+      </details>
+      <details v-if="planningNotes.length" class="planning-notes">
+        <summary>查看待确认事项（{{ planningNotes.length }}）</summary>
+        <ul><li v-for="note in planningNotes" :key="note">{{ note }}</li></ul>
+      </details>
       <div class="budget-track">
         <div
           class="budget-fill"
@@ -78,6 +99,20 @@
         {{ meal.startTime }} {{ meal.label }} · {{ meal.durationMin }} 分钟
       </span>
     </div>
+    <div v-if="activeDay.nodes?.length" class="day-time-summary">
+      <span>停留 {{ dayTime.visit }} 分钟</span>
+      <span>通勤 {{ dayTime.travel }} 分钟<span v-if="dayTime.missing">（部分待重算）</span></span>
+      <span v-if="dayTime.meals">另预留餐歇 {{ dayTime.meals }} 分钟</span>
+      <details v-if="dayIssues.length">
+        <summary>查看时间冲突</summary>
+        <ul>
+          <li v-for="issue in dayIssues" :key="issue.node">
+            {{ issue.node }} · {{ issue.reason }}
+            <span v-if="issue.scheduledStartTime">（{{ issue.requestedStartTime }} → {{ issue.scheduledStartTime }}）</span>
+          </li>
+        </ul>
+      </details>
+    </div>
 
     <!-- 中央微叠卡片堆舞台 + 右侧竖排 SCROLL 指示器 -->
     <div class="deck-stage">
@@ -123,10 +158,10 @@
               </div>
 
               <div class="spot-head-right">
-                <span class="mini-chip px-mono">{{ node.startTime }}</span>
+                <span class="mini-chip px-mono">{{ node.startTime || '时间待调整' }}</span>
                 <span v-if="node.mealSlot === 'BREAKFAST' || node.nodeType === 'BREAKFAST'" class="mini-chip">早餐</span>
                 <span v-else-if="node.mealSlot === 'LUNCH'" class="mini-chip">午餐</span>
-                <span class="mini-chip fee">{{ node.ticketPrice == null ? '待核实' : (node.ticketPrice ? `¥${node.ticketPrice}` : '免费') }}</span>
+                <span class="mini-chip fee">{{ ticketLabel(node, node.poiFacts || tripStore.catalogEntry(node)?.poiFacts) }}</span>
                 <span class="duration-chip">{{ node.visitDurationMin || 90 }} 分钟</span>
                 <button
                   type="button"
@@ -156,8 +191,11 @@
             <div class="spot-details-grid">
               <div class="spot-details-inner" :inert="!isExpanded(idx)">
                 <div v-if="node.nextRoute?.durationMin" class="detail-meta-row">
-                  <span class="transit-chip">
+                  <span class="transit-chip" :title="node.nextRoute.costNote">
                     ↓ 赴下一站约 {{ node.nextRoute.durationMin }} 分钟
+                    <template v-if="node.nextRoute.costStatus === 'free'"> · 交通 0 元</template>
+                    <template v-else-if="node.nextRoute.estimatedCost != null"> · {{ node.nextRoute.costStatus === 'provider_estimate' ? '方案参考价' : '估算交通费' }} {{ node.nextRoute.estimatedCost }} 元</template>
+                    <template v-else> · 交通费待核实</template>
                   </span>
                 </div>
 
@@ -231,6 +269,7 @@ import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
 import { formatApiError } from '../../api/http'
 import { chooseAutoExpandedCards, swapExpansionMap } from '../../data/tripEdits'
+import { ticketLabel } from '../../data/poiFacts'
 import { DAY_PALETTE, nodePosition } from '../../data/wuhanScenicCards'
 
 const tripStore = useTripStore()
@@ -238,6 +277,18 @@ const mapStore = useMapStore()
 
 const daysList = computed(() => tripStore.currentTrip.days || [])
 const budget = computed(() => tripStore.currentTrip.budgetSummary || {})
+const legacyRoutePeople = ref(1)
+watch(() => tripStore.currentTrip.id, () => { legacyRoutePeople.value = Number(budget.value.people) || 1 })
+const planningNotes = computed(() => {
+  const trip = tripStore.currentTrip
+  return [...new Set([
+    ...(trip.unresolvedPlaces || []).map((item) => `${item.rawName || item.name} · ${item.reason}`),
+    ...(trip.excludedActivities || []).map((item) => `《${item.name}》 · ${item.reason}（${item.endDate}）`),
+    ...(trip.unverifiedActivities || []).map((item) => `《${item.name}》 · ${item.reason}`),
+    ...(trip.transitHints || []).map((item) => `${item.name} · 原文交通线索，非游览站点`),
+    ...(trip.warnings || []),
+  ])]
+})
 const recalcMode = computed({
   get: () => tripStore.currentTrip.transportMode || 'transit',
   set: (mode) => { tripStore.currentTrip.transportMode = mode },
@@ -260,6 +311,19 @@ let deckObserver
 const activeDay = computed(
   () => daysList.value[currentSlot.value] || daysList.value[0] || { dayIndex: 1, nodes: [] }
 )
+const dayIssues = computed(() => activeDay.value.scheduleSummary?.issues || (activeDay.value.nodes || [])
+  .filter((node) => !node.startTime || (node.requestedStartTime && node.startTime > node.requestedStartTime))
+  .map((node) => ({ node: node.name, requestedStartTime: node.requestedStartTime,
+    scheduledStartTime: node.startTime, reason: node.startTime ? '晚于原定时间' : '时间待调整' })))
+const dayTime = computed(() => {
+  const nodes = activeDay.value.nodes || []
+  return {
+    visit: nodes.reduce((sum, n) => sum + (Number(n.visitDurationMin) || 0), 0),
+    travel: nodes.reduce((sum, n) => sum + (Number(n.nextRoute?.durationMin) || 0), 0),
+    meals: (activeDay.value.mealBreaks || []).reduce((sum, m) => sum + (Number(m.durationMin) || 0), 0),
+    missing: nodes.slice(0, -1).some((n) => n.nextRoute?.durationMin == null),
+  }
+})
 
 function animateTitleSwap(forward) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -430,11 +494,23 @@ function focusNode(dayIndex, order, node) {
 
 async function onRecalcDay(dayIndex) {
   try {
-    const res = await tripStore.recalcDayByAmap(dayIndex, recalcMode.value)
+    const people = budget.value.legacyBudgetOrigin?.peopleUnknown ? legacyRoutePeople.value : undefined
+    const res = await tripStore.recalcDayByAmap(dayIndex, recalcMode.value, people)
     if (res?.noRoute) return ElMessage.info('至少需要两个节点才能重算路线')
     const source = res?.routeSummary?.dataSource
-    if (res?.offlineDemo || source === 'fallback') ElMessage.warning('高德路线不可用，当前显示估算路段')
-    else if (source === 'mixed') ElMessage.warning('部分路段未取得高德路线，已用估算代替')
+    const causes = {
+      AMAP_RATE_LIMIT: '高德请求限流或额度不足',
+      AMAP_NETWORK: '后端无法连接高德',
+      AMAP_TIMEOUT: '高德路线请求超时',
+      AMAP_KEY_NOT_CONFIGURED: '未配置高德 Web 服务密钥',
+      AMAP_AUTH: '高德 Web 服务鉴权失败',
+      AMAP_SERVICE_UNAVAILABLE: '高德服务暂不可用',
+      AMAP_INVALID_RESPONSE: '高德返回了无法读取的数据',
+      AMAP_NO_ROUTE: '高德未返回可用路线',
+    }
+    const reason = (res?.routeSummary?.fallbackReasons || []).map((code) => causes[code]).filter(Boolean).join('、')
+    if (res?.offlineDemo || source === 'fallback') ElMessage.warning(`${reason || '高德路线不可用'}，当前显示估算路段`)
+    else if (source === 'mixed') ElMessage.warning(`${reason || '部分路段未取得高德路线'}，已用估算代替`)
     else ElMessage.success(`已通过高德 API 重算 Day ${dayIndex} 路线`)
   } catch (error) {
     ElMessage.error(formatApiError(error, '路线重算失败'))
@@ -732,6 +808,13 @@ watch(
 .route-select { border: 1.5px solid var(--ink); border-radius: 9px; background: #fff; color: var(--ink); padding: 4px 5px; font-size: 11px; }
 
 .meal-breaks { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
+.day-time-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 6px 3px; font-size: 11px; color: var(--muted); }
+.planning-notes { font-size: 11px; margin: 3px 0; }
+.planning-notes summary { cursor: pointer; }
+.planning-notes ul { margin: 4px 0; padding-left: 17px; max-height: 8em; overflow: auto; }
+.legacy-budget-note input { width: 4.5em; padding: 1px 3px; margin: 2px; }
+.day-time-summary summary { cursor: pointer; color: var(--ink); }
+.day-time-summary ul { margin: 4px 0 0; padding-left: 15px; }
 .meal-chip { border: 1.5px solid var(--ink); border-radius: 10px; background: #FFF6DB; padding: 4px 9px; font-size: 12px; }
 
 .mini-chip {

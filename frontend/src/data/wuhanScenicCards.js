@@ -529,8 +529,26 @@ const ZONES = [
   { name: '武昌古城片区', fill: '#FFF5EB', pts: [[114.29, 30.506], [114.374, 30.506], [114.374, 30.584], [114.324, 30.584], [114.29, 30.554]] },
   { name: '东湖生态片区', fill: '#ECFAF3', pts: [[114.378, 30.526], [114.432, 30.526], [114.432, 30.602], [114.378, 30.602]] },
 ]
-const YANGTZE = [[114.236, 30.498], [114.282, 30.543], [114.293, 30.563], [114.316, 30.586], [114.365, 30.632]]
-const HAN = [[114.236, 30.571], [114.267, 30.566], [114.284, 30.563]]
+const YANGTZE = [[114.168, 30.449], [114.236, 30.498], [114.282, 30.543], [114.293, 30.563], [114.316, 30.586], [114.365, 30.632], [114.407, 30.680]]
+const HAN = [[114.184, 30.585], [114.236, 30.571], [114.267, 30.566], [114.293, 30.563]]
+// Artwork for an itinerary overview. This is generalized, not a survey shoreline.
+const EAST_LAKE = [[114.372, 30.554], [114.382, 30.553], [114.387, 30.559],
+  [114.399, 30.555], [114.405, 30.548], [114.414, 30.545], [114.418, 30.550],
+  [114.411, 30.555], [114.415, 30.563], [114.425, 30.557], [114.435, 30.560],
+  [114.433, 30.568], [114.427, 30.572], [114.438, 30.580], [114.430, 30.585],
+  [114.418, 30.580], [114.413, 30.574], [114.405, 30.573], [114.398, 30.579],
+  [114.390, 30.579], [114.390, 30.570], [114.380, 30.570], [114.375, 30.565]]
+
+function softWaterPath(points, close = false) {
+  if (points.length < 2) return ''
+  const mid = (a, b) => `${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2}`
+  const start = close ? mid(points.at(-1), points[0]) : points[0].join(' ')
+  const curve = (close ? points : points.slice(1, -1)).map((point, i) => {
+    const next = points[(i + (close ? 1 : 2)) % points.length]
+    return ` Q ${point.join(' ')} ${mid(point, next)}`
+  }).join('')
+  return `M ${start}${curve}${close ? ' Z' : ` L ${points.at(-1).join(' ')}`}`
+}
 
 function proj(lng, lat, bounds, w, h, pad = 54) {
   const midLng = (bounds.minLng + bounds.maxLng) / 2
@@ -553,14 +571,16 @@ export const WUHAN_BOUNDS = {
 export function nodePosition(node) {
   const lng = node?.location?.lng
   const lat = node?.location?.lat
-  return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null
+  return inWuhanBounds(lng, lat) ? [lng, lat] : null
 }
 
 export function isValidWuhanPosition(node) {
-  const pos = nodePosition(node)
-  if (!pos) return false
-  const [lng, lat] = pos
+  return nodePosition(node) !== null
+}
+
+function inWuhanBounds(lng, lat) {
   return (
+    Number.isFinite(lng) && Number.isFinite(lat) &&
     lng >= WUHAN_BOUNDS.minLng &&
     lng <= WUHAN_BOUNDS.maxLng &&
     lat >= WUHAN_BOUNDS.minLat &&
@@ -576,12 +596,7 @@ export function routeLeg(from, to) {
   const via = typeof raw === 'string' ? raw.split(';').map((pair) => {
     const parts = pair.split(',').map((value) => value.trim())
     return parts.length === 2 && parts.every(Boolean) ? parts.map(Number) : []
-  }).filter(([lng, lat]) => (
-    lng >= WUHAN_BOUNDS.minLng &&
-    lng <= WUHAN_BOUNDS.maxLng &&
-    lat >= WUHAN_BOUNDS.minLat &&
-    lat <= WUHAN_BOUNDS.maxLat
-  )) : []
+  }).filter(([lng, lat]) => inWuhanBounds(lng, lat)) : []
   return [start, ...via, end]
 }
 
@@ -613,9 +628,9 @@ function esc(s) {
 }
 
 /**
- * 纯前端生成武汉三镇离线矢量地图 / 仿高德离线预览 SVG（全部硬编码色值，直接支持导出 .svg）
+ * 武汉行程离线示意图。路线来自行程，水系与片区是简化图形，不提供路网导航。
  */
-export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, selectedKey = '' } = {}) {
+export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '' } = {}) {
   const w = 900
   const h = 560
   const mapPad = 84
@@ -624,53 +639,38 @@ export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, 
     ...(nodePosition(node) ? [nodePosition(node)] : []),
     ...routeLeg(node, day.nodes[index + 1]),
   ])))
-  const isAmap = mode === 'amap'
+  const point = ([lng, lat]) => proj(lng, lat, bounds, w, h, mapPad)
+  const hasStops = days.some((day) => day.nodes?.some(nodePosition))
   const parts = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="display:block; background:${isAmap ? '#F9FCFF' : '#E3EEFB'};">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="display:block;background:#f5f5eb;font-family:system-ui,'Microsoft YaHei',sans-serif">`,
+    '<title>武汉行程示意图</title><desc>片区与水系为简化图形，不能用于街道导航。实线为高德路线，虚线为估算连接。</desc>',
+    '<defs><pattern id="atlas-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d6dfd5" stroke-width="0.75"/></pattern></defs>',
   ]
-  parts.push(`<rect width="${w}" height="${h}" fill="${isAmap ? '#F9FCFF' : '#E3EEFB'}"/>`)
-
-  if (isAmap) {
-    for (let gx = 45; gx < w; gx += 68) {
-      parts.push(`<line x1="${gx}" y1="0" x2="${gx}" y2="${h}" stroke="#E6F0FA" stroke-width="1.5"/>`)
-    }
-    for (let gy = 45; gy < h; gy += 68) {
-      parts.push(`<line x1="0" y1="${gy}" x2="${w}" y2="${gy}" stroke="#E6F0FA" stroke-width="1.5"/>`)
-    }
-    const [elx, ely] = proj(114.402, 30.562, bounds, w, h, mapPad)
-    parts.push(`<rect x="${elx - 68}" y="${ely - 52}" width="136" height="104" fill="#E3F5EB"/>`)
-    parts.push(`<rect x="${elx - 44}" y="${ely - 30}" width="88" height="58" fill="#BFE0FF"/>`)
-    parts.push(`<text x="${elx}" y="${ely + 4}" font-size="12" fill="#5E6E8F" text-anchor="middle">东湖</text>`)
-    parts.push(`<polyline points="60,295 275,305 450,248 820,275" fill="none" stroke="#FFFFFF" stroke-width="8"/>`)
-    parts.push(`<polyline points="60,295 275,305 450,248 820,275" fill="none" stroke="#FFE3A3" stroke-width="2.5"/>`)
-    parts.push(`<polyline points="330,45 335,255 315,500" fill="none" stroke="#FFFFFF" stroke-width="8"/>`)
-    parts.push(`<polyline points="330,45 335,255 315,500" fill="none" stroke="#FFE3A3" stroke-width="2.5"/>`)
-  } else {
-    ZONES.forEach((z) => {
-      const ptsStr = z.pts.map((pt) => proj(pt[0], pt[1], bounds, w, h, mapPad).join(',')).join(' ')
-      parts.push(`<polygon points="${ptsStr}" fill="${z.fill}" stroke="#10223F" stroke-width="2" stroke-linejoin="round"/>`)
-      const cx = z.pts.reduce((s, p) => s + p[0], 0) / z.pts.length
-      const cy = z.pts.reduce((s, p) => s + p[1], 0) / z.pts.length
-      const [px, py] = proj(cx, cy, bounds, w, h, mapPad)
-      parts.push(`<text x="${px}" y="${py}" font-size="12" font-weight="bold" fill="#5E6E8F" text-anchor="middle">${z.name}</text>`)
-    })
-    const [elx, ely] = proj(114.402, 30.562, bounds, w, h, mapPad)
-    parts.push(`<rect x="${elx - 42}" y="${ely - 26}" width="84" height="52" rx="6" fill="#BFE0FF" stroke="#10223F" stroke-width="2"/>`)
-  }
-
-  ;[YANGTZE, HAN].forEach((river) => {
-    const rPts = river.map((pt) => proj(pt[0], pt[1], bounds, w, h, mapPad).join(',')).join(' ')
-    parts.push(`<polyline points="${rPts}" fill="none" stroke="#9ACBFF" stroke-width="${isAmap ? 22 : 20}" stroke-linecap="round"/>`)
-    parts.push(`<polyline points="${rPts}" fill="none" stroke="#C5E3FF" stroke-width="${isAmap ? 16 : 14}" stroke-linecap="round"/>`)
+  parts.push(`<rect width="${w}" height="${h}" fill="#f5f5eb"/><rect width="${w}" height="${h}" fill="url(#atlas-grid)" opacity=".52"/>`)
+  ZONES.forEach((zone) => {
+    const coords = zone.pts.map(point).map((pt) => pt.join(',')).join(' ')
+    const [x, y] = point(zone.pts[0].map((_, i) => zone.pts.reduce((s, p) => s + p[i], 0) / zone.pts.length))
+    parts.push(`<polygon class="atlas-zone" points="${coords}" fill="${zone.fill}" fill-opacity=".75" stroke="#8aa79c" stroke-width="1" stroke-dasharray="2 6" stroke-opacity=".45"/>`)
+    parts.push(`<text x="${x}" y="${y}" font-size="15" font-weight="600" fill="#526c64" text-anchor="middle">${zone.name}</text>`)
+  })
+  ;[[YANGTZE, 28], [HAN, 13]].forEach(([river, width]) => {
+    const outline = softWaterPath(river.map(point))
+    parts.push(`<path class="atlas-river" d="${outline}" fill="none" stroke="#97bab8" stroke-width="${width + 2}" stroke-linecap="round"/>`)
+    parts.push(`<path d="${outline}" fill="none" stroke="#c4dfdf" stroke-width="${width}" stroke-linecap="round"/>`)
+  })
+  parts.push(`<path class="atlas-lake" d="${softWaterPath(EAST_LAKE.map(point), true)}" fill="#b8d9d7" stroke="#7aa7a8" stroke-width="1.4"/>`)
+  ;[['长江', 114.308, 30.577], ['汉江', 114.259, 30.571], ['东湖', 114.401, 30.564]].forEach(([name, lng, lat]) => {
+    const [x, y] = point([lng, lat])
+    parts.push(`<text x="${x}" y="${y}" font-size="17" font-weight="600" letter-spacing="4" fill="#345f67" text-anchor="middle">${name}</text>`)
   })
 
   const [br1x, br1y] = proj(114.281, 30.551, bounds, w, h, mapPad)
   const [br2x, br2y] = proj(114.294, 30.546, bounds, w, h, mapPad)
-  parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#10223F" stroke-width="6"/>`)
-  parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#FBC94B" stroke-width="2.5" stroke-dasharray="4 4"/>`)
+  parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#10223F" stroke-width="3" opacity=".45"/>`)
+  parts.push('<g aria-hidden="true"><rect x="18" y="18" width="207" height="49" rx="9" fill="#fbfaf4" stroke="#dbe6dd"/><text x="32" y="40" font-size="18" font-weight="750" fill="#214c45">武汉行程示意图</text><text x="32" y="56" font-size="11" fill="#536e64">简化水系与片区 · 非导航底图</text><path d="M858 55 870 29 882 55 870 49Z" fill="#426a65"/><text x="870" y="23" text-anchor="middle" font-size="12" fill="#426a65">北</text></g>')
 
   const markers = []
-  const usedLabels = []
+  const usedLabels = [{ x: 120, y: 53, w: 208 }, { x: 138, y: 529, w: 241 }]
   days.forEach((day) => {
     const color = /^#[0-9a-f]{6}$/i.test(day.dayColor || '') ? day.dayColor : DAY_PALETTE[(day.dayIndex - 1) % DAY_PALETTE.length]
     const nodes = day.nodes || []
@@ -696,13 +696,17 @@ export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, 
       const shortName = String(node.name || '未命名地点').split('（')[0].slice(0, 9)
       const tagText = `D${day.dayIndex}-${nIdx + 1} ${shortName}`
       const tagW = Math.max(88, [...tagText].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 12.5 : 7.5), 0) + 14)
-      const tagX = Math.min(w - tagW / 2 - 8, Math.max(tagW / 2 + 8, cx))
-      const choices = (nIdx % 2 ? [-29, 29, -53, 53, -77, 77] : [29, -29, 53, -53, 77, -77])
-        .map((shift) => cy + shift)
-      const labelY = choices.find((y) => y > 15 && y < h - 15 &&
-        usedLabels.every((l) => Math.abs(y - l.y) > 22 || Math.abs(tagX - l.x) > (tagW + l.w) / 2 + 5)) ?? choices[0]
+      const limitX = (x) => Math.min(w - tagW / 2 - 8, Math.max(tagW / 2 + 8, x))
+      const limitY = (y) => Math.min(h - 14, Math.max(14, y))
+      const direction = nIdx % 2 ? -1 : 1
+      const shifts = [29, -29, 54, -54, 79, -79, 104, -104, 129, -129]
+      const choices = shifts.flatMap((dy) => [0, tagW * .55, -tagW * .55, tagW, -tagW]
+        .map((dx) => [limitX(cx + dx), limitY(cy + dy * direction)]))
+      const [tagX, labelY] = choices.find(([x, y]) =>
+        usedLabels.every((l) => Math.abs(y - l.y) >= 24 || Math.abs(x - l.x) >= (tagW + l.w) / 2 + 5)
+      ) || choices[0]
       usedLabels.push({ x: tagX, y: labelY, w: tagW })
-      markers.push(`<g class="svg-node" data-day="${day.dayIndex}" data-order="${nIdx + 1}" style="cursor:pointer">`)
+      markers.push(`<g class="svg-node" data-day="${day.dayIndex}" data-order="${nIdx + 1}" tabindex="0" role="button" style="cursor:pointer">`)
       markers.push(`<line x1="${cx}" y1="${cy}" x2="${tagX}" y2="${labelY}" stroke="#64748B" stroke-width="1"/>`)
       if (active) {
         markers.push(`<rect x="${cx - 16}" y="${cy - 16}" width="32" height="32" rx="8" fill="none" stroke="#FF8A3D" stroke-width="3"/>`)
@@ -715,7 +719,8 @@ export function buildWuhanMapSvg(trip, { mode = 'vector', focusDayIndex = null, 
   })
 
   parts.push(...markers)
-  if (!days.some((d) => d.nodes?.some(nodePosition))) {
+  parts.push('<g aria-hidden="true"><rect x="18" y="527" width="242" height="24" rx="6" fill="#fbfaf4" stroke="#dbe6dd"/><path d="M29 539h18m90 0h18" stroke="#427ca3" stroke-width="2"/><path d="M137 539h18" stroke="#fbfaf4" stroke-width="3"/><path d="M137 539h18" stroke="#427ca3" stroke-width="2" stroke-dasharray="4 3"/><text x="54" y="543" font-size="11" fill="#395750">高德路线</text><text x="161" y="543" font-size="11" fill="#395750">估算连线</text></g>')
+  if (!hasStops) {
     parts.push(`<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="20" fill="#253549">当前没有可落图的行程节点</text>`)
   }
   parts.push(`</svg>`)

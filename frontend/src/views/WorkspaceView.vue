@@ -25,11 +25,12 @@
       </div>
 
       <div class="actions-cluster">
+        <span class="trip-save-state" :class="{ 'state-dirty': tripStore.isDirty }" role="status">{{ saveStateText }}</span>
         <select
           class="preset-select"
           :value="tripStore.currentTrip.id"
           aria-label="切换行程存档"
-          @change="handleSwitch($event.target.value)"
+          @change="handleSwitch($event.target)"
         >
           <option value="" disabled>选择行程存档</option>
           <option v-for="t in tripStore.remoteTrips" :key="t.tripId" :value="`saved-${t.tripId}`">
@@ -141,6 +142,30 @@ const canDeleteRemote = computed(
     Boolean(tripStore.currentTrip?.tripId) &&
     String(tripStore.currentTrip?.id || '').startsWith('saved-')
 )
+const saveStateText = computed(() => {
+  if (tripStore.isDirty) return '有未保存修改'
+  if (tripStore.currentTrip.tripId) return '已保存版本'
+  if (tripStore.currentTrip.id?.startsWith('preset-')) return '内置模板'
+  return '未保存行程'
+})
+
+async function confirmDiscardEdits() {
+  if (!tripStore.isDirty) return true
+  try {
+    await ElMessageBox.confirm('当前修改尚未保存。继续后将保留原存档，放弃这次修改。', '放弃未保存修改？', {
+      confirmButtonText: '放弃修改', cancelButtonText: '继续编辑', type: 'warning',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function onBeforeUnload(event) {
+  if (!tripStore.isDirty) return
+  event.preventDefault()
+  event.returnValue = ''
+}
 
 function onKeyDown(e) {
   if (e.key === 'Escape' && exportPreview.open) {
@@ -150,12 +175,15 @@ function onKeyDown(e) {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('beforeunload', onBeforeUnload)
+  void tripStore.loadPoiCatalog()
   try { await tripStore.loadHistory() }
   catch (error) { ElMessage.warning(formatApiError(error, '读取历史行程失败')) }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
 const exportPreview = reactive({
@@ -173,10 +201,11 @@ const navItems = computed(() => [
   { key: 'logout', label: '返回登录与风景画廊' },
 ])
 
-function onNavAction(item) {
+async function onNavAction(item) {
   if (item.key === 'save') handleSave()
   else if (item.key === 'xlsx' || item.key === 'txt' || item.key === 'svg') handleExport(item.key)
   else if (item.key === 'logout') {
+    if (!await confirmDiscardEdits()) return
     authStore.logout()
     router.push('/login')
   }
@@ -195,8 +224,12 @@ async function handleSave() {
   }
 }
 
-async function handleSwitch(id) {
-  try { await tripStore.switchPresetTrip(id) }
+async function handleSwitch(select) {
+  const nextId = select.value
+  const currentId = tripStore.currentTrip.id
+  select.value = currentId
+  if (nextId === currentId || !await confirmDiscardEdits()) return
+  try { await tripStore.switchPresetTrip(nextId) }
   catch (error) { ElMessage.error(formatApiError(error, '读取行程失败')) }
 }
 
@@ -391,6 +424,19 @@ function downloadLocalFile() {
   gap: 8px;
 }
 
+.trip-save-state {
+  padding: 3px 7px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  color: var(--muted);
+  background: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.trip-save-state.state-dirty { color: #913a16; background: #fff3dd; }
+
 .preset-select {
   border: 2px solid var(--ink);
   border-radius: 9999px;
@@ -512,5 +558,12 @@ function downloadLocalFile() {
   .right-map {
     height: 520px;
   }
+}
+
+@media (max-width: 520px) {
+  .top-bar { padding: 8px 10px; gap: 6px; }
+  .actions-cluster { width: 100%; }
+  .preset-select { flex: 1 1 130px; min-width: 0; max-width: 100%; }
+  .right-map { min-height: 340px; height: 55svh; }
 }
 </style>

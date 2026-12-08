@@ -1,9 +1,11 @@
 """行程保存、读取、删除与多格式导出路由（成员 D 负责）."""
 
+from math import isclose, isfinite
 from typing import Any, Dict, List
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,8 +17,10 @@ from app.exceptions import BizException, ErrorCode
 from app.models.trip import Trip, TripNode
 from app.models.user import User
 from app.schemas.common import ApiResponse
-from app.schemas.trip import SaveTripRequest, TripSummaryDTO
+from app.schemas.trip import LegacyBudgetOrigin, SaveTripRequest, TripBudgetSnapshot, TripSummaryDTO
 from app.spatial_engine.recommender import DAY_COLORS
+from app.spatial_engine.wuhan_geo import build_zone_summary
+from db.seed_helper import load_seed_pois
 
 router = APIRouter(prefix="/api/trips", tags=["行程保存与多格式导出"])
 
@@ -28,16 +32,68 @@ async def _get_owned_trip(db: AsyncSession, trip_id: int, user_id: int) -> Trip:
     return trip
 
 
+def _nonnegative_money(value: Any) -> float:
+    try:
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return amount if isfinite(amount) and amount >= 0 else 0.0
+
+
 def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
     day_map: Dict[int, List[Dict[str, Any]]] = {}
     breakdown = {"scenic": 0.0, "food": 0.0, "hotel": 0.0, "transport": 0.0}
     total_cost = float(trip.estimated_cost)
+    metrics = dict(trip.metrics_json or {})
+    unknown_costs = metrics.pop("_unknownNodeCosts", {}) or {}
+    requested_times = metrics.pop("_requestedNodeTimes", {}) or {}
+    poi_catalog = {p["amap_poi_id"]: p["poiFacts"] for p in load_seed_pois()}
+    raw_budget = metrics.pop("_budgetSnapshot", None)
+    raw_legacy = metrics.pop("_legacyBudgetOrigin", None)
+    budget_context = {}
+    recorded_breakdown = None
+    recorded_people = None
+    try:
+        if raw_budget is not None:
+            budget = TripBudgetSnapshot.model_validate(raw_budget).model_dump()
+            proposed = budget.pop("breakdown")
+            if isclose(sum(proposed.values()), total_cost, rel_tol=0, abs_tol=0.02):
+                recorded_breakdown = proposed
+                budget_context = budget
+            if isinstance(raw_budget, dict) and "people" in raw_budget:
+                recorded_people = budget["people"]
+    except ValidationError:
+        pass
+    historical = recorded_breakdown is None
+    missing_routes = 0
+    unknown_places = []
+    ordered_nodes = sorted(nodes, key=lambda x: (x.day_index, x.sort_order))
 
-    for n in sorted(nodes, key=lambda x: (x.day_index, x.sort_order)):
+    for i, n in enumerate(ordered_nodes):
         cost = float(n.estimated_cost)
-        key = n.node_type.lower()
+        key = "food" if n.node_type.upper() in {"FOOD", "BREAKFAST"} else n.node_type.lower()
         if key in breakdown:
-            breakdown[key] += cost
+            breakdown[key] += max(_nonnegative_money(cost), _nonnegative_money(n.ticket_price))
+        route = dict(n.next_route_json) if isinstance(n.next_route_json, dict) else {}
+        breakdown["transport"] += _nonnegative_money(route.get("estimatedCost"))
+        if i + 1 < len(ordered_nodes) and ordered_nodes[i+1].day_index == n.day_index:
+            if route.get("estimatedCost") is None or (historical and not route.get("costStatus")
+                                                      and not _nonnegative_money(route.get("estimatedCost"))
+                                                      and route.get("mode") != "walking"):
+                missing_routes += 1
+                if route:
+                    route.update(estimatedCost=None, costStatus="unknown", costNote="本路段费用未记录，重算后可得到新估算")
+            elif route:
+                route.setdefault("costStatus", "free" if route.get("mode") == "walking" and route.get("estimatedCost") == 0
+                                 else "recorded")
+        missing = set(unknown_costs.get(f"{n.day_index}:{n.sort_order}", []))
+        if historical:
+            if key == "scenic" and not _nonnegative_money(n.ticket_price):
+                missing.add("ticket")
+            if not _nonnegative_money(cost):
+                missing.add("cost")
+        if missing:
+            unknown_places.append(n.name)
 
         day_map.setdefault(n.day_index, []).append(
             {
@@ -51,23 +107,39 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
                 "address": n.address,
                 "location": {"lng": float(n.lng), "lat": float(n.lat)},
                 "startTime": n.start_time,
+                "requestedStartTime": requested_times.get(f"{n.day_index}:{n.sort_order}"),
                 "visitDurationMin": n.visit_duration_min,
-                "ticketPrice": float(n.ticket_price),
-                "estimatedCost": cost,
+                "ticketPrice": None if "ticket" in missing else float(n.ticket_price),
+                "ticketCostStatus": "unknown" if "ticket" in missing else "recorded" if historical else None,
+                "estimatedCost": None if "cost" in missing else cost,
+                "poiFacts": poi_catalog.get(n.poi_id),
                 "guideText": n.guide_text,
                 "navUri": n.nav_uri or build_amap_marker_uri(float(n.lng), float(n.lat), n.name),
                 "bookingLinks": n.booking_links_json or build_ota_booking_links(n.name, n.node_type),
-                "nextRoute": n.next_route_json or None,
+                "nextRoute": route or None,
             }
         )
 
-    metrics = dict(trip.metrics_json or {})
     meal_breaks = metrics.pop("_dayMealBreaks", {})
     transport_mode = metrics.pop("_transportMode", "transit")
+    if recorded_breakdown is not None:
+        breakdown = recorded_breakdown
+    legacy = None
+    if raw_legacy:
+        try:
+            legacy = LegacyBudgetOrigin.model_validate(raw_legacy).model_dump()
+        except ValidationError:
+            pass
+    if historical and legacy is None:
+        legacy = {"recordedTotal": round(total_cost, 2),
+                  "recoveredSubtotal": round(sum(breakdown.values()), 2),
+                  "peopleUnknown": recorded_people is None}
+    if legacy is not None:
+        legacy["unmatchedAmount"] = round(legacy["recordedTotal"] - legacy["recoveredSubtotal"], 2)
     days_list = [
         {
             "dayIndex": day_idx,
-            "zoneSummary": f"Day {day_idx} 武汉片区游览",
+            "zoneSummary": build_zone_summary(day_map[day_idx]) if day_map.get(day_idx) else "暂无已确认地点",
             "dayColor": DAY_COLORS[(day_idx - 1) % len(DAY_COLORS)],
             "nodes": day_map.get(day_idx, []),
             "mealBreaks": meal_breaks.get(str(day_idx), []),
@@ -87,10 +159,16 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
         "savedMapSvg": trip.saved_map_svg,
         "optimizationMetrics": metrics,
         "budgetSummary": {
+            **budget_context,
             "totalBudget": total_budget,
             "estimatedTotalCost": round(total_cost, 2),
             "isOverBudget": total_cost > total_budget,
-            "breakdown": breakdown,
+            "breakdown": {key: round(amount, 2) for key, amount in breakdown.items()},
+            "legacyBudgetOrigin": legacy,
+            "budgetSource": "legacy_nodes" if historical else "saved_snapshot",
+            "unknownCostPlaces": list(dict.fromkeys(unknown_places)),
+            "missingTransportLegs": missing_routes,
+            "isCostComplete": not unknown_places and not missing_routes and not (legacy and legacy["unmatchedAmount"]),
         },
         "days": days_list,
     }
@@ -136,10 +214,27 @@ async def save_trip(
         total_budget=payload.totalBudget,
         estimated_cost=payload.estimatedCost,
         summary_text=payload.summaryText,
-        metrics_json={**payload.metrics, "_transportMode": payload.transportMode, "_dayMealBreaks": {
-            str(day): [meal.model_dump() for meal in meals]
-            for day, meals in payload.dayMealBreaks.items() if 1 <= day <= payload.daysCount
-        }},
+        metrics_json={
+            **payload.metrics,
+            "_transportMode": payload.transportMode,
+            "_budgetSnapshot": payload.budgetSnapshot.model_dump() if payload.budgetSnapshot else None,
+            "_legacyBudgetOrigin": payload.legacyBudgetOrigin.model_dump() if payload.legacyBudgetOrigin else None,
+            "_unknownNodeCosts": {
+                f"{node.dayIndex}:{node.sortOrder}": [
+                    name for name, value in (("ticket", node.ticketPrice), ("cost", node.estimatedCost))
+                    if value is None
+                ]
+                for node in payload.nodes if node.ticketPrice is None or node.estimatedCost is None
+            },
+            "_requestedNodeTimes": {
+                f"{node.dayIndex}:{node.sortOrder}": node.requestedStartTime
+                for node in payload.nodes if node.requestedStartTime
+            },
+            "_dayMealBreaks": {
+                str(day): [meal.model_dump() for meal in meals]
+                for day, meals in payload.dayMealBreaks.items() if 1 <= day <= payload.daysCount
+            },
+        },
         saved_map_svg=payload.savedMapSvg,
     )
     db.add(trip)
@@ -161,8 +256,8 @@ async def save_trip(
                 lat=item.lat,
                 start_time=item.startTime,
                 visit_duration_min=item.visitDurationMin,
-                ticket_price=item.ticketPrice,
-                estimated_cost=item.estimatedCost,
+                ticket_price=item.ticketPrice if item.ticketPrice is not None else 0,
+                estimated_cost=item.estimatedCost if item.estimatedCost is not None else 0,
                 guide_text=item.guideText,
                 nav_uri=item.navUri or build_amap_marker_uri(item.lng, item.lat, item.name),
                 booking_links_json=item.bookingLinks or build_ota_booking_links(item.name, item.nodeType),

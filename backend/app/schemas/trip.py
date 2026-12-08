@@ -13,16 +13,36 @@ class SaveNodeInput(BaseModel):
     name: str
     zoneCode: str = ""
     address: str = ""
-    lng: float
-    lat: float
+    lng: float = Field(ge=113.7, le=115.1)
+    lat: float = Field(ge=29.9, le=31.4)
     startTime: str = "09:00"
+    requestedStartTime: Optional[str] = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     visitDurationMin: int = 90
-    ticketPrice: float = 0.0
-    estimatedCost: float = 0.0
+    ticketPrice: float | None = 0.0
+    estimatedCost: float | None = 0.0
     guideText: str = ""
     navUri: str = ""
     bookingLinks: List[Dict[str, str]] = Field(default_factory=list)
     nextRoute: Dict[str, Any] = Field(default_factory=dict)
+
+
+class TripBudgetBreakdown(BaseModel):
+    scenic: float = Field(default=0, ge=0, allow_inf_nan=False)
+    food: float = Field(default=0, ge=0, allow_inf_nan=False)
+    hotel: float = Field(default=0, ge=0, allow_inf_nan=False)
+    transport: float = Field(default=0, ge=0, allow_inf_nan=False)
+
+
+class TripBudgetSnapshot(BaseModel):
+    breakdown: TripBudgetBreakdown
+    people: int = Field(default=1, ge=1)
+    hotelCostOutsideBudget: float = Field(default=0, ge=0, allow_inf_nan=False)
+
+
+class LegacyBudgetOrigin(BaseModel):
+    recordedTotal: float = Field(ge=0, allow_inf_nan=False)
+    recoveredSubtotal: float = Field(ge=0, allow_inf_nan=False)
+    peopleUnknown: bool = True
 
 
 class SaveTripRequest(BaseModel):
@@ -34,6 +54,8 @@ class SaveTripRequest(BaseModel):
     transportMode: Literal["transit", "driving", "walking"] = "transit"
     totalBudget: float = 2000.0
     estimatedCost: float = 0.0
+    budgetSnapshot: Optional[TripBudgetSnapshot] = None
+    legacyBudgetOrigin: Optional[LegacyBudgetOrigin] = None
     summaryText: str = ""
     metrics: Dict[str, Any] = Field(default_factory=dict)
     dayMealBreaks: Dict[int, List["MealBreakInput"]] = Field(default_factory=dict)

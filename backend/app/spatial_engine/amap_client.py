@@ -211,6 +211,7 @@ class AmapClient:
         cache_key = f"{path}:{sorted(params.items())}"
         cached = self._get_cache(cache_key)
         if cached is not None:
+            self.last_error = ""
             return cached
 
         await self._limiter.acquire()
@@ -218,15 +219,30 @@ class AmapClient:
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
                 resp = await client.get(f"{self.BASE_URL}{path}", params=query)
+                if resp.status_code == 429:
+                    self.last_error = "AMAP_RATE_LIMIT"
+                    return None
+                if resp.status_code != 200:
+                    self.last_error = "AMAP_AUTH" if resp.status_code in (401, 403) else "AMAP_SERVICE_UNAVAILABLE"
+                    return None
                 data = resp.json()
             if data.get("status") == "1":
                 self.last_error = ""
                 self._set_cache(cache_key, data)
                 return data
-            self.last_error = _as_text(data.get("info")) or "AMAP_EMPTY_RESPONSE"
-        except Exception as exc:  # 网络超时、DNS 失败等统一视为可降级错误
-            self.last_error = f"{type(exc).__name__}: {exc}"
-            return None
+            info = (_as_text(data.get("info")) or "").upper()
+            if any(word in info for word in ("LIMIT", "QUOTA", "OVER_QUERY")):
+                self.last_error = "AMAP_RATE_LIMIT"
+            elif any(word in info for word in ("KEY", "SIGNATURE", "PRIVILEGE", "NOT_ALLOWED")):
+                self.last_error = "AMAP_AUTH"
+            else:
+                self.last_error = "AMAP_NO_ROUTE"
+        except httpx.TimeoutException:
+            self.last_error = "AMAP_TIMEOUT"
+        except httpx.TransportError:
+            self.last_error = "AMAP_NETWORK"
+        except (ValueError, TypeError, AttributeError):
+            self.last_error = "AMAP_INVALID_RESPONSE"
         return None
 
     async def search_poi(self, keywords: str, city: str = "武汉", limit: int = 5) -> List[Dict[str, Any]]:

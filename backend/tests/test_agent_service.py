@@ -108,6 +108,11 @@ class TestSpatialAdapter(unittest.TestCase):
 
 
 class TestExtraction(unittest.TestCase):
+    def test_short_day_marker_and_chinese_clocks_do_not_leak(self):
+        mentions = extract_place_mentions("D1 上午九点半去黄鹤楼，再去昙华林；下午2：15到鄂省博。第2日 早上8点去东湖听涛")
+        self.assertEqual([(m.day_index, m.start_time) for m in mentions],
+                         [(1, "09:30"), (1, None), (1, "14:15"), (2, "08:00")])
+
     def test_longest_name_and_source_order(self):
         names = extract_alias_candidates_fallback("先看武大樱花，再去省博，最后黄鹤楼")
         self.assertEqual(names, ["武汉大学（樱花大道）", "湖北省博物馆", "黄鹤楼公园"])
@@ -312,6 +317,34 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TestLlmClient(unittest.IsolatedAsyncioTestCase):
+    async def test_classified_provider_failures_do_not_repeat_or_expose_diagnostics(self):
+        import httpx
+        from openai import APIConnectionError, APITimeoutError, AuthenticationError, RateLimitError
+
+        request = httpx.Request("POST", "https://example.invalid/")
+        settings = SimpleNamespace(LLM_API_KEY="test-key", LLM_BASE_URL="https://example.invalid/v1",
+                                   LLM_MODEL_NAME="test-model", LLM_TIMEOUT_SECONDS=25)
+        for failure, reason in [
+            (APIConnectionError(message="private diagnostics", request=request), "LLM_NETWORK"),
+            (APITimeoutError(request), "LLM_TIMEOUT"),
+            (AuthenticationError("private diagnostics", response=httpx.Response(401, request=request), body={}), "LLM_AUTH"),
+            (RateLimitError("private diagnostics", response=httpx.Response(429, request=request), body={}), "LLM_RATE_LIMIT"),
+        ]:
+            with self.subTest(reason=reason):
+                create = AsyncMock(side_effect=failure)
+                manager = AsyncMock()
+                manager.__aenter__.return_value = SimpleNamespace(
+                    chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+                with (
+                    patch("app.agent_service.llm_client.get_settings", return_value=settings),
+                    patch("openai.AsyncOpenAI", return_value=manager),
+                ):
+                    with self.assertRaises(LlmUnavailableError) as error:
+                        await LlmClient().complete_json("JSON", "测试")
+                self.assertEqual(error.exception.reason, reason)
+                self.assertNotIn("private", str(error.exception))
+                self.assertEqual(create.await_count, 1)
+
     async def test_configured_timeout_above_ten_seconds_reaches_sdk(self):
         settings = SimpleNamespace(LLM_API_KEY="test-key", LLM_BASE_URL="https://example.invalid/v1",
                                    LLM_MODEL_NAME="test-model", LLM_TIMEOUT_SECONDS=25)
@@ -374,6 +407,30 @@ class TestAiRouter(unittest.TestCase):
         response = self.client.post("/api/ai/generate-guide", json={"prompt": "武汉100天游"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["code"], 40001)
+
+    def test_direct_plan_returns_classified_fallback_and_local_points_on_rate_limit(self):
+        # A limit during intent parsing must not spend a second upstream request.
+        provider = FakeLlm([LlmUnavailableError("LLM_RATE_LIMIT")], configured=True)
+        with patch.object(service, "LlmClient", return_value=provider):
+            response = self.client.post("/api/ai/generate-guide", json={
+                "prompt": "武汉一天去黄鹤楼和省博", "planMode": "ai_direct",
+            }).json()
+        self.assertEqual(response["code"], 200)
+        data = response["data"]
+        self.assertEqual(data["effectivePlanMode"], "spatial_algo")
+        self.assertEqual(data["planFallbackReason"], "LLM_RATE_LIMIT")
+        self.assertTrue(any("限流" in warning for warning in data["warnings"]))
+        self.assertEqual({n["name"] for n in data["days"][0]["nodes"]}, {"黄鹤楼公园", "湖北省博物馆"})
+
+    def test_dated_plan_does_not_quote_a_past_year_free_ticket_as_current(self):
+        with patch.object(service.LlmClient, "is_configured", return_value=False):
+            response = self.client.post("/api/ai/generate-guide", json={
+                "prompt": "2027年1月2日，武汉一天去东湖听涛",
+            }).json()
+        self.assertEqual(response["code"], 200)
+        node = response["data"]["days"][0]["nodes"][0]
+        self.assertIsNone(node["ticketPrice"])
+        self.assertEqual(node["poiFacts"]["ticket"]["revisionStatus"], "expired")
 
     def test_overall_timeout_is_controlled_and_cancels_task(self):
         async def slow(**kwargs):

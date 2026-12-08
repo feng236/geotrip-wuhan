@@ -12,17 +12,26 @@ if str(_ROOT) not in sys.path:
 
 from db.coord_transform import haversine_km  # noqa: E402
 from db.seed_helper import load_seed_pois, load_seed_templates  # noqa: E402
+from db.poi_review import with_route_access  # noqa: E402
 from app.agent_service.planner_service import _assemble_formatted_days  # noqa: E402
+from app.core.deeplink import build_amap_marker_uri  # noqa: E402
 from app.database import get_db  # noqa: E402
 from app.schemas.common import ApiResponse  # noqa: E402
 from app.schemas.spatial import AmapRouteRequest, PlanRouteRequest  # noqa: E402
 from app.spatial_engine.amap_client import AmapClient  # noqa: E402
 from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
+from app.spatial_engine.transport_estimate import estimate_transport_cost  # noqa: E402
 from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg  # noqa: E402
 from app.spatial_engine.wuhan_geo import build_zone_summary, count_cross_river  # noqa: E402
 from app.spatial_engine.zone_service import find_nearby_food_postgis  # noqa: E402
 
 router = APIRouter(prefix="/api/spatial", tags=["数据集成·内置规划·高德路线"])
+
+
+def _use_catalog_entrances(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    catalog = {p["amap_poi_id"]: p["poiFacts"] for p in load_seed_pois()}
+    return [with_route_access(node, catalog[node["poiId"]]) if node.get("poiId") in catalog else node
+            for node in nodes]
 
 
 def _apply_zone_summary(assembled: Dict[str, Any]) -> None:
@@ -107,7 +116,7 @@ def _with_save_aliases(data: Dict[str, Any]) -> Dict[str, Any]:
 @router.post("/plan-route", response_model=ApiResponse[Dict[str, Any]])
 async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
     """内置多目标路径规划：综合距离、时间、成本与个人偏好权重 + 防跨江聚类 TSP."""
-    raw_pois = [p.model_dump() for p in payload.pois]
+    raw_pois = _use_catalog_entrances([p.model_dump() for p in payload.pois])
     planned = plan_multi_day_trip(
         raw_pois,
         days=payload.daysCount,
@@ -116,8 +125,9 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
         preferences=payload.preferences,
         max_budget=payload.maxBudget,
         max_daily_visit_min=payload.maxDailyVisitMin,
+        transport_mode=payload.transportMode,
     )
-    assembled = _assemble_formatted_days(planned["days"], transport_mode=payload.transportMode)
+    assembled = _assemble_formatted_days(planned["days"], transport_mode=payload.transportMode, reserve_lunch=True)
     _apply_zone_summary(assembled)
     svg_str = render_route_svg(assembled["days"], title=f"内置多目标优化 · 武汉 {len(assembled['days'])} 日游")
     data = _with_save_aliases(
@@ -130,8 +140,10 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
                 "totalBudget": payload.maxBudget,
                 "estimatedTotalCost": assembled["estimatedTotalCost"],
                 "isOverBudget": assembled["estimatedTotalCost"] > payload.maxBudget,
+                "overBudgetAmount": round(max(0, assembled["estimatedTotalCost"] - payload.maxBudget), 2),
                 "breakdown": assembled["breakdown"],
             },
+            "unscheduledPlaces": assembled["unscheduledPlaces"],
             "vectorMapSvg": svg_str,
         }
     )
@@ -145,7 +157,7 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
 async def amap_auto_route(payload: AmapRouteRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
     """接入高德地图 API 自动规划行动路线，返回真实道路 polyline 折线与耗时距离."""
     amap = AmapClient()
-    nodes = [n.model_dump() for n in payload.nodes]
+    nodes = _use_catalog_entrances([n.model_dump() for n in payload.nodes])
     speed_kmh = {"walking": 4.5, "transit": 24.0, "driving": 32.0}.get(payload.transportMode, 24.0)
 
     out_nodes: List[Dict[str, Any]] = []
@@ -159,6 +171,9 @@ async def amap_auto_route(payload: AmapRouteRequest, request: Request) -> ApiRes
         cur = dict(node)
         cur["sortOrder"] = i + 1
         cur["location"] = {"lng": node["lng"], "lat": node["lat"]}
+        access = (cur.get("poiFacts") or {}).get("access")
+        if access:
+            cur["navUri"] = build_amap_marker_uri(node["lng"], node["lat"], access["label"])
         if i < len(nodes) - 1:
             nxt = nodes[i + 1]
             # 真实高德路径规划：拿到道路折线、距离与耗时；失败时无缝降级为测地线估算
@@ -197,6 +212,11 @@ async def amap_auto_route(payload: AmapRouteRequest, request: Request) -> ApiRes
                 }
             total_distance_m += cur["nextRoute"]["distanceMeters"]
             total_duration_min += cur["nextRoute"]["durationMin"]
+            transit = cur["nextRoute"].get("transit") or {}
+            cur["nextRoute"].update(estimate_transport_cost(
+                payload.transportMode, cur["nextRoute"]["distanceMeters"], payload.people, transit.get("cost")
+            ))
+            cur["nextRoute"]["costPeople"] = payload.people
         out_nodes.append(cur)
 
     return ApiResponse(

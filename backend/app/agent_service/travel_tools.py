@@ -16,10 +16,9 @@ def base_name(name):
 
 def _seed_match(name, seeds):
     key = compact(normalize_wuhan_place_name(name))
-    for poi in seeds:
-        if key == compact(poi["name"]) or key == base_name(poi["name"]):
-            return dict(poi)
-    return None
+    exact = [poi for poi in seeds if key == compact(poi["name"])]
+    matches = exact or [poi for poi in seeds if key == base_name(poi["name"])]
+    return dict(matches[0]) if len(matches) == 1 else None
 
 
 def _external_match(name, candidates):
@@ -47,10 +46,10 @@ def _external_match(name, candidates):
         return None
     matches.sort(key=lambda item: -item[0])
     best = matches[0]
-    if len(matches) > 1 and matches[1][0] == best[0]:
-        # 同名异地地点保留待确认，不盲目取第一个。
-        if abs(best[2] - matches[1][2]) + abs(best[3] - matches[1][3]) > 0.005:
-            return None
+    if any(score == best[0] and abs(best[2] - lng) + abs(best[3] - lat) > 0.005
+           for score, _, lng, lat in matches[1:]):
+        # 地图接口可能先返回同一馆的相邻重复点，再返回另一处同名地点。
+        return None
     _, poi, lng, lat = best
     return {"name": poi["name"], "amap_poi_id": poi.get("id", ""), "lng": lng, "lat": lat,
             "address": poi.get("address", ""), "ticket_price": None, "avg_cost": None,
@@ -98,7 +97,8 @@ async def resolve_places(mentions):
             poi = dict(found) if found else None
         if not poi:
             unresolved.append({"rawName": mention.raw_name, "name": mention.name,
-                               "dayIndex": mention.day_index, "reason": "未取得唯一、有效的武汉地点坐标"})
+                               "dayIndex": mention.day_index,
+                               "reason": "未取得唯一、有效的武汉地点坐标，可补充分馆、区名或街道地址"})
             continue
         identifier = poi.get("amap_poi_id") or "local:" + poi["name"]
         key = (identifier, mention.day_index)

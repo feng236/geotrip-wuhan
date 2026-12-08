@@ -19,6 +19,7 @@ if str(_ROOT) not in sys.path:
 
 from db.coord_transform import haversine_km  # noqa: E402
 from app.spatial_engine.metrics import build_optimization_metrics, split_naive_days  # noqa: E402
+from app.spatial_engine.transport_estimate import estimate_transport_cost  # noqa: E402
 from app.spatial_engine.wuhan_geo import infer_wuhan_zone_fallback  # noqa: E402
 
 
@@ -202,6 +203,9 @@ def plan_multi_day_trip(
     max_budget: float = 2000.0,
     max_daily_visit_min: int = 540,
     mount_meals: bool = True,
+    transport_mode: str = "transit",
+    people: int = 1,
+    include_hotel_in_budget: bool = True,
 ) -> Dict[str, Any]:
     """多目标规划：四维打分 + 单日时间/总预算约束选点 + 聚类分天 + 单日 TSP.
 
@@ -225,7 +229,9 @@ def plan_multi_day_trip(
     # 2. 单日时长配额
     day_cap = _cap_per_day(enriched_pool, max_daily_visit_min)
     kept, ticket_used, ticket_budget = _select_within_budget(
-        enriched_pool, days, day_cap, max_budget, breakfast_pool, food_pool, hotel_pool
+        enriched_pool, days, day_cap, max_budget, breakfast_pool, food_pool, hotel_pool,
+        people=people, transport_mode=transport_mode, include_hotel=include_hotel_in_budget,
+        mount_meals=mount_meals,
     )
     if not kept:
         kept = enriched_pool[: max(days, 1)]
@@ -242,20 +248,18 @@ def plan_multi_day_trip(
         penalty_matrix = _build_distance_matrix(
             selected, avoid_cross_river=avoid_cross_river, cross_river_penalty_km=effective_penalty
         )
-        raw_matrix = _build_distance_matrix(
-            selected, avoid_cross_river=False, cross_river_penalty_km=0.0
-        )
         clusters = _agglomerative_cluster(penalty_matrix, min(days, len(selected)))
         clusters = _balance_clusters(clusters, penalty_matrix, len(selected))
         clusters = _enforce_daily_cap(clusters, days, day_cap, selected)
 
         ordered: List[List[Dict[str, Any]]] = []
         for cluster in clusters:
-            ordered.append([selected[i] for i in solve_day_tsp(cluster, raw_matrix)])
+            ordered.append([selected[i] for i in solve_day_tsp(cluster, penalty_matrix)])
         ordered = [d for d in ordered if d]
         ordered.sort(key=lambda nodes: (nodes[0]["riverBank"], nodes[0]["lng"]))
 
-        meals_est = _estimate_fixed_cost(len(ordered), breakfast_pool, food_pool, None)
+        meals_est = _estimate_fixed_cost(len(ordered), breakfast_pool, food_pool, None,
+                                         people=people, transport_mode=transport_mode, mount_meals=mount_meals)
         hotel_pick = _pick_hotel(
             hotel_pool,
             ordered,
@@ -279,7 +283,8 @@ def plan_multi_day_trip(
             "days": mounted,
             "ordered_days": ordered,
             "hotel": hotel_pick,
-            "cost": _trip_cost(mounted),
+            "cost": _trip_cost(mounted, transport_mode=transport_mode, people=people,
+                               include_hotel=include_hotel_in_budget),
         }
 
     # 4. 预算修复循环：超标则淘汰「分数低且开销高」的景点，直到达标或只剩每天一个点
@@ -290,10 +295,8 @@ def plan_multi_day_trip(
             p for p in kept
             if _ticket_price(p) > 0 or _node_cost(p) > 0
         ]
-        if not costly:
-            break
         drop = min(
-            costly,
+            costly or kept,
             key=lambda p: (
                 float(p.get("compositeScore", 0.0)),
                 -(_ticket_price(p) + _node_cost(p)),
@@ -320,7 +323,9 @@ def plan_multi_day_trip(
         ),
     )
 
-    fixed = _estimate_fixed_cost(len(ordered_days), breakfast_pool, food_pool, hotel)
+    fixed = _estimate_fixed_cost(len(ordered_days), breakfast_pool, food_pool, hotel,
+                                 people=people, transport_mode=transport_mode, mount_meals=mount_meals,
+                                 include_hotel=include_hotel_in_budget)
     estimated_total = cost["total"]
     over = round(max(0.0, estimated_total - float(max_budget)), 2)
 
@@ -343,7 +348,7 @@ def plan_multi_day_trip(
             "budgetAdvice": (
                 ""
                 if over <= 0
-                else f"预算不足约 {over:.0f} 元，已自动降级；可减少 1 晚住宿或把预算提高到 {estimated_total:.0f} 元"
+                else f"已知费用超预算约 {over:.2f} 元。可减少收费景点、调整出行方式或提高预算。"
             ),
             "hotel": (hotel or {}).get("name", ""),
             "mealNodeCount": cost["mealNodeCount"],
@@ -371,6 +376,9 @@ def _kind(node: Dict[str, Any]) -> str:
 
 
 def _ticket_price(node: Dict[str, Any]) -> float:
+    evidence = (node.get("poiFacts") or {}).get("ticket") or {}
+    if evidence.get("status") in {"verified", "free", "reference", "not_applicable", "unknown"}:
+        return float(evidence.get("amount") or 0.0)
     return float(node.get("ticketPrice", node.get("ticket_price", 0.0)) or 0.0)
 
 
@@ -379,7 +387,12 @@ def _visit_minutes(node: Dict[str, Any]) -> int:
 
 
 def _node_cost(node: Dict[str, Any]) -> float:
-    return float(node.get("avg_cost", node.get("estimatedCost", 0.0)) or 0.0)
+    estimate = float(node.get("avg_cost", node.get("estimatedCost", 0.0)) or 0.0)
+    evidence = (node.get("poiFacts") or {}).get("ticket") or {}
+    recorded_ticket = float(node.get("ticket_price", node.get("ticketPrice", 0.0)) or 0.0)
+    if evidence.get("status") in {"verified", "free", "reference"} and math.isclose(estimate, recorded_ticket):
+        return _ticket_price(node)
+    return estimate
 
 
 def _split_kinds(
@@ -448,24 +461,28 @@ def _select_within_budget(
     breakfasts: List[Dict[str, Any]],
     foods: List[Dict[str, Any]],
     hotels: List[Dict[str, Any]],
+    *, people: int = 1, transport_mode: str = "transit", include_hotel: bool = True,
+    mount_meals: bool = True,
 ) -> Tuple[List[Dict[str, Any]], float, float]:
     """预算与配额双重裁剪：先按天数×每日配额截断，再按「预算-刚性开销」保留门票可承受的点."""
     quota = max(days * day_cap, days)
-    fixed = _estimate_fixed_cost(days, breakfasts, foods, _pick_hotel(hotels, [], days))
+    fixed = _estimate_fixed_cost(days, breakfasts, foods, _pick_hotel(hotels, [], days),
+                                 people=people, transport_mode=transport_mode, include_hotel=include_hotel,
+                                 mount_meals=mount_meals)
     ticket_budget = max(float(max_budget) - fixed["mealTotal"] - fixed["hotelTotal"]
                         - fixed["transportTotal"], 0.0)
 
     kept: List[Dict[str, Any]] = []
     spent = 0.0
     for poi in ranked[:quota]:
-        price = _ticket_price(poi)
+        price = _ticket_price(poi) * people
         if price <= 0 or spent + price <= ticket_budget:
             kept.append(poi)
             spent += price
     # 预算过紧时保证每天至少一个点
     if len(kept) < days:
         kept = ranked[:days]
-        spent = sum(_ticket_price(p) for p in kept)
+        spent = sum(_ticket_price(p) * people for p in kept)
     return kept, spent, round(ticket_budget, 2)
 
 
@@ -498,11 +515,13 @@ def _estimate_fixed_cost(
     breakfasts: List[Dict[str, Any]],
     foods: List[Dict[str, Any]],
     hotel: Optional[Dict[str, Any]],
+    *, people: int = 1, transport_mode: str = "transit", include_hotel: bool = True,
+    mount_meals: bool = True,
 ) -> Dict[str, float]:
     """门票之外的刚性开销估算：每天两餐 + 住宿(按夜) + 市内交通."""
     breakfast_unit = _median([_node_cost(b) for b in breakfasts], DEFAULT_BREAKFAST_COST)
     lunch_unit = _median([_node_cost(f) for f in foods], DEFAULT_LUNCH_COST)
-    meal_per_day = breakfast_unit + lunch_unit
+    meal_per_day = (breakfast_unit + lunch_unit) * people if mount_meals else 0
     hotel_unit = _node_cost(hotel) if hotel else DEFAULT_HOTEL_COST
     nights = max(days - 1, 0)
     return {
@@ -510,38 +529,51 @@ def _estimate_fixed_cost(
         "mealTotal": round(meal_per_day * days, 2),
         "hotelPerNight": round(hotel_unit, 2),
         "hotelNights": nights,
-        "hotelTotal": round(hotel_unit * nights, 2),
-        "transportTotal": round(DEFAULT_DAILY_TRANSPORT_COST * days, 2),
+        "hotelTotal": round(hotel_unit * nights * math.ceil(people / 2), 2) if include_hotel else 0,
+        "transportTotal": _estimated_daily_transport(transport_mode, days, people),
     }
+
+
+def _estimated_daily_transport(mode, days, people):
+    if mode == "walking":
+        return 0.0
+    # Use a representative two short rides until the exact route is assembled.
+    return round(estimate_transport_cost(mode, 5000, people)["estimatedCost"] * 2 * days, 2)
 
 
 def _trip_cost(
     days: List[List[Dict[str, Any]]],
     road_factor: float = 1.35,
-    cost_per_km: float = 1.2,
+    *, transport_mode: str = "transit", people: int = 1, include_hotel: bool = True,
 ) -> Dict[str, Any]:
     """按与组装层一致的口径核算行程成本：门票 + 餐饮 + 住宿 + 市内交通."""
     breakdown = {"scenic": 0.0, "food": 0.0, "hotel": 0.0, "transport": 0.0}
     meal_nodes = 0
+    charged_hotels = set()
     for day in days:
         for idx, node in enumerate(day):
             kind = _kind(node)
             ticket = _ticket_price(node)
             est = _node_cost(node) or ticket
-            if kind == "FOOD":
-                breakdown["food"] += est
+            if kind in {"FOOD", "BREAKFAST"}:
+                breakdown["food"] += est * people
                 meal_nodes += 1
             elif kind == "HOTEL":
-                breakdown["hotel"] += est
+                key = node.get("poiId") or node.get("amap_poi_id") or node.get("name")
+                if include_hotel and key not in charged_hotels:
+                    breakdown["hotel"] += est * math.ceil(people / 2) * max(0, len(days) - 1)
+                    charged_hotels.add(key)
             else:
-                breakdown["scenic"] += max(ticket, est)
+                breakdown["scenic"] += max(ticket, est) * people
             if idx < len(day) - 1:
                 nxt = day[idx + 1]
                 dist = haversine_km(
                     float(node["lng"]), float(node["lat"]),
                     float(nxt["lng"]), float(nxt["lat"]),
                 ) * road_factor
-                breakdown["transport"] += round(dist * cost_per_km, 1)
+                breakdown["transport"] += estimate_transport_cost(
+                    transport_mode, dist * 1000, people
+                )["estimatedCost"]
     return {
         "breakdown": {k: round(v, 2) for k, v in breakdown.items()},
         "total": round(sum(breakdown.values()), 2),

@@ -8,7 +8,27 @@ from app.config import get_settings
 
 
 class LlmUnavailableError(RuntimeError):
-    pass
+    MESSAGES = {
+        "LLM_RATE_LIMIT": "模型服务限流或额度不足",
+        "LLM_AUTH": "模型服务鉴权失败",
+        "LLM_NETWORK": "后端无法连接模型服务",
+        "LLM_TIMEOUT": "模型服务响应超时",
+        "LLM_SERVICE_UNAVAILABLE": "模型服务暂不可用",
+        "LLM_INVALID_RESPONSE": "模型未返回通过校验的结果",
+        "LLM_NOT_CONFIGURED": "未配置模型服务",
+    }
+
+    def __init__(self, reason="LLM_INVALID_RESPONSE"):
+        self.reason = reason if reason in self.MESSAGES else "LLM_INVALID_RESPONSE"
+        super().__init__(self.MESSAGES[self.reason])
+
+
+def llm_failure_reason(error) -> str:
+    return error.reason if isinstance(error, LlmUnavailableError) else "LLM_INVALID_RESPONSE"
+
+
+def llm_failure_label(error) -> str:
+    return LlmUnavailableError.MESSAGES[llm_failure_reason(error)]
 
 
 class LlmClient:
@@ -25,10 +45,13 @@ class LlmClient:
 
     async def complete_json(self, system_prompt: str, user_prompt: str,
                             *, validator: Optional[Callable] = None) -> Dict[str, Any]:
-        from openai import AsyncOpenAI, OpenAIError
+        from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI, OpenAIError
+        if not self.is_configured():
+            raise LlmUnavailableError("LLM_NOT_CONFIGURED")
         deadline = time.monotonic() + self.timeout
         messages = [{"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}]
+        reason = "LLM_TIMEOUT"
         for attempt in range(2):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -49,11 +72,28 @@ class LlmClient:
                 if validator:
                     validator(data)
                 return data
-            except (ValueError, IndexError, OpenAIError, TimeoutError):
+            except (APITimeoutError, TimeoutError):
+                reason = "LLM_TIMEOUT"
+                break
+            except APIConnectionError:
+                reason = "LLM_NETWORK"
+                break
+            except APIStatusError as error:
+                if error.status_code in (401, 403, 429):
+                    reason = "LLM_RATE_LIMIT" if error.status_code == 429 else "LLM_AUTH"
+                    break
+                reason = "LLM_SERVICE_UNAVAILABLE"
+                if error.status_code < 500:
+                    break
+            except OpenAIError:
+                reason = "LLM_SERVICE_UNAVAILABLE"
+                break
+            except (ValueError, TypeError, IndexError, AttributeError):
+                reason = "LLM_INVALID_RESPONSE"
                 if attempt == 0:
                     messages.append({"role": "user", "content":
                         "上次响应未通过结构校验。请严格按要求只输出合法JSON对象，字段类型和取值必须符合约束。"})
-        raise LlmUnavailableError("大模型超时或结构化校验失败，已停止重试")
+        raise LlmUnavailableError(reason)
 
     async def generate_ai_poster_url(self, title: str, highlights: List[str]) -> Optional[str]:
         """AI绘图扩展位；默认交付内置SVG，不虚构图片URL。"""

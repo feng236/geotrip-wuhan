@@ -121,6 +121,7 @@ def build_wuhan_vector_geojson(pois: List[Dict[str, Any]]) -> Dict[str, Any]:
                     "guideText": p.get("guide_text") or p.get("guideText", ""),
                     "rating": float(p.get("rating", 4.6)),
                     "tags": p.get("tags", []),
+                    "poiFacts": p.get("poiFacts"),
                 },
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
             }

@@ -6,6 +6,28 @@ from typing import Any, Dict
 from app.spatial_engine.vector_map import render_route_svg
 
 
+def _budget_lines(trip_data: Dict[str, Any]) -> list[tuple[str, Any]]:
+    budget = trip_data.get("budgetSummary") or {}
+    labels = {"scenic": "游览（门票与点位参考消费）", "food": "餐饮", "hotel": "住宿", "transport": "交通"}
+    rows = [("预算上限(元)", budget.get("totalBudget", "")),
+            ("存档估算总额(元)", budget.get("estimatedTotalCost", ""))]
+    rows.extend((f"{label}已知分项(元)", budget.get("breakdown", {}).get(key, ""))
+                for key, label in labels.items())
+    legacy = budget.get("legacyBudgetOrigin")
+    if legacy:
+        rows.extend([
+            ("原存档总额(元)", legacy["recordedTotal"]),
+            ("原分项可还原合计(元)", legacy["recoveredSubtotal"]),
+            ("未对齐金额(原存档总额减原分项，元)", legacy["unmatchedAmount"]),
+            ("原出行人数", "未记录" if legacy["peopleUnknown"] else "已记录"),
+        ])
+    if budget.get("missingTransportLegs"):
+        rows.append(("未记录交通费的路段数", budget["missingTransportLegs"]))
+    if budget.get("unknownCostPlaces"):
+        rows.append(("费用待核实地点", "、".join(budget["unknownCostPlaces"])))
+    return rows
+
+
 def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
     """导出结构化单表 Excel (.xlsx) 行程计划表（含门票费、游览时长、攻略建议与高德链接）."""
     from openpyxl import Workbook
@@ -18,7 +40,7 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
     headers = [
         "天数", "序号", "开始时间", "类型", "景点/地点名称", "所属片区",
         "门票费(元)", "预计游览时长(分)", "预估消费(元)", "攻略建议文字",
-        "交通方式", "下站耗时(分)", "高德导航链接",
+        "交通方式", "下站耗时(分)", "高德导航链接", "到下站交通费(元)", "交通费用口径",
     ]
     ws.append(headers)
     ws.freeze_panes = "A2"
@@ -41,23 +63,33 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
                 node.get("nodeType", "SCENIC"),
                 node.get("name", ""),
                 node.get("zoneCode", ""),
-                node.get("ticketPrice", 0),
+                node.get("ticketPrice") if node.get("ticketPrice") is not None else "待核实",
                 node.get("visitDurationMin", 90),
-                node.get("estimatedCost", 0),
+                node.get("estimatedCost") if node.get("estimatedCost") is not None else "待核实",
                 node.get("guideText", ""),
                 nxt.get("mode", "-"),
                 nxt.get("durationMin", 0),
                 node.get("navUri", ""),
+                (nxt["estimatedCost"] if nxt.get("estimatedCost") is not None else "待核实") if nxt else "",
+                nxt.get("costNote") or ("存档金额" if nxt.get("costStatus") == "recorded" else ""),
             ])
 
     ws.column_dimensions["E"].width = 28
     ws.column_dimensions["J"].width = 46
     ws.column_dimensions["M"].width = 42
+    wb.create_sheet("预算与费用来源")
+    for label, value in _budget_lines(trip_data):
+        wb["预算与费用来源"].append([label, value])
 
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)
     return buf
+
+
+def _ticket_text(node: Dict[str, Any]) -> str:
+    value = node.get("ticketPrice")
+    return "待核实" if value is None else f"{value}元"
 
 
 def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
@@ -77,13 +109,16 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
     if trip_data.get("summaryText"):
         lines.append("\n【AI 攻略总览】")
         lines.append(trip_data["summaryText"])
+    if trip_data.get("budgetSummary"):
+        lines.append("\n【预算与费用来源】")
+        lines.extend(f"{label}：{value}" for label, value in _budget_lines(trip_data))
 
     for day in trip_data.get("days", []):
         lines.append(f"\n--- Day {day.get('dayIndex')} ({day.get('zoneSummary', '')}) ---")
         for node in day.get("nodes", []):
             lines.append(
                 f"{node.get('sortOrder')}. [{node.get('startTime')}] {node.get('name')} "
-                f"| 门票: {node.get('ticketPrice', 0)}元 | 时长: {node.get('visitDurationMin', 90)}分钟"
+                f"| 门票: {_ticket_text(node)} | 时长: {node.get('visitDurationMin', 90)}分钟"
             )
             if node.get("guideText"):
                 lines.append(f"   攻略建议：{node['guideText']}")
