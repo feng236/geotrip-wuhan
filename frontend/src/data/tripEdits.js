@@ -1,3 +1,8 @@
+import { inWuhanBounds, nodePosition } from './wuhanScenicCards.js'
+
+export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+export const HHMM_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+
 export function rebuildEditedDay(previous, next) {
   // A route belongs to an ordered pair, not to its departure node alone.
   const routeByPair = new Map(previous.slice(0, -1).map((from, i) => [from, {
@@ -119,7 +124,8 @@ export function computeBudgetSummary(days, previous = {}) {
   const hotels = new Set()
   const unknownCostPlaces = new Set()
   let missingTransportLegs = 0
-  const prev = previous || {}
+  const { hasOrigin = false, ...cleanPrev } = previous || {}
+  const prev = cleanPrev
   const people = Math.max(1, Number(prev.people ?? 1) || 1)
   const safeDays = Array.isArray(days) ? days : []
   const hasCustomNights =
@@ -134,6 +140,12 @@ export function computeBudgetSummary(days, previous = {}) {
 
   safeDays.forEach((d) => {
     const nodes = d?.nodes || []
+    if (d?.originRoute && nodes.length > 0) {
+      if (d.originRoute.estimatedCost == null) missingTransportLegs++
+      else breakdown.transport += Number(d.originRoute.estimatedCost) || 0
+    } else if (d?.dayIndex === 1 && nodes.length > 0 && hasOrigin) {
+      missingTransportLegs++
+    }
     nodes.forEach((n, i) => {
       const nodeType = String(n?.nodeType || 'SCENIC').toUpperCase()
       const isWaypoint = ['ORIGIN', 'TRANSIT', 'CUSTOM'].includes(nodeType)
@@ -263,4 +275,205 @@ export function swapExpansionMap(manual, fromIdx, toIdx) {
   if (fromVal === undefined) delete next[toIdx]
   else next[toIdx] = fromVal
   return next
+}
+
+const round2 = (v) => Math.round(v * 100) / 100
+const round6 = (v) => Math.round(v * 1000000) / 1000000
+
+function calcHaversineKm(lng1, lat1, lng2, lat2) {
+  const toRad = (deg) => (deg * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const sinLat = Math.sin(dLat / 2)
+  const sinLng = Math.sin(dLng / 2)
+  const a = sinLat * sinLat + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * sinLng * sinLng
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)))
+}
+
+export function chinaTodayIso() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date())
+    const y = parts.find((p) => p.type === 'year')?.value
+    const m = parts.find((p) => p.type === 'month')?.value
+    const d = parts.find((p) => p.type === 'day')?.value
+    if (y && m && d) return `${y}-${m}-${d}`
+  } catch {
+    // 降级本地时钟
+  }
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export function resolveTripStartDate(data, fallbackDate = '') {
+  const candidates = [
+    data?.startDate,
+    data?.parsedIntent?.start_date,
+    data?.optimizationMetrics?._startDate,
+    data?.optimizationMetrics?._planningContext?.startDate,
+    data?.days?.[0]?.date,
+    fallbackDate,
+  ]
+  for (const cand of candidates) {
+    const clean = String(cand || '').trim()
+    if (ISO_DATE_RE.test(clean) && formatDayDate(clean, 1)) {
+      return clean
+    }
+  }
+  return ''
+}
+
+export function normalizeOrigin(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const name = String(raw.name || '').trim().slice(0, 100)
+  const lng = Number(raw.lng ?? raw.location?.lng)
+  const lat = Number(raw.lat ?? raw.location?.lat)
+  if (!name || !inWuhanBounds(lng, lat)) return null
+  const dep = String(raw.departureTime || '').trim()
+  return {
+    name,
+    lng: round6(lng),
+    lat: round6(lat),
+    departureTime: HHMM_RE.test(dep) ? dep : '08:00',
+  }
+}
+
+export function getTripOrigin(trip) {
+  return (
+    normalizeOrigin(trip?.parsedIntent?.origin) ||
+    normalizeOrigin(trip?.optimizationMetrics?._planningContext?.origin)
+  )
+}
+
+export function preservePlanningMetrics(metrics) {
+  if (!metrics || typeof metrics !== 'object') return {}
+  const preserved = {}
+  if (typeof metrics._startDate === 'string' && metrics._startDate) {
+    preserved._startDate = metrics._startDate
+  }
+  if (metrics._planningContext && typeof metrics._planningContext === 'object') {
+    preserved._planningContext = JSON.parse(JSON.stringify(metrics._planningContext))
+  }
+  return preserved
+}
+
+export function buildFirstStopSignature(node) {
+  const pos = nodePosition(node)
+  const startTime = String(node?.startTime || '').trim()
+  if (!pos || !HHMM_RE.test(startTime)) return null
+  return {
+    poiId: String(node?.poiId || ''),
+    name: String(node?.name || ''),
+    lng: round6(pos[0]),
+    lat: round6(pos[1]),
+    startTime,
+  }
+}
+
+export function estimateOriginLeg(origin, destinationNode, transportMode = 'transit', people = 1) {
+  const validOrigin = normalizeOrigin(origin)
+  const destPos = nodePosition(destinationNode)
+  if (!validOrigin || !destPos) return null
+  const mode = ['transit', 'driving', 'walking'].includes(transportMode) ? transportMode : 'transit'
+  const pax = Math.max(1, Math.min(30, Math.round(Number(people) || 1)))
+  const kmRaw = calcHaversineKm(validOrigin.lng, validOrigin.lat, destPos[0], destPos[1])
+  const distanceMeters = Math.round(kmRaw * 1350)
+  const km = distanceMeters / 1000
+  const sameLocation = distanceMeters < 1
+  const speed = { walking: 4.5, transit: 24.0, driving: 32.0 }[mode]
+  const durationMin = sameLocation ? 0 : Math.max(1, Math.ceil((km / speed) * 60))
+
+  let costFields
+  if (mode === 'walking' || km === 0) {
+    costFields = { estimatedCost: 0, costStatus: 'free', costNote: '步行无交通票价' }
+  } else if (mode === 'transit') {
+    const unit = 2 + Math.ceil(Math.max(0, km - 4) / 6)
+    costFields = {
+      estimatedCost: round2(unit * pax),
+      costStatus: 'estimate',
+      costNote: '无方案票价，按距离分档估算公交费用，不代表实际票价',
+    }
+  } else {
+    const vehicles = Math.ceil(pax / 4)
+    const fare = 10 + Math.max(0, km - 3) * 2
+    costFields = {
+      estimatedCost: round2(fare * vehicles),
+      costStatus: 'estimate',
+      costNote: `按 ${vehicles} 辆车的打车参考模型估算，不含停车、过路费或临时溢价`,
+    }
+  }
+
+  return {
+    mode,
+    source: sameLocation ? 'same_location' : 'estimate',
+    distanceMeters,
+    durationMin,
+    polyline: `${validOrigin.lng},${validOrigin.lat};${destPos[0]},${destPos[1]}`,
+    ...costFields,
+  }
+}
+
+export function syncPlanningContextOriginRoute(trip) {
+  if (!trip || typeof trip !== 'object') return { valid: false, invalidated: false }
+  const day1 = (trip.days || []).find((d) => d.dayIndex === 1)
+  const metrics = trip.optimizationMetrics
+  const ctx = metrics && typeof metrics === 'object' ? metrics._planningContext : null
+  const origin = getTripOrigin(trip)
+  const mode = trip.transportMode || 'transit'
+
+  if (!origin) {
+    if (day1?.originRoute) day1.originRoute = null
+    return { valid: false, invalidated: false }
+  }
+
+  if (!day1 || !(day1.nodes?.length)) {
+    const hadRoute = Boolean(day1?.originRoute || ctx?.originRoute)
+    if (day1) day1.originRoute = null
+    if (ctx && typeof ctx === 'object') ctx.originRoute = null
+    return { valid: false, invalidated: hadRoute }
+  }
+
+  if (ctx && typeof ctx === 'object') {
+    const curFirst = buildFirstStopSignature(day1.nodes[0])
+    const prevFirst = ctx.firstStop
+    const firstMatch = Boolean(
+      curFirst &&
+      prevFirst &&
+      String(curFirst.poiId || '') === String(prevFirst.poiId || '') &&
+      String(curFirst.name || '') === String(prevFirst.name || '') &&
+      Math.abs(Number(curFirst.lng) - Number(prevFirst.lng)) < 1e-6 &&
+      Math.abs(Number(curFirst.lat) - Number(prevFirst.lat)) < 1e-6 &&
+      curFirst.startTime === prevFirst.startTime
+    )
+    const curPeople = Math.max(1, Math.round(Number(trip.budgetSummary?.people ?? ctx.people) || 1))
+    const peopleMatch = Number(ctx.people) === curPeople
+    const modeMatch = ctx.transportMode === mode
+    const curStartDate = String(trip.startDate || day1.date || '')
+    const dateMatch = String(ctx.startDate || '') === curStartDate
+    const route = day1.originRoute || ctx.originRoute
+    const routeMatch = Boolean(route && typeof route === 'object' && route.mode === mode)
+
+    if (firstMatch && peopleMatch && modeMatch && dateMatch && routeMatch) {
+      day1.originRoute = route
+      ctx.originRoute = route
+      return { valid: true, invalidated: false }
+    }
+    const hadRoute = Boolean(day1.originRoute || ctx.originRoute)
+    day1.originRoute = null
+    ctx.originRoute = null
+    return { valid: false, invalidated: hadRoute }
+  }
+
+  if (day1.originRoute && day1.originRoute.mode !== mode) {
+    day1.originRoute = null
+    return { valid: false, invalidated: true }
+  }
+  return { valid: Boolean(day1.originRoute), invalidated: false }
 }

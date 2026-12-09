@@ -21,9 +21,62 @@
       </label>
       <label for="trip-people">
         <span>出行人数</span>
-        <input id="trip-people" v-model.number="people" type="number" min="1" max="30" step="1" />
+        <input id="trip-people" v-model.number="people" type="number" min="1" max="30" step="1" placeholder="留空按文案（默认1人）" />
       </label>
-      <small>填写总预算、出发日期与人数后将自动应用到行程排程与费用计算。</small>
+
+      <div class="origin-setting-block">
+        <div class="origin-setting-head">
+          <span>首日出发起点（选填）</span>
+          <div class="origin-quick-btns">
+            <button type="button" class="origin-mini-btn" :disabled="locatingOrigin" @click="locateOrigin">
+              {{ locatingOrigin ? '定位中...' : '📍 我的位置' }}
+            </button>
+            <button type="button" class="origin-mini-btn pick" @click="pickOriginOnMap">
+              🎯 地图选点
+            </button>
+          </div>
+        </div>
+        <select id="trip-origin-hub" aria-label="选择首日出发起点" :value="originSelectKey" @change="onSelectOriginHub($event.target.value)">
+          <option value="">不指定起点</option>
+          <option v-if="originSelectKey === '__custom__'" value="__custom__">
+            📌 已选点：{{ originForm.name || '自定义起点' }}
+          </option>
+          <optgroup label="机场 · 火车站">
+            <option v-for="hub in originHubsByCat.hub" :key="hub.poiId" :value="hub.poiId">
+              {{ hub.name }}（{{ hub.lines }}）
+            </option>
+          </optgroup>
+          <optgroup label="核心地铁换乘站">
+            <option v-for="hub in originHubsByCat.metro" :key="hub.poiId" :value="hub.poiId">
+              {{ hub.name }}（{{ hub.lines }}）
+            </option>
+          </optgroup>
+          <optgroup label="轮渡码头">
+            <option v-for="hub in originHubsByCat.ferry" :key="hub.poiId" :value="hub.poiId">
+              {{ hub.name }}（{{ hub.lines }}）
+            </option>
+          </optgroup>
+        </select>
+
+        <div v-if="originForm.lng != null && originForm.lat != null" class="origin-detail-row">
+          <input
+            v-model="originForm.name"
+            type="text"
+            class="origin-name-input"
+            maxlength="100"
+            placeholder="起点名称"
+            aria-label="出发起点名称"
+          />
+          <label class="origin-time-label" title="首日出发时间">
+            <span>出发</span>
+            <input v-model="originForm.departureTime" type="time" aria-label="首日出发时间" />
+          </label>
+          <span class="origin-coord px-mono">{{ Number(originForm.lng).toFixed(4) }},{{ Number(originForm.lat).toFixed(4) }}</span>
+          <button type="button" class="origin-clear-btn" @click="clearOriginSelection">清除</button>
+        </div>
+      </div>
+
+      <small>预算、日期、人数与起点均可选填；留空时优先按文案语义解析（日期默认当天）。</small>
     </div>
     <!-- 卡片 1：一句话生成攻略（天空蓝顶标） -->
     <div class="px-card-sm panel-box">
@@ -97,14 +150,18 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
+import { useMapStore } from '../../stores/mapStore'
 import { formatApiError } from '../../api/http'
+import { HHMM_RE, getTripOrigin } from '../../data/tripEdits'
+import { WUHAN_TRANSIT_HUBS, getUserBrowserPosition } from '../../data/wuhanPlaces'
 
 const emit = defineEmits(['generated'])
 
 const tripStore = useTripStore()
+const mapStore = useMapStore()
 const feedback = ref('')
 
 const presets = [
@@ -117,14 +174,117 @@ const prompt = ref('武汉3天、带父母、预算2000、想吃地道过早')
 const totalBudget = ref('')
 const transportMode = ref('')
 const startDate = ref(tripStore.currentTrip.startDate || '')
-const people = ref(Number(tripStore.currentTrip.budgetSummary?.people || 1))
+const people = ref(tripStore.currentTrip.parsedIntent?.people ? Number(tripStore.currentTrip.parsedIntent.people) : '')
+
+const locatingOrigin = ref(false)
+const originSelectKey = ref('')
+const originForm = reactive({
+  name: '',
+  lng: null,
+  lat: null,
+  departureTime: '08:00',
+})
+const originHubsByCat = computed(() => ({
+  hub: WUHAN_TRANSIT_HUBS.filter((h) => h.category === 'hub'),
+  metro: WUHAN_TRANSIT_HUBS.filter((h) => h.category === 'metro'),
+  ferry: WUHAN_TRANSIT_HUBS.filter((h) => h.category === 'ferry'),
+}))
+
+function applyOriginToForm(origin, preferredKey = '') {
+  if (!origin || origin.lng == null || origin.lat == null) {
+    originSelectKey.value = ''
+    originForm.name = ''
+    originForm.lng = null
+    originForm.lat = null
+    originForm.departureTime = '08:00'
+    return
+  }
+  const matchedHub = !preferredKey
+    ? WUHAN_TRANSIT_HUBS.find(
+      (h) =>
+        h.name === origin.name &&
+        Math.abs(h.location.lng - Number(origin.lng)) < 0.0005 &&
+        Math.abs(h.location.lat - Number(origin.lat)) < 0.0005
+    )
+    : null
+  originSelectKey.value = preferredKey || matchedHub?.poiId || '__custom__'
+  originForm.name = origin.name || '出发点'
+  originForm.lng = Number(origin.lng)
+  originForm.lat = Number(origin.lat)
+  originForm.departureTime = HHMM_RE.test(String(origin.departureTime || '')) ? origin.departureTime : '08:00'
+}
 
 watch(() => tripStore.currentTrip.startDate, (val) => {
   startDate.value = val || ''
 })
-watch(() => tripStore.currentTrip.budgetSummary?.people, (val) => {
+watch(() => tripStore.currentTrip.parsedIntent?.people, (val) => {
   if (val != null && Number.isFinite(Number(val))) people.value = Number(val)
 })
+watch(() => getTripOrigin(tripStore.currentTrip), (origin) => {
+  if (origin) applyOriginToForm(origin)
+}, { immediate: true })
+watch(() => mapStore.aiOriginDraft, (draft) => {
+  if (!draft) return
+  applyOriginToForm(
+    {
+      name: draft.name,
+      lng: draft.lng,
+      lat: draft.lat,
+      departureTime: originForm.departureTime || draft.departureTime || '08:00',
+    },
+    '__custom__'
+  )
+})
+
+function onSelectOriginHub(val) {
+  if (!val) {
+    clearOriginSelection()
+    return
+  }
+  if (val === '__custom__') return
+  const hub = WUHAN_TRANSIT_HUBS.find((h) => h.poiId === val)
+  if (!hub) return
+  applyOriginToForm(
+    {
+      name: hub.name,
+      lng: hub.location.lng,
+      lat: hub.location.lat,
+      departureTime: originForm.departureTime || '08:00',
+    },
+    hub.poiId
+  )
+}
+
+async function locateOrigin() {
+  if (locatingOrigin.value) return
+  locatingOrigin.value = true
+  const res = await getUserBrowserPosition()
+  locatingOrigin.value = false
+  if (!res.ok) {
+    ElMessage.warning(res.message)
+    return
+  }
+  applyOriginToForm(
+    {
+      name: '我的当前位置',
+      lng: res.location.lng,
+      lat: res.location.lat,
+      departureTime: originForm.departureTime || '08:00',
+    },
+    '__custom__'
+  )
+  ElMessage.success('已填入当前位置作为首日出发起点')
+}
+
+function pickOriginOnMap() {
+  mapStore.setPickMode(true, 'ai_origin')
+  ElMessage.info('请在右侧地图上点击选择首日出发起点（Esc 可取消）')
+}
+
+function clearOriginSelection() {
+  mapStore.clearAiOriginDraft()
+  applyOriginToForm(null)
+}
 
 const xhsText = ref('周末武汉游玩！早起冲粮道街赵师傅吃热干面，上午爬黄鹤楼，下午去省博和东湖绿道，第二天逛古德寺和汉口江滩。')
 const xhsDays = ref(2)
@@ -142,11 +302,26 @@ function tripOptions() {
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(startDate.value || '').trim())) {
     options.startDate = String(startDate.value).trim()
   }
-  const numPeople = Number(people.value)
-  if (!Number.isFinite(numPeople) || numPeople < 1 || numPeople > 30) {
-    throw new Error('出行人数需在 1 ~ 30 人之间')
+  if (people.value !== '' && people.value != null) {
+    const numPeople = Number(people.value)
+    if (!Number.isFinite(numPeople) || numPeople < 1 || numPeople > 30) {
+      throw new Error('出行人数需在 1 ~ 30 人之间')
+    }
+    options.people = Math.round(numPeople)
   }
-  options.people = Math.round(numPeople)
+  if (originForm.lng != null && originForm.lat != null) {
+    const cleanName = String(originForm.name || '').trim() || '出发点'
+    const dep = String(originForm.departureTime || '').trim() || '08:00'
+    if (!HHMM_RE.test(dep)) {
+      throw new Error('起点出发时间需为 HH:MM 格式（如 08:00）')
+    }
+    options.origin = {
+      name: cleanName.slice(0, 100),
+      lng: originForm.lng,
+      lat: originForm.lat,
+      departureTime: dep,
+    }
+  }
   return options
 }
 
@@ -237,6 +412,99 @@ async function onExtractXhs() {
 }
 
 .trip-settings small { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+
+.origin-setting-block {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 6px;
+  border-top: 1.5px dashed rgba(16, 34, 63, 0.18);
+}
+
+.origin-setting-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.origin-quick-btns {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.origin-mini-btn {
+  border: 1.5px solid var(--ink);
+  border-radius: 9999px;
+  background: #F4F9FF;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  cursor: pointer;
+}
+
+.origin-mini-btn.pick {
+  background: #FFF2E8;
+}
+
+.origin-mini-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.origin-detail-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1.5px solid #1B8A61;
+  border-radius: 10px;
+  background: #E6F9F1;
+}
+
+.origin-name-input {
+  flex: 1 1 130px;
+  padding: 4px 8px !important;
+  font-size: 13px !important;
+}
+
+.origin-time-label {
+  display: inline-flex !important;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px !important;
+  font-size: 12.5px !important;
+  font-weight: 700;
+}
+
+.origin-time-label input {
+  width: auto !important;
+  padding: 4px 6px !important;
+  font-size: 12.5px !important;
+}
+
+.origin-coord {
+  font-size: 10.5px;
+  color: #0F5132;
+}
+
+.origin-clear-btn {
+  border: 1.5px solid var(--ink);
+  border-radius: 9999px;
+  background: #FFFFFF;
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  cursor: pointer;
+}
 
 .panel-box {
   overflow: hidden;

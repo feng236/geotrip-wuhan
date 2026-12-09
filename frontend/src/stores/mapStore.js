@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { markRaw } from 'vue'
 import { DAY_PALETTE, inWuhanBounds, nodePosition, routeLeg } from '../data/wuhanScenicCards'
 import { getNodeTypeMeta } from '../data/wuhanPlaces'
+import { normalizeOrigin } from '../data/tripEdits'
 
 export const DAY_COLORS = DAY_PALETTE
 
@@ -18,8 +19,10 @@ export const useMapStore = defineStore('map', {
     hotelOverlayGroup: null,
     hotelRadiusCircle: null,
     pickMode: false,
+    pickTarget: 'schedule',
     pendingPick: null,
     pendingPickMarker: null,
+    aiOriginDraft: null,
     addPlacePanelOpen: false,
     nearbyCategory: 'hotel',
   }),
@@ -52,11 +55,26 @@ export const useMapStore = defineStore('map', {
       this.addPlacePanelOpen = Boolean(open)
       if (this.addPlacePanelOpen) this.pickMode = false
     },
-    setPickMode(enabled) {
+    setPickMode(enabled, target = 'schedule') {
       this.pickMode = Boolean(enabled)
+      this.pickTarget = this.pickMode ? target : 'schedule'
       if (this.pickMode) {
         this.addPlacePanelOpen = false
       }
+    },
+    setAiOriginDraft(draft) {
+      const norm = normalizeOrigin(draft)
+      if (!norm) {
+        this.aiOriginDraft = null
+        return
+      }
+      this.aiOriginDraft = {
+        ...norm,
+        address: String(draft?.address || ''),
+      }
+    },
+    clearAiOriginDraft() {
+      this.aiOriginDraft = null
     },
     syncPendingPickOnAmap() {
       const AMap = this.AMapRef
@@ -169,7 +187,7 @@ export const useMapStore = defineStore('map', {
       this.AMapRef = null
       this.dayOverlayGroups = {}
     },
-    renderDaysOnAmap(days, onMarkerClick, activeDayIndex = null) {
+    renderDaysOnAmap(days, onMarkerClick, activeDayIndex = null, tripOrigin = null) {
       const AMap = this.AMapRef
       const map = this.mapInstance
       if (!AMap || !map) return
@@ -180,6 +198,8 @@ export const useMapStore = defineStore('map', {
       })
       this.dayOverlayGroups = {}
 
+      const validOrigin = normalizeOrigin(tripOrigin)
+
       ;(days || []).forEach((day) => {
         if (this.onlyActiveDay && activeDayIndex != null && day.dayIndex !== activeDayIndex) return
         const color = /^#[0-9a-f]{6}$/i.test(day.dayColor || '') ? day.dayColor : DAY_COLORS[(day.dayIndex - 1) % DAY_COLORS.length]
@@ -189,6 +209,38 @@ export const useMapStore = defineStore('map', {
           map.add(this.dayOverlayGroups[day.dayIndex])
         }
         const group = this.dayOverlayGroups[day.dayIndex]
+
+        if (day.dayIndex === 1 && validOrigin) {
+          const originPos = [validOrigin.lng, validOrigin.lat]
+          const firstPos = day.nodes?.[0] ? nodePosition(day.nodes[0]) : null
+          if (firstPos) {
+            const rawPoly = day.originRoute?.polyline
+            const via = typeof rawPoly === 'string'
+              ? rawPoly.split(';').map((pair) => {
+                const parts = pair.split(',').map((v) => v.trim())
+                return parts.length === 2 && parts.every(Boolean) ? parts.map(Number) : []
+              }).filter(([lng, lat]) => inWuhanBounds(lng, lat))
+              : []
+            const originPath = [originPos, ...via, firstPos]
+            group.addOverlay(new AMap.Polyline({
+              path: originPath,
+              strokeColor: '#2EB886',
+              strokeWeight: 4.5,
+              strokeStyle: day.originRoute?.source === 'amap' ? 'solid' : 'dashed',
+              showDir: true,
+            }))
+          }
+          const shortOrigin = validOrigin.name.split('（')[0].slice(0, 8)
+          const originLabel = document.createElement('div')
+          originLabel.style.cssText = 'background:#2EB886;color:#FFFFFF;padding:3px 9px;border:2px solid #10223F;border-radius:9999px;font-size:12px;font-weight:700;white-space:nowrap;'
+          originLabel.textContent = `📌 起点 ${shortOrigin}`
+          group.addOverlay(new AMap.Marker({
+            position: originPos,
+            content: originLabel,
+            anchor: 'center',
+            offset: new AMap.Pixel(0, -14),
+          }))
+        }
 
         ;(day.nodes || []).forEach((node, idx) => {
           const pos = nodePosition(node)

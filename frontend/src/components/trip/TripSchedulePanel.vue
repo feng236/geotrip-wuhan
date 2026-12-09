@@ -61,6 +61,9 @@
       </div>
 
       <div class="budget-chips-row">
+        <span v-if="budget.budgetBasis === 'per_person' && budget.perPersonBudget != null" class="cost-chip per-person-chip">
+          人均 ¥{{ budget.perPersonBudget }}
+        </span>
         <span class="cost-chip" title="游览分项包括已知门票和点位参考消费，不代表所有金额是门票">
           游览 ¥{{ budget.breakdown?.scenic || 0 }}
         </span>
@@ -242,6 +245,60 @@
     <div class="deck-stage">
       <div ref="deckScrollRef" class="deck-scroll-wrap px-scroll">
         <div :key="dayAnimKey" class="deck-list">
+          <!-- 首日出发起点接驳卡（非可拖拽景点，展示从确认起点前往第 1 站的交通衔接） -->
+          <div v-if="activeDay.dayIndex === 1 && tripOrigin" class="origin-route-card">
+            <div class="origin-card-top">
+              <div class="origin-title-wrap">
+                <span class="origin-pill">📌 起点</span>
+                <strong class="origin-card-name">{{ tripOrigin.name }}</strong>
+                <span class="mini-chip px-mono">{{ tripOrigin.departureTime || '08:00' }} 出发</span>
+              </div>
+              <div class="origin-top-actions">
+                <a
+                  v-if="originNavUri"
+                  :href="originNavUri"
+                  target="_blank"
+                  rel="noopener"
+                  class="origin-nav-link"
+                >导航 ↗</a>
+                <button type="button" class="card-control remove-control" @click="onClearOrigin">
+                  移除起点
+                </button>
+              </div>
+            </div>
+
+            <div v-if="activeDay.nodes?.length" class="origin-leg-body">
+              <template v-if="activeDay.originRoute">
+                <div class="origin-leg-line">
+                  <span class="origin-leg-summary" :title="activeDay.originRoute.costNote">
+                    ↓ 前往第 1 站「{{ activeDay.nodes[0].name }}」约 {{ activeDay.originRoute.durationMin }} 分钟<template v-if="originDistanceText"> · {{ originDistanceText }}</template>
+                    <template v-if="activeDay.originRoute.costStatus === 'free'"> · 交通 0 元</template>
+                    <template v-else-if="activeDay.originRoute.estimatedCost != null"> · {{ activeDay.originRoute.costStatus === 'provider_estimate' ? '方案参考价' : '估算交通费' }} {{ activeDay.originRoute.estimatedCost }} 元</template>
+                    <template v-else> · 交通费待重算</template>
+                  </span>
+                  <span class="origin-source-tag">{{ originSourceLabel(activeDay.originRoute) }}</span>
+                </div>
+                <span v-if="transitBadge(activeDay.originRoute)" class="subway-chip">
+                  <strong v-if="transitBadge(activeDay.originRoute).linesText">🚇 {{ transitBadge(activeDay.originRoute).linesText }}</strong>
+                  <span v-if="transitBadge(activeDay.originRoute).walkText"> · {{ transitBadge(activeDay.originRoute).walkText }}</span>
+                  <span v-if="transitBadge(activeDay.originRoute).fareText"> · {{ transitBadge(activeDay.originRoute).fareText }}</span>
+                </span>
+              </template>
+              <div v-else class="origin-recalc-row">
+                <span class="origin-stale-warn">起点接驳待重算（首站、时间、人数、出行方式或日期已变化）</span>
+                <button
+                  type="button"
+                  class="px-pill-btn px-pill-sky origin-recalc-btn"
+                  :disabled="tripStore.loading"
+                  @click="onRecalcDay(1)"
+                >重算接驳</button>
+              </div>
+            </div>
+            <div v-else class="origin-leg-empty">
+              首日暂未添加站点，添加景点后将自动计算起点接驳路线
+            </div>
+          </div>
+
           <div
             v-for="(node, idx) in activeDay.nodes || []"
             :key="`${activeDay.dayIndex}-${node.name}-${idx}`"
@@ -510,11 +567,12 @@ import { fetchDayWeather, isRainyCast, resolveDayIso, weatherIcon } from '../../
 import {
   formatDayDate,
   formatTransitRoute,
+  getTripOrigin,
   sanitizeHttpUrl,
 } from '../../data/tripEdits'
 import { ticketLabel } from '../../data/poiFacts'
 import { DAY_PALETTE, nodePosition } from '../../data/wuhanScenicCards'
-import { NON_TICKET_NODE_TYPES } from '../../data/wuhanPlaces'
+import { NON_TICKET_NODE_TYPES, buildAmapMarkerUri } from '../../data/wuhanPlaces'
 
 const tripStore = useTripStore()
 const mapStore = useMapStore()
@@ -528,7 +586,14 @@ const displayedHotelNights = computed(() => {
 const legacyRoutePeople = ref(1)
 watch(() => tripStore.currentTrip.id, () => { legacyRoutePeople.value = Number(budget.value.people) || 1 })
 
-const dayDateInfo = (dayIndex) => formatDayDate(tripStore.currentTrip.startDate, dayIndex)
+const dayDateInfo = (dayIndex) => {
+  const day = daysList.value.find((d) => d.dayIndex === dayIndex)
+  if (day?.date) {
+    const direct = formatDayDate(day.date, 1)
+    if (direct) return direct
+  }
+  return formatDayDate(tripStore.currentTrip.startDate, dayIndex)
+}
 const activeDayDate = computed(() => dayDateInfo(activeDay.value?.dayIndex))
 
 /* ---------- 当天天气：日期与「出发」保持一致，未设置出发日期时默认当前 ---------- */
@@ -687,6 +752,25 @@ watch(
 )
 
 const transitBadge = (nextRoute) => formatTransitRoute(nextRoute)
+const tripOrigin = computed(() => getTripOrigin(tripStore.currentTrip))
+const originNavUri = computed(() =>
+  tripOrigin.value ? buildAmapMarkerUri(tripOrigin.value.lng, tripOrigin.value.lat, tripOrigin.value.name) : ''
+)
+const originDistanceText = computed(() => {
+  const m = Number(activeDay.value?.originRoute?.distanceMeters)
+  if (!Number.isFinite(m) || m <= 0) return ''
+  return m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`
+})
+function originSourceLabel(route) {
+  if (!route) return ''
+  if (route.source === 'amap') return '高德算路'
+  if (route.source === 'same_location') return '同地点'
+  return '估算'
+}
+function onClearOrigin() {
+  tripStore.clearTripOrigin()
+  ElMessage.info('已移除首日出发起点')
+}
 const isNonTicketNode = (node) => NON_TICKET_NODE_TYPES.includes(node?.nodeType)
 
 function showFeeChip(node) {
@@ -785,7 +869,7 @@ const planningNotes = computed(() => {
 })
 const recalcMode = computed({
   get: () => tripStore.currentTrip.transportMode || 'transit',
-  set: (mode) => { tripStore.currentTrip.transportMode = mode },
+  set: (mode) => { tripStore.setTransportMode(mode) },
 })
 
 const currentSlot = ref(0)
@@ -838,11 +922,14 @@ const dayIssues = computed(() => activeDay.value.scheduleSummary?.issues || (act
     scheduledStartTime: node.startTime, reason: node.startTime ? '晚于原定时间' : '时间待调整' })))
 const dayTime = computed(() => {
   const nodes = activeDay.value.nodes || []
+  const isDay1 = activeDay.value.dayIndex === 1
+  const originDur = isDay1 && nodes.length ? (Number(activeDay.value.originRoute?.durationMin) || 0) : 0
+  const missingOrigin = isDay1 && Boolean(tripOrigin.value) && nodes.length > 0 && activeDay.value.originRoute?.durationMin == null
   return {
     visit: nodes.reduce((sum, n) => sum + (Number(n.visitDurationMin) || 0), 0),
-    travel: nodes.reduce((sum, n) => sum + (Number(n.nextRoute?.durationMin) || 0), 0),
+    travel: nodes.reduce((sum, n) => sum + (Number(n.nextRoute?.durationMin) || 0), 0) + originDur,
     meals: (activeDay.value.mealBreaks || []).reduce((sum, m) => sum + (Number(m.durationMin) || 0), 0),
-    missing: nodes.slice(0, -1).some((n) => n.nextRoute?.durationMin == null),
+    missing: missingOrigin || nodes.slice(0, -1).some((n) => n.nextRoute?.durationMin == null),
   }
 })
 
@@ -1662,6 +1749,128 @@ watch(
   padding: 6px 14px;
   font-size: 13px;
   border-width: 2px;
+}
+
+.per-person-chip {
+  background: #EEF6FF;
+  border-color: #2E7EE6;
+  color: #10223F;
+}
+
+.origin-route-card {
+  border: 2.5px solid #1B8A61;
+  border-left: 6px solid #2EB886;
+  border-radius: 14px;
+  background: #E6F9F1;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.origin-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.origin-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.origin-pill {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: #2EB886;
+  border: 1.5px solid var(--ink);
+  color: #FFFFFF;
+}
+
+.origin-card-name {
+  font-size: 14.5px;
+  color: #0F5132;
+}
+
+.origin-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.origin-nav-link {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #2E7EE6;
+  text-decoration: none;
+}
+
+.origin-nav-link:hover {
+  text-decoration: underline;
+}
+
+.origin-leg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1.5px dashed rgba(27, 138, 97, 0.35);
+}
+
+.origin-leg-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.origin-leg-summary {
+  color: #0F5132;
+  font-weight: 700;
+}
+
+.origin-source-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 1px solid #1B8A61;
+  color: #0F5132;
+}
+
+.origin-recalc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.origin-stale-warn {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #8F3300;
+}
+
+.origin-recalc-btn {
+  padding: 3px 11px;
+  font-size: 12px;
+  border-width: 1.5px;
+}
+
+.origin-leg-empty {
+  font-size: 12.5px;
+  color: #0F5132;
 }
 
 .swap-hint-pill {
