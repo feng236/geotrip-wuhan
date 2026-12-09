@@ -199,6 +199,37 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(no_map.stop)
         self.addCleanup(no_llm.stop)
 
+    async def test_copy_checks_each_days_facts_across_price_expiry(self):
+        result = await service.convert_xiaohongshu_to_map(
+            "第一天去东湖听涛，第二天也去东湖听涛", start_date=date(2026, 12, 31))
+        first, second = [d["nodes"][0] for d in result["days"]]
+        self.assertEqual([d["date"] for d in result["days"]], ["2026-12-31", "2027-01-01"])
+        self.assertEqual(first["ticketPrice"], 0)
+        self.assertEqual(first["poiFacts"]["ticket"]["status"], "free")
+        self.assertIsNone(second["ticketPrice"])
+        self.assertEqual(second["poiFacts"]["ticket"]["revisionStatus"], "expired")
+
+    async def test_spatial_plan_uses_scheduled_day_instead_of_last_day_for_facts(self):
+        seeds = {p["amap_poi_id"]: p for p in service.load_seed_pois()}
+        plan = {"days": [[seeds["WH_SEED_011"]], [seeds["WH_SEED_001"]]], "optimizationMetrics": {}}
+        with patch.object(service, "plan_multi_day_trip", return_value=plan):
+            result = await service.generate_guide_by_prompt("武汉两天，去东湖听涛和黄鹤楼", start_date=date(2026, 12, 31))
+        self.assertEqual(result["days"][0]["nodes"][0]["ticketPrice"], 0)
+        self.assertEqual(result["days"][0]["nodes"][0]["poiFacts"]["ticket"]["status"], "free")
+        self.assertIsNone(result["days"][1]["nodes"][0]["ticketPrice"])
+
+    async def test_ai_direct_plan_refreshes_each_days_facts(self):
+        plan = {"days": [{"dayIndex": 1, "nodes": [
+            {"poiId": "WH_SEED_011", "startTime": "09:00", "visitDurationMin": 90}]},
+            {"dayIndex": 2, "nodes": [
+            {"poiId": "WH_SEED_001", "startTime": "09:00", "visitDurationMin": 120}]}]}
+        with patch.object(service, "LlmClient", return_value=FakeLlm([{}, plan], True)):
+            result = await service.generate_guide_by_prompt("武汉两天，去东湖听涛和黄鹤楼",
+                start_date=date(2026, 12, 31), plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "ai_direct")
+        self.assertEqual(result["days"][0]["nodes"][0]["ticketPrice"], 0)
+        self.assertEqual(result["days"][1]["nodes"][0]["poiFacts"]["ticket"]["revisionStatus"], "expired")
+
     async def test_confirmed_people_override_text_and_reach_a_costs(self):
         with patch.object(service, "plan_multi_day_trip", wraps=service.plan_multi_day_trip) as planner:
             result = await service.generate_guide_by_prompt("武汉一天，2个人，人均预算800元，去黄鹤楼", people=4)
@@ -580,6 +611,25 @@ class TestAiRouter(unittest.TestCase):
         app = FastAPI()
         app.include_router(router)
         self.client = TestClient(app)
+
+    def test_copy_transport_follows_text_unless_form_explicitly_overrides(self):
+        cases = [("全程步行", {}, "walking"), ("全程自驾", {}, "driving"),
+                 ("", {}, "transit"), ("全程步行", {"transportMode": "transit"}, "transit"),
+                 ("全程自驾", {"transportMode": "walking"}, "walking")]
+        with patch.object(service.LlmClient, "is_configured", return_value=False), \
+             patch("app.agent_service.travel_tools.AmapClient", return_value=SimpleNamespace(api_key="")):
+            for wording, form, expected in cases:
+                with self.subTest(wording=wording, form=form):
+                    response = self.client.post("/api/ai/xiaohongshu-to-map", json={
+                        "rawText": f"第一天{wording}去黄鹤楼和昙华林", **form}).json()
+                    self.assertEqual(response["code"], 200)
+                    result = response["data"]
+                    self.assertEqual(result["transportMode"], expected)
+                    self.assertEqual(result["parsedIntent"]["transport_mode"], expected)
+                    route = result["days"][0]["nodes"][0]["nextRoute"]
+                    self.assertEqual(route["mode"], expected)
+                    if expected == "walking":
+                        self.assertEqual(route["estimatedCost"], 0)
 
     def test_origin_date_fields_reach_b_on_both_endpoints(self):
         origin = {"name": "地图确认点", "lng": 114.3, "lat": 30.5, "departureTime": "08:30"}

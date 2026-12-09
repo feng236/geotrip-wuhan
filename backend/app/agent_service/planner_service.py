@@ -397,11 +397,15 @@ def _validate_ai_plan(data, pois, intent):
 
 
 def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, **extra):
+    start_date = intent.start_date or china_today()
+    # 分天后再核验票价与预约资料；跨有效期的行程不能共用最后一天的事实。
+    raw_days = [[dict(node, poiFacts=poi_facts(node, today=start_date + timedelta(days=index)))
+                 for node in day] for index, day in enumerate(raw_days)]
     assembled = _assemble_formatted_days(raw_days, intent.transport_mode, intent.people, warnings,
                                          reserve_lunch=True, origin=intent.origin, origin_route=origin_route,
                                          reserve_breakfast=intent.needs_breakfast)
     for day in assembled["days"]:
-        day["date"] = ((intent.start_date or china_today()) + timedelta(days=day["dayIndex"] - 1)).isoformat()
+        day["date"] = (start_date + timedelta(days=day["dayIndex"] - 1)).isoformat()
         if intent.max_daily_visit_min is not None and day["scheduleSummary"]["visitMin"] > intent.max_daily_visit_min:
             issue = {"reason": "已确认地点的游览时长超过用户每日上限，请减少地点或增加天数"}
             day["scheduleSummary"]["issues"].append(issue)
@@ -482,10 +486,8 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                 recommended_names.add(seed["name"])
                 mentions.append(PlaceMention(raw_name=seed["name"], name=seed["name"], source_order=len(mentions)+1))
     pois, unresolved, transit = await resolve_places(mentions)
-    # If only part of a dated trip lies within the price sheet's validity, do not
-    # present that price as confirmed for the whole schedule.
-    last_day = intent.start_date + timedelta(days=intent.days - 1) if intent.start_date else None
-    pois = list({p["poiId"]: _enrich(p, for_date=last_day) for p in pois}.values())
+    # 候选阶段先提供出发日资料，最终输出按实际分配的日期重新核验。
+    pois = list({p["poiId"]: _enrich(p, for_date=intent.start_date) for p in pois}.values())
     pois = [dict(p, optionalCandidate=True) if generic or p["name"] in recommended_names else p for p in pois]
     if unresolved:
         warnings.append("部分地点未核验，已列入unresolvedPlaces，不用其他景点替代。")
@@ -527,7 +529,8 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
 
 
 async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode="transit", *,
-                                     total_budget=None, start_date=None, origin=None, people=None) -> Dict[str, Any]:
+                                     total_budget=None, start_date=None, origin=None, people=None,
+                                     transport_override=None) -> Dict[str, Any]:
     validate_destination(raw_text)
     mentions, excluded, warnings = await extract_travelogue(raw_text, LlmClient())
     pois, unresolved, transit = await resolve_places(mentions)
@@ -540,9 +543,10 @@ async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode
         options["people"] = people
     if total_budget is not None:
         options.update(budget_amount=total_budget, budget_basis="total", budget_provided=True)
-    intent = TravelIntent(days=days, transport_mode=transport_mode,
+    resolved_transport = transport_override or explicit.get("transport_mode", transport_mode)
+    intent = TravelIntent(days=days, transport_mode=resolved_transport,
                           start_date=start_date or explicit.get("start_date") or china_today(), origin=origin, **options)
-    pois = [_enrich(p, for_date=intent.start_date + timedelta(days=days-1)) for p in pois]
+    pois = [_enrich(p, for_date=intent.start_date) for p in pois]
     if source_days:
         raw_days = [[] for _ in range(days)]
         for poi in sorted(pois, key=lambda p: p["sourceOrder"]):

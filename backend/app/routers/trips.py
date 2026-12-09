@@ -64,7 +64,13 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
     recorded_people = None
     try:
         if raw_budget is not None:
-            budget = TripBudgetSnapshot.model_validate(raw_budget).model_dump()
+            budget = TripBudgetSnapshot.model_validate(raw_budget).model_dump(exclude_none=True)
+            # 用户另改总预算或人数后，不能恢复与当前金额矛盾的旧人均标签。
+            if budget.get("budgetBasis") == "per_person" and not isclose(
+                    budget["perPersonBudget"] * budget["people"], float(trip.total_budget),
+                    rel_tol=0, abs_tol=0.02):
+                budget["budgetBasis"] = "total"
+                budget.pop("perPersonBudget", None)
             proposed = budget.pop("breakdown")
             if isclose(sum(proposed.values()), total_cost, rel_tol=0, abs_tol=0.02):
                 recorded_breakdown = proposed
@@ -261,7 +267,7 @@ async def save_trip(
         metrics_json={
             **payload.metrics,
             "_transportMode": payload.transportMode,
-            "_budgetSnapshot": payload.budgetSnapshot.model_dump() if payload.budgetSnapshot else None,
+            "_budgetSnapshot": payload.budgetSnapshot.model_dump(exclude_none=True) if payload.budgetSnapshot else None,
             "_legacyBudgetOrigin": payload.legacyBudgetOrigin.model_dump() if payload.legacyBudgetOrigin else None,
             "_unknownNodeCosts": {
                 f"{node.dayIndex}:{node.sortOrder}": [

@@ -55,6 +55,7 @@ async def xiaohongshu_to_map(
         raw_text=payload.rawText,
         days_count=payload.daysCount,
         transport_mode=payload.transportMode,
+        transport_override=payload.transportMode if "transportMode" in payload.model_fields_set else None,
         total_budget=payload.totalBudget,
         people=payload.people,
         start_date=payload.startDate,

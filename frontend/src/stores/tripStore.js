@@ -1000,6 +1000,9 @@ export const useTripStore = defineStore('trip', {
         )),
         people: Math.max(1, Math.round(safeMoney(budget.people))),
         hotelCostOutsideBudget: safeMoney(budget.hotelCostOutsideBudget),
+        budgetBasis: budget.budgetBasis,
+        perPersonBudget: budget.perPersonBudget,
+        budgetProvided: budget.budgetProvided,
       } : undefined
       const hhmmRegex = /^(?:[01]\d|2[0-3]):[0-5]\d$/
       const dayMealBreaks = Object.fromEntries(

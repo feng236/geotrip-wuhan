@@ -1,7 +1,7 @@
 """行程保存、读取、删除与多格式导出契约（成员 D 负责）."""
 
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class SaveNodeInput(BaseModel):
@@ -37,6 +37,17 @@ class TripBudgetSnapshot(BaseModel):
     breakdown: TripBudgetBreakdown
     people: int = Field(default=1, ge=1)
     hotelCostOutsideBudget: float = Field(default=0, ge=0, allow_inf_nan=False)
+    budgetBasis: Literal["total", "per_person"] | None = None
+    perPersonBudget: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    budgetProvided: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_budget_basis(self):
+        if self.budgetBasis == "per_person" and self.perPersonBudget is None:
+            raise ValueError("人均预算口径必须同时记录人均金额")
+        if self.budgetBasis == "total":
+            self.perPersonBudget = None
+        return self
 
 
 class LegacyBudgetOrigin(BaseModel):
