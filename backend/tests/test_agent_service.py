@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
 
-from app.agent_service.intent_service import explicit_intent, TravelIntent
+from app.agent_service.intent_service import explicit_intent, TravelIntent, UnsupportedDestinationError
 from app.agent_service.travelogue_extractor import (
     extract_alias_candidates_fallback, extract_place_mentions, expired_activities, extract_travelogue)
 from app.agent_service.travel_tools import resolve_places
@@ -55,6 +55,37 @@ class FakeLlm:
 
 
 class TestIntent(unittest.TestCase):
+    def test_destination_distinguishes_arrival_departure_and_street_names(self):
+        from app.agent_service.intent_service import validate_destination
+        for text in ("去北京玩三天", "上海", "从武汉去成都旅游", "去黄冈市玩两天", "武汉一天，第二天去长沙", "去张家界玩三天"):
+            with self.subTest(text=text), self.assertRaises(UnsupportedDestinationError):
+                validate_destination(text)
+        for text in ("从北京到武汉玩三天", "上海出发来武汉", "我想去武汉市玩5天", "不去北京，只去武汉",
+                     "在武汉逛北京路", "去南京大排档吃饭", "从张家界到武汉玩三天", "去黄鹤楼玩", "去不存在的公园玩"):
+            with self.subTest(text=text):
+                validate_destination(text)
+
+    def test_relative_dates_use_china_date_and_cross_year(self):
+        with patch("app.agent_service.intent_service.china_today", return_value=date(2026, 12, 31)):
+            self.assertEqual(explicit_intent("明天武汉两日游")["start_date"], date(2027, 1, 1))
+            self.assertEqual(explicit_intent("后天武汉一天")["start_date"], date(2027, 1, 2))
+
+    def test_explicit_daily_limit_supports_hours_and_minutes(self):
+        for text, minutes in [("每天最多玩4小时", 240), ("每日游览时间不超过4.5小时", 270),
+                              ("单日最多240分钟", 240), ("每天最多四小时", 240)]:
+            with self.subTest(text=text):
+                self.assertEqual(TravelIntent.model_validate(explicit_intent(text)).max_daily_visit_min, minutes)
+
+    def test_party_and_vague_pace_do_not_create_a_daily_limit(self):
+        for text in ("带老人小孩，安排轻松一点", "两个人，武汉五天游", "不想太累"):
+            with self.subTest(text=text):
+                self.assertIsNone(TravelIntent.model_validate(explicit_intent(text)).max_daily_visit_min)
+
+    def test_daily_limit_respects_spatial_interface_range(self):
+        for minutes in (120, 800):
+            with self.subTest(minutes=minutes), self.assertRaises(ValueError):
+                TravelIntent.model_validate(explicit_intent(f"每天最多{minutes}分钟"))
+
     def test_per_person_budget_and_transport(self):
         intent = TravelIntent.model_validate(explicit_intent("武汉两日游，两个人，人均预算800元，全程步行，住宿另算"))
         self.assertEqual((intent.days, intent.people, intent.total_budget), (2, 2, 1600))
@@ -85,6 +116,17 @@ class TestIntent(unittest.TestCase):
 
 
 class TestSpatialAdapter(unittest.TestCase):
+    def test_explicit_daily_limit_reaches_a_and_unspecified_keeps_default(self):
+        scenic = dict(service.load_seed_pois()[0])
+        for limit in (None, 240):
+            with self.subTest(limit=limit), patch.object(service, "plan_multi_day_trip",
+                    return_value={"days": [[scenic]], "optimizationMetrics": {}}) as planner:
+                service._spatial([scenic], TravelIntent(max_daily_visit_min=limit), None, [])
+                if limit is None:
+                    self.assertNotIn("max_daily_visit_min", planner.call_args.kwargs)
+                else:
+                    self.assertEqual(planner.call_args.kwargs["max_daily_visit_min"], limit)
+
     def test_enriches_nodes_mounted_by_a_without_mutating_result(self):
         added = {"name": "挂载餐饮", "lng": 114.31, "lat": 30.55, "category": "FOOD"}
         original = {"days": [[added]], "optimizationMetrics": {"algorithm": "A"}}
@@ -156,6 +198,152 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         no_llm.start()
         self.addCleanup(no_map.stop)
         self.addCleanup(no_llm.stop)
+
+    async def test_confirmed_people_override_text_and_reach_a_costs(self):
+        with patch.object(service, "plan_multi_day_trip", wraps=service.plan_multi_day_trip) as planner:
+            result = await service.generate_guide_by_prompt("武汉一天，2个人，人均预算800元，去黄鹤楼", people=4)
+        self.assertEqual(result["parsedIntent"]["people"], 4)
+        self.assertEqual(result["budgetSummary"]["totalBudget"], 3200)
+        self.assertEqual(planner.call_args.kwargs["people"], 4)
+        node = result["days"][0]["nodes"][0]
+        self.assertEqual(result["budgetSummary"]["breakdown"]["scenic"],
+                         max(node["ticketPrice"], node["estimatedCost"]) * 4)
+
+    async def test_confirmed_people_override_model_and_total_budget_stays_total(self):
+        with patch.object(service, "LlmClient", return_value=FakeLlm([{"people": 7}], True)):
+            result = await service.generate_guide_by_prompt("武汉一天，人均预算800元，去黄鹤楼",
+                                                          people=4, total_budget=1500)
+        self.assertEqual(result["parsedIntent"]["people"], 4)
+        self.assertEqual(result["budgetSummary"]["totalBudget"], 1500)
+        self.assertEqual(result["budgetSummary"]["budgetBasis"], "total")
+
+    async def test_copy_people_and_budget_follow_text_unless_confirmed(self):
+        for confirmed, budget, expected in [(None, None, 1600), (4, None, 3200), (4, 1500, 1500)]:
+            with self.subTest(people=confirmed, budget=budget):
+                result = await service.convert_xiaohongshu_to_map(
+                    "2个人，人均预算800元，第一天去黄鹤楼", people=confirmed, total_budget=budget)
+                self.assertEqual(result["parsedIntent"]["people"], confirmed or 2)
+                self.assertEqual(result["budgetSummary"]["totalBudget"], expected)
+                self.assertFalse(any("未设置预算" in w for w in result["warnings"]))
+
+    async def test_missing_people_field_preserves_explicit_party_size(self):
+        result = await service.generate_guide_by_prompt("武汉一天，三个人，人均预算800元，去黄鹤楼")
+        self.assertEqual(result["budgetSummary"]["people"], 3)
+        self.assertEqual(result["budgetSummary"]["totalBudget"], 2400)
+
+    async def test_other_city_is_rejected_before_model_or_map_calls(self):
+        with patch.object(service, "resolve_places", new_callable=AsyncMock) as resolver:
+            with self.assertRaises(UnsupportedDestinationError):
+                await service.generate_guide_by_prompt("从武汉去北京旅游")
+            resolver.assert_not_awaited()
+        with self.assertRaises(UnsupportedDestinationError):
+            await service.convert_xiaohongshu_to_map("北京三日游，第一天参观博物馆")
+
+    async def test_breakfast_is_before_sightseeing_via_a(self):
+        with patch.object(service, "plan_multi_day_trip", wraps=service.plan_multi_day_trip) as a:
+            result = await service.generate_guide_by_prompt("武汉一天，先去赵师傅过早，再去黄鹤楼")
+        nodes = result["days"][0]["nodes"]
+        self.assertEqual(nodes[0]["mealSlot"], "BREAKFAST")
+        self.assertEqual(nodes[0]["startTime"], "08:00")
+        self.assertIn("黄鹤楼", nodes[1]["name"])
+        self.assertTrue(a.call_args.kwargs["mount_meals"])
+        self.assertFalse(a.call_args.kwargs["avoid_cross_river"])
+        self.assertFalse(a.call_args.kwargs["include_hotel_in_budget"])
+
+    async def test_missing_food_shop_reserves_breakfast_without_inventing_a_poi(self):
+        result = await service.generate_guide_by_prompt("武汉一天，早饭后去黄鹤楼")
+        self.assertEqual([n["name"] for n in result["days"][0]["nodes"]], ["黄鹤楼公园"])
+        breakfast = next(m for m in result["days"][0]["mealBreaks"] if m["mealSlot"] == "BREAKFAST")
+        self.assertEqual(breakfast["startTime"], "08:00")
+        self.assertFalse(result["budgetSummary"]["isCostComplete"])
+
+    async def test_food_recommendations_use_a_and_only_known_pois(self):
+        with patch.object(service, "plan_multi_day_trip", wraps=service.plan_multi_day_trip) as a:
+            result = await service.generate_guide_by_prompt("武汉一天，去黄鹤楼，推荐附近早餐")
+        foods = [n for d in result["days"] for n in d["nodes"] if n["nodeType"] == "FOOD"]
+        self.assertTrue(foods)
+        self.assertTrue(a.call_args.kwargs["mount_meals"])
+        self.assertTrue(all(n["source"] == "seed" for n in foods))
+        self.assertEqual(result["days"][0]["nodes"][0]["mealSlot"], "BREAKFAST")
+
+    async def test_dates_origin_and_amap_transit_are_used_in_timing_and_cost(self):
+        client = SimpleNamespace(api_key="mock", get_route=AsyncMock(return_value={
+            "mode": "transit", "source": "amap", "distanceMeters": 8000, "durationMin": 47,
+            "durationSec": 2820, "polyline": "114.3,30.5;114.4,30.6",
+            "transit": {"cost": 5, "lineNames": ["测试线路"], "lineSummary": "测试线路"}}))
+        with patch("app.agent_service.travel_tools.AmapClient", return_value=client):
+            result = await service.generate_guide_by_prompt("武汉一天，两个人，去黄鹤楼和省博",
+                start_date=date(2026, 12, 12), origin={"name": "确认起点", "lng": 114.30, "lat": 30.50,
+                                                    "departureTime": "09:10"})
+        day = result["days"][0]
+        self.assertEqual(day["date"], "2026-12-12")
+        self.assertEqual(day["originRoute"]["source"], "amap")
+        self.assertGreaterEqual(day["nodes"][0]["startTime"], "09:57")
+        self.assertEqual(day["nodes"][0]["nextRoute"]["transit"]["lineNames"], ["测试线路"])
+        self.assertEqual(result["budgetSummary"]["breakdown"]["transport"], 20)
+        self.assertEqual(client.get_route.await_count, 2)
+        self.assertTrue(all(call.kwargs["mode"] == "transit" for call in client.get_route.await_args_list))
+        self.assertFalse(any("路线距离" in w for w in result["warnings"]))
+
+    async def test_partial_route_timeout_keeps_successful_legs(self):
+        nodes = [service._enrich(p) for p in service.load_seed_pois()[:3]]
+        async def route(first, second, mode):
+            if first == (nodes[0]["lng"], nodes[0]["lat"]):
+                return {"polyline": "114.3,30.5;114.4,30.6", "durationMin": 10, "distanceMeters": 1000, "source": "amap"}
+            await asyncio.sleep(1)
+        client = SimpleNamespace(api_key="mock", get_route=route)
+        with patch("app.agent_service.travel_tools.AmapClient", return_value=client), \
+             patch("app.agent_service.travel_tools.ROUTE_LOOKUP_TIMEOUT_SECONDS", 0.01):
+            warnings = []
+            days, _ = await service.prepare_route_details([nodes], TravelIntent(), warnings)
+        self.assertEqual(days[0][0]["_nextRoute"]["source"], "amap")
+        self.assertNotIn("_nextRoute", days[0][1])
+        self.assertTrue(warnings)
+        self.assertNotIn("_nextRoute", nodes[0])
+
+    async def test_origin_route_does_not_point_to_an_omitted_first_stop(self):
+        from app.agent_service.intent_service import StartLocation
+        nodes = [dict(service._enrich(p), visitDurationMin=duration)
+                 for p, duration in zip(service.load_seed_pois()[:2], [480, 15])]
+        result = service._assemble_formatted_days([nodes], origin=StartLocation(lng=114.3, lat=30.5,
+            departureTime="20:00"), origin_route={"durationMin": 10, "estimatedCost": 2, "source": "amap", "polyline": "old"})
+        day = result["days"][0]
+        self.assertEqual(day["nodes"][0]["name"], nodes[1]["name"])
+        self.assertEqual(day["originRoute"]["source"], "estimate")
+        self.assertNotEqual(day["originRoute"]["polyline"], "old")
+
+    async def test_origin_equal_to_first_stop_needs_no_transport(self):
+        breakfast = next(p for p in service.load_seed_pois() if p["category"] == "BREAKFAST")
+        result = await service.generate_guide_by_prompt("武汉一天，先去赵师傅过早，再去黄鹤楼", origin={
+            "name": "早餐店", "lng": breakfast["lng"], "lat": breakfast["lat"], "departureTime": "08:00"})
+        route = result["days"][0]["originRoute"]
+        self.assertEqual(route["source"], "same_location")
+        self.assertEqual(route["durationMin"], 0)
+        self.assertEqual(route["estimatedCost"], 0)
+        self.assertEqual(result["days"][0]["nodes"][0]["startTime"], "08:00")
+
+    async def test_optional_candidates_are_selected_by_a_not_the_first_eight(self):
+        with patch.object(service, "plan_multi_day_trip", wraps=service.plan_multi_day_trip) as a:
+            result = await service.generate_guide_by_prompt("武汉两天，每天最多玩四小时")
+        self.assertGreater(len(a.call_args.args[0]), 8)
+        self.assertTrue(all(sum(n["visitDurationMin"] for n in d["nodes"]) <= 240 for d in result["days"]))
+
+    async def test_ai_breakfast_after_sightseeing_falls_back_to_a(self):
+        breakfast = next(p for p in service.load_seed_pois() if p["category"] == "BREAKFAST")
+        llm = FakeLlm([{}, {"days": [{"dayIndex": 1, "nodes": [
+            {"poiId": "WH_SEED_001", "startTime": "09:00", "visitDurationMin": 90},
+            {"poiId": breakfast["amap_poi_id"], "startTime": "11:00", "visitDurationMin": 40}]}]}], True)
+        with patch.object(service, "LlmClient", return_value=llm):
+            result = await service.generate_guide_by_prompt("武汉一天，赵师傅过早，去黄鹤楼", plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "spatial_algo")
+        self.assertEqual(result["days"][0]["nodes"][0]["mealSlot"], "BREAKFAST")
+
+    async def test_vague_pace_does_not_accept_model_invented_duration(self):
+        llm = FakeLlm([{"max_daily_visit_min": 360, "preferences": ["轻松"]}], True)
+        with patch.object(service, "LlmClient", return_value=llm):
+            result = await service.generate_guide_by_prompt("武汉三天，轻松一点，去黄鹤楼")
+        self.assertIsNone(result["parsedIntent"]["max_daily_visit_min"])
+        self.assertIn("轻松", result["parsedIntent"]["preferences"])
 
     async def test_empty_copy_never_substitutes_default_pois(self):
         result = await service.convert_xiaohongshu_to_map("今天心情很好，没有具体地名")
@@ -235,10 +423,12 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(sum(len(d["nodes"]) for d in other["days"]),
                            sum(len(d["nodes"]) for d in result["days"]))
 
-    async def test_hotel_outside_budget(self):
+    async def test_hotel_request_does_not_auto_insert_a_seed_hotel(self):
         result = await service.generate_guide_by_prompt("武汉3天，2个人，人均预算800，需要住宿，住宿另算，去黄鹤楼")
         self.assertEqual(result["budgetSummary"]["breakdown"]["hotel"], 0)
-        self.assertEqual(result["budgetSummary"]["hotelCostOutsideBudget"], 780)
+        self.assertEqual(result["budgetSummary"]["hotelCostOutsideBudget"], 0)
+        self.assertFalse(any(n["nodeType"] == "HOTEL" for d in result["days"] for n in d["nodes"]))
+        self.assertTrue(any("周边酒店检索" in w for w in result["warnings"]))
 
     async def test_ai_mode_is_real_validated_plan(self):
         llm = FakeLlm([{}, {"days": [
@@ -390,6 +580,31 @@ class TestAiRouter(unittest.TestCase):
         app = FastAPI()
         app.include_router(router)
         self.client = TestClient(app)
+
+    def test_origin_date_fields_reach_b_on_both_endpoints(self):
+        origin = {"name": "地图确认点", "lng": 114.3, "lat": 30.5, "departureTime": "08:30"}
+        for path, field, target in [("/api/ai/generate-guide", "prompt", "generate_guide_by_prompt"),
+                                    ("/api/ai/xiaohongshu-to-map", "rawText", "convert_xiaohongshu_to_map")]:
+            with self.subTest(path=path), patch("app.routers.ai." + target, new_callable=AsyncMock, return_value={}) as generate:
+                response = self.client.post(path, json={field: "武汉一天去黄鹤楼", "startDate": "2026-12-20", "origin": origin, "people": 4})
+                self.assertEqual(response.json()["code"], 200)
+                self.assertEqual(generate.call_args.kwargs["start_date"], date(2026, 12, 20))
+                self.assertEqual(generate.call_args.kwargs["origin"].name, "地图确认点")
+                self.assertEqual(generate.call_args.kwargs["origin"].departureTime, "08:30")
+                self.assertEqual(generate.call_args.kwargs["people"], 4)
+
+    def test_both_endpoints_reject_invalid_people(self):
+        for path, field in [("/api/ai/generate-guide", "prompt"), ("/api/ai/xiaohongshu-to-map", "rawText")]:
+            for people in (0, 31, 2.5):
+                with self.subTest(path=path, people=people):
+                    self.assertEqual(self.client.post(path, json={field: "武汉一天去黄鹤楼", "people": people}).status_code, 422)
+
+    def test_outside_city_returns_specific_message_and_invalid_origin_is_rejected(self):
+        response = self.client.post("/api/ai/generate-guide", json={"prompt": "去上海玩两天"})
+        self.assertEqual(response.json()["code"], 40001)
+        self.assertIn("仅支持武汉", response.json()["message"])
+        self.assertEqual(self.client.post("/api/ai/generate-guide", json={"prompt": "武汉一天",
+            "origin": {"lng": 116.4, "lat": 39.9}}).status_code, 422)
 
     def test_both_frozen_endpoints_keep_response_envelope(self):
         with patch.object(service.LlmClient, "is_configured", return_value=False), \

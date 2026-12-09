@@ -40,7 +40,7 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
     headers = [
         "天数", "序号", "开始时间", "类型", "景点/地点名称", "所属片区",
         "门票费(元)", "预计游览时长(分)", "预估消费(元)", "攻略建议文字",
-        "交通方式", "下站耗时(分)", "高德导航链接", "到下站交通费(元)", "交通费用口径",
+        "交通方式", "下站耗时(分)", "高德导航链接", "到下站交通费(元)", "交通费用口径", "日期",
     ]
     ws.append(headers)
     ws.freeze_panes = "A2"
@@ -54,6 +54,13 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
 
     for day in trip_data.get("days", []):
         day_idx = day.get("dayIndex", 1)
+        origin = (trip_data.get("parsedIntent") or {}).get("origin") if day_idx == 1 else None
+        if origin:
+            route = day.get("originRoute") or {}
+            ws.append([f"Day {day_idx}", 0, origin.get("departureTime", ""), "ORIGIN", origin.get("name", "起点"),
+                       "", "", "", "", _route_text(route), route.get("mode", ""), route.get("durationMin"), "",
+                       route["estimatedCost"] if route.get("estimatedCost") is not None else "待核实",
+                       route.get("costNote", ""), day.get("date") or ""])
         for node in day.get("nodes", []):
             nxt = node.get("nextRoute") or {}
             ws.append([
@@ -72,6 +79,7 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
                 node.get("navUri", ""),
                 (nxt["estimatedCost"] if nxt.get("estimatedCost") is not None else "待核实") if nxt else "",
                 nxt.get("costNote") or ("存档金额" if nxt.get("costStatus") == "recorded" else ""),
+                day.get("date") or "",
             ])
 
     ws.column_dimensions["E"].width = 28
@@ -90,6 +98,18 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
 def _ticket_text(node: Dict[str, Any]) -> str:
     value = node.get("ticketPrice")
     return "待核实" if value is None else f"{value}元"
+
+
+def _route_text(route: Dict[str, Any]) -> str:
+    if not route:
+        return "接驳路线待重算"
+    modes = {"transit": "公交/地铁", "driving": "驾车/打车", "walking": "步行"}
+    transit = route.get("transit") or {}
+    line = transit.get("lineSummary") or "、".join(transit.get("lineNames") or [])
+    cost = "待核实" if route.get("estimatedCost") is None else f"{route['estimatedCost']}元"
+    duration = f"{route['durationMin']}分钟" if route.get("durationMin") is not None else "耗时待确认"
+    source = "估算" if route.get("source") in {"estimate", "fallback"} else "高德算路" if route.get("source") == "amap" else "已记录"
+    return f"{modes.get(route.get('mode'), '交通')} {line}；{duration}；费用{cost}（{source}）"
 
 
 def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
@@ -114,7 +134,11 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
         lines.extend(f"{label}：{value}" for label, value in _budget_lines(trip_data))
 
     for day in trip_data.get("days", []):
-        lines.append(f"\n--- Day {day.get('dayIndex')} ({day.get('zoneSummary', '')}) ---")
+        lines.append(f"\n--- Day {day.get('dayIndex')} {day.get('date') or ''} ({day.get('zoneSummary', '')}) ---")
+        origin = (trip_data.get("parsedIntent") or {}).get("origin") if day.get("dayIndex") == 1 else None
+        if origin:
+            lines.append(f"起点：{origin.get('name', '出发点')}，{origin.get('departureTime', '')}出发；" +
+                         _route_text(day.get("originRoute") or {}))
         for node in day.get("nodes", []):
             lines.append(
                 f"{node.get('sortOrder')}. [{node.get('startTime')}] {node.get('name')} "
@@ -124,6 +148,8 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
                 lines.append(f"   攻略建议：{node['guideText']}")
             if node.get("navUri"):
                 lines.append(f"   高德直连：{node['navUri']}")
+            if node.get("nextRoute"):
+                lines.append("   前往下一站：" + _route_text(node["nextRoute"]))
 
     buf = BytesIO("\n".join(lines).encode("utf-8"))
     buf.seek(0)

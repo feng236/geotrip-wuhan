@@ -1,9 +1,11 @@
 """AI 一句话生成攻略（双模式）与小红书文案成图接口契约（成员 B 负责）."""
 
 from typing import List, Literal
+from datetime import date
 from pydantic import BaseModel, Field
 
 from app.schemas.spatial import RouteWeights
+from app.agent_service.intent_service import StartLocation
 
 
 class GenerateGuideRequest(BaseModel):
@@ -13,7 +15,10 @@ class GenerateGuideRequest(BaseModel):
     planMode: Literal["ai_direct", "spatial_algo"] = "spatial_algo"
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
     totalBudget: float | None = Field(default=None, ge=0, le=99999999.99, allow_inf_nan=False)
-    avoidCrossRiver: bool = True
+    people: int | None = Field(default=None, ge=1, le=30)
+    avoidCrossRiver: bool = False
+    startDate: date | None = None
+    origin: StartLocation | None = None
     weights: RouteWeights = Field(default_factory=RouteWeights)
 
 
@@ -24,6 +29,9 @@ class XiaohongshuToMapRequest(BaseModel):
     daysCount: int = Field(default=2, ge=1, le=7)
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
     totalBudget: float | None = Field(default=None, ge=0, le=99999999.99, allow_inf_nan=False)
+    people: int | None = Field(default=None, ge=1, le=30)
+    startDate: date | None = None
+    origin: StartLocation | None = None
 
 
 class ParsedIntent(BaseModel):
@@ -32,7 +40,7 @@ class ParsedIntent(BaseModel):
     days: int = Field(default=3, ge=1, le=7)
     budget: float = Field(default=2000.0, ge=0.0)
     preferences: List[str] = Field(default_factory=list)
-    avoid_cross_river: bool = True
+    avoid_cross_river: bool = False
     must_visit_keywords: List[str] = Field(default_factory=list)
     food_preferences: List[str] = Field(default_factory=list)
     transport_mode: str = "transit"

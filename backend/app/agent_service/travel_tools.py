@@ -6,8 +6,10 @@ import re
 from db.seed_helper import load_seed_pois
 from app.agent_service.travelogue_extractor import compact, normalize_wuhan_place_name
 from app.spatial_engine.amap_client import AmapClient
+from app.spatial_engine.transport_estimate import estimate_transport_cost
 
 MAP_LOOKUP_TIMEOUT_SECONDS = 4.0
+ROUTE_LOOKUP_TIMEOUT_SECONDS = 6.0
 
 
 def base_name(name):
@@ -111,3 +113,53 @@ async def resolve_places(mentions):
             poi["category"] = mention.category
         resolved.append(poi)
     return resolved, unresolved, transit
+
+
+async def prepare_route_details(raw_days, intent, warnings):
+    """复用 A 的限流/缓存/公交解析，保留部分成功路段，剩余由组装层估算。"""
+    days = [[dict(node) for node in day] for day in raw_days]
+    client = AmapClient()
+    if not client.api_key:
+        return days, None
+    jobs = []
+    origin_route = None
+    if intent.origin and days and days[0]:
+        jobs.append((None, intent.origin.model_dump(), days[0][0]))
+    for day in days:
+        jobs.extend((first, first, second) for first, second in zip(day, day[1:]))
+    if not jobs:
+        return days, None
+    completed = 0
+
+    async def lookup(target, first, second):
+        nonlocal origin_route, completed
+        try:
+            same_location = abs(float(first["lng"]) - float(second["lng"])) < 1e-8 and abs(
+                float(first["lat"]) - float(second["lat"])) < 1e-8
+            if same_location:
+                route = {"mode": intent.transport_mode, "source": "same_location", "distanceMeters": 0,
+                         "durationMin": 0, "polyline": f"{first['lng']},{first['lat']};{second['lng']},{second['lat']}"}
+            else:
+                route = await client.get_route((float(first["lng"]), float(first["lat"])),
+                                           (float(second["lng"]), float(second["lat"])),
+                                           mode=intent.transport_mode)
+            if not route or not route.get("polyline") or route.get("durationMin") is None:
+                return
+            route = {**route, **estimate_transport_cost(intent.transport_mode, route["distanceMeters"],
+                     intent.people, provider_fare=(route.get("transit") or {}).get("cost"))}
+            if target is None:
+                origin_route = route
+            else:
+                target["_nextRoute"] = route
+                target["_routeDestination"] = (second["lng"], second["lat"])
+            completed += 1
+        except (ValueError, TypeError, RuntimeError):
+            return
+
+    try:
+        await asyncio.wait_for(asyncio.gather(*(lookup(*job) for job in jobs)), ROUTE_LOOKUP_TIMEOUT_SECONDS)
+    except TimeoutError:
+        pass
+    if completed < len(jobs):
+        warnings.append("部分高德路段未取得或查询超时，已保留成功结果，其余路段使用估算。")
+    return days, origin_route
