@@ -169,7 +169,7 @@ import { useTripStore } from '../stores/tripStore'
 import { useAuthStore } from '../stores/authStore'
 import http, { formatApiError } from '../api/http'
 import { buildWuhanMapSvg } from '../data/wuhanScenicCards'
-import { formatDayDate } from '../data/tripEdits'
+import { formatDayDate, formatTransitRoute, getTripOrigin } from '../data/tripEdits'
 import NavigatePill from '../components/common/NavigatePill.vue'
 import AiPlannerPanel from '../components/ai/AiPlannerPanel.vue'
 import TripSchedulePanel from '../components/trip/TripSchedulePanel.vue'
@@ -409,9 +409,18 @@ async function handleExport(format) {
     lines.push(tripStore.currentTrip.summaryText || '')
     lines.push('')
     ;(tripStore.currentTrip.days || []).forEach((d) => {
-      const dInfo = formatDayDate(tripStore.currentTrip.startDate, d.dayIndex)
+      const dInfo = formatDayDate(d.date || tripStore.currentTrip.startDate, d.dayIndex)
       const dateSuffix = dInfo ? ` (${dInfo.full})` : ''
       lines.push(`--- Day ${d.dayIndex}${dateSuffix}: ${d.zoneSummary} (${d.dayTitle || ''}) ---`)
+      const origin = d.dayIndex === 1 ? getTripOrigin(tripStore.currentTrip) : null
+      if (origin) {
+        const leg = d.originRoute
+        const transit = formatTransitRoute(leg)
+        const legDesc = leg
+          ? `前往第 1 站约 ${leg.durationMin} 分钟${leg.estimatedCost != null ? `，交通费 ${leg.estimatedCost} 元` : '，交通费待重算'}${transit?.linesText ? `（${transit.linesText}）` : ''}`
+          : '首段接驳待重算'
+        lines.push(`0. [起点出发 ${origin.departureTime || '08:00'}] ${origin.name}（${legDesc}）`)
+      }
       ;(d.nodes || []).forEach((n, idx) => {
         lines.push(`${idx + 1}. [${n.startTime}] ${n.name} | 门票 ${n.ticketPrice || 0}元 | 时长 ${n.visitDurationMin || 90}分`)
         lines.push(`   攻略：${n.guideText || ''}`)

@@ -57,7 +57,7 @@
     </div>
 
     <div v-if="mapStore.pickMode" class="pick-mode-banner">
-      <span>🎯 选点模式：请点击地图任意位置落点（自动限定武汉范围）</span>
+      <span>{{ mapStore.pickTarget === 'ai_origin' ? '🎯 选点模式：请点击地图选取 AI 规划的首日出发起点' : '🎯 选点模式：请点击地图任意位置落点（自动限定武汉范围）' }}</span>
       <button type="button" class="pick-cancel-btn" @click="mapStore.setPickMode(false)">取消选点</button>
     </div>
 
@@ -132,7 +132,7 @@
       </div>
       <div class="detail-meta">
         <span>坐标：{{ selectedNodeInfo.position ? `${selectedNodeInfo.position[0]}, ${selectedNodeInfo.position[1]}` : '待补充' }}</span>
-        <span>门票：{{ ticketLabel(selectedNodeInfo.node, selectedFacts) }}</span>
+        <span>{{ ['ORIGIN', 'TRANSIT'].includes(String(selectedNodeInfo.node.nodeType || '').toUpperCase()) ? '类型' : '门票' }}：{{ ticketLabel(selectedNodeInfo.node, selectedFacts) }}</span>
         <span>时长：{{ selectedNodeInfo.node.visitDurationMin || 90 }} 分钟</span>
         <span v-if="selectedTransit" class="detail-transit-badge">
           🚇 {{ selectedTransit.linesText || '公交/地铁' }}<template v-if="selectedTransit.walkText"> · {{ selectedTransit.walkText }}</template><template v-if="selectedTransit.fareText"> · {{ selectedTransit.fareText }}</template>
@@ -327,7 +327,7 @@ import AMapLoader from '@amap/amap-jsapi-loader'
 import { useMapStore } from '../../stores/mapStore'
 import { useTripStore } from '../../stores/tripStore'
 import { buildWuhanMapSvg, DAY_PALETTE, inWuhanBounds, nodePosition, unprojectVectorPoint } from '../../data/wuhanScenicCards'
-import { formatTransitRoute } from '../../data/tripEdits'
+import { formatTransitRoute, getTripOrigin } from '../../data/tripEdits'
 import {
   NEARBY_CATEGORIES,
   buildAmapNearbySearchUri,
@@ -573,6 +573,40 @@ async function applyPickedCoordinates(lng, lat) {
     ? `距「${nearest.name}」约 ${nearest.distanceText}`
     : `武汉市（${lng.toFixed(5)}, ${lat.toFixed(5)}）`
 
+  if (mapStore.pickTarget === 'ai_origin') {
+    mapStore.setPickMode(false)
+    mapStore.setAiOriginDraft({
+      name: '地图自定义起点',
+      lng,
+      lat,
+      departureTime: '08:00',
+      address: fallbackAddr,
+    })
+    ElMessage.success(`已选取「${lng.toFixed(4)}, ${lat.toFixed(4)}」作为 AI 规划首日出发起点`)
+    if (jsKey && securityCode) {
+      const geo = await reverseGeocodeByAmap({
+        lng,
+        lat,
+        key: jsKey,
+        securityCode,
+        AMapInstance: mapStore.AMapRef,
+      })
+      if (geo && mapStore.aiOriginDraft) {
+        const same =
+          Math.abs(mapStore.aiOriginDraft.lng - lng) < 1e-5 &&
+          Math.abs(mapStore.aiOriginDraft.lat - lat) < 1e-5
+        if (same) {
+          mapStore.setAiOriginDraft({
+            ...mapStore.aiOriginDraft,
+            name: geo.name || mapStore.aiOriginDraft.name,
+            address: geo.address || mapStore.aiOriginDraft.address,
+          })
+        }
+      }
+    }
+    return
+  }
+
   mapStore.setPickMode(false)
   mapStore.openAddPlacePanel(true)
   mapStore.setPendingPick({
@@ -634,7 +668,8 @@ function toggleFocusDay() {
   mapStore.renderDaysOnAmap(
     tripStore.currentTrip.days,
     (d, s) => tripStore.selectNode(d, s),
-    tripStore.activeDayIndex
+    tripStore.activeDayIndex,
+    getTripOrigin(tripStore.currentTrip)
   )
 }
 
@@ -680,7 +715,14 @@ async function initAmap() {
   if (!amapRef.value || disposed) return
   if (mapStore.mapInstance) {
     mapStore.mapInstance.resize?.()
-    if (amapReady.value) mapStore.renderDaysOnAmap(tripStore.currentTrip.days, (d, s) => tripStore.selectNode(d, s), tripStore.activeDayIndex)
+    if (amapReady.value) {
+      mapStore.renderDaysOnAmap(
+        tripStore.currentTrip.days,
+        (d, s) => tripStore.selectNode(d, s),
+        tripStore.activeDayIndex,
+        getTripOrigin(tripStore.currentTrip)
+      )
+    }
     return
   }
   if (initPending) return
@@ -723,7 +765,7 @@ async function initAmap() {
       clearTimeout(loadTimer)
       amapReady.value = true
       mapStore.renderDaysOnAmap(tripStore.currentTrip.days, (d, s) => tripStore.selectNode(d, s),
-        tripStore.activeDayIndex)
+        tripStore.activeDayIndex, getTripOrigin(tripStore.currentTrip))
       mapStore.syncPendingPickOnAmap()
       syncNearbyOverlaysOnAmap()
     })
@@ -766,10 +808,10 @@ watch(() => mapStore.pickMode, (picking) => {
 })
 
 watch(
-  [() => tripStore.currentTrip.days, () => tripStore.activeDayIndex],
-  ([days, activeDay]) => {
+  [() => tripStore.currentTrip.days, () => tripStore.activeDayIndex, () => getTripOrigin(tripStore.currentTrip)],
+  ([days, activeDay, tripOrigin]) => {
     if (amapReady.value && mapStore.mapMode === 'amap') {
-      mapStore.renderDaysOnAmap(days, (d, s) => tripStore.selectNode(d, s), activeDay)
+      mapStore.renderDaysOnAmap(days, (d, s) => tripStore.selectNode(d, s), activeDay, tripOrigin)
     }
   },
   { deep: true }

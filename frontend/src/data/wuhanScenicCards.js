@@ -631,13 +631,47 @@ const VECTOR_MAP_WIDTH = 900
 const VECTOR_MAP_HEIGHT = 560
 const VECTOR_MAP_PAD = 84
 
+function extractOrigin(trip) {
+  const raw = trip?.parsedIntent?.origin || trip?.optimizationMetrics?._planningContext?.origin
+  if (!raw || typeof raw !== 'object') return null
+  const lng = Number(raw.lng ?? raw.location?.lng)
+  const lat = Number(raw.lat ?? raw.location?.lat)
+  if (!inWuhanBounds(lng, lat)) return null
+  return {
+    name: String(raw.name || '出发点').trim() || '出发点',
+    lng,
+    lat,
+    departureTime: String(raw.departureTime || '08:00'),
+  }
+}
+
+function originLegPoints(origin, day1) {
+  if (!origin || !day1?.nodes?.length) return []
+  const firstPos = nodePosition(day1.nodes[0])
+  if (!firstPos) return []
+  const raw = day1.originRoute?.polyline
+  const via = typeof raw === 'string'
+    ? raw.split(';').map((pair) => {
+      const parts = pair.split(',').map((value) => value.trim())
+      return parts.length === 2 && parts.every(Boolean) ? parts.map(Number) : []
+    }).filter(([lng, lat]) => inWuhanBounds(lng, lat))
+    : []
+  return [[origin.lng, origin.lat], ...via, firstPos]
+}
+
 function computeTripVectorBounds(trip, focusDayIndex = null) {
   const days = (trip?.days || []).filter((day) => focusDayIndex == null || day.dayIndex === focusDayIndex)
-  const bounds = fittedBounds(days.flatMap((day) => (day.nodes || []).flatMap((node, index) => [
+  const day1 = days.find((d) => d.dayIndex === 1)
+  const origin = day1 ? extractOrigin(trip) : null
+  const points = days.flatMap((day) => (day.nodes || []).flatMap((node, index) => [
     ...(nodePosition(node) ? [nodePosition(node)] : []),
     ...routeLeg(node, day.nodes[index + 1]),
-  ])))
-  return { days, bounds }
+  ]))
+  if (origin) {
+    points.push([origin.lng, origin.lat], ...originLegPoints(origin, day1))
+  }
+  const bounds = fittedBounds(points)
+  return { days, bounds, day1, origin }
 }
 
 export function unprojectVectorPoint(svgX, svgY, trip, { focusDayIndex = null } = {}) {
@@ -672,9 +706,9 @@ export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '',
   const w = VECTOR_MAP_WIDTH
   const h = VECTOR_MAP_HEIGHT
   const mapPad = VECTOR_MAP_PAD
-  const { days, bounds } = computeTripVectorBounds(trip, focusDayIndex)
+  const { days, bounds, day1, origin } = computeTripVectorBounds(trip, focusDayIndex)
   const point = ([lng, lat]) => proj(lng, lat, bounds, w, h, mapPad)
-  const hasStops = days.some((day) => day.nodes?.some(nodePosition))
+  const hasStops = days.some((day) => day.nodes?.some(nodePosition)) || Boolean(origin)
   const parts = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" height="100%" style="display:block;background:#f5f5eb;font-family:system-ui,'Microsoft YaHei',sans-serif">`,
     '<title>武汉行程示意图</title><desc>片区与水系为简化图形，不能用于街道导航。实线为高德路线，虚线为估算连接。</desc>',
@@ -766,6 +800,40 @@ export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '',
     markers.push(`<path d="M ${px} ${py - 12} L ${px + 10} ${py} L ${px} ${py + 12} L ${px - 10} ${py} Z" fill="#FF8A3D" stroke="#10223F" stroke-width="2"/>`)
     markers.push(`<rect x="${boxX}" y="${boxY}" width="${labelW}" height="22" rx="6" fill="#10223F" stroke="#FBC94B" stroke-width="1.5"/>`)
     markers.push(`<text x="${boxX + labelW / 2}" y="${boxY + 15}" font-size="11.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">${esc(pickLabel)}</text></g>`)
+  }
+
+  if (origin && day1) {
+    const legPts = originLegPoints(origin, day1).map(([x, y]) => proj(x, y, bounds, w, h, mapPad))
+    if (legPts.length >= 2) {
+      const points = legPts.map((pt) => pt.join(',')).join(' ')
+      const real = day1.originRoute?.source === 'amap'
+      parts.push(`<polyline class="origin-route-leg" points="${points}" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`)
+      parts.push(`<polyline points="${points}" fill="none" stroke="#2EB886" stroke-width="4.5" ${real ? '' : 'stroke-dasharray="7 5"'} stroke-linecap="round" stroke-linejoin="round"/>`)
+      const arrow = arrowAtMidpoint(legPts)
+      if (arrow) {
+        const [ax, ay, angle] = arrow
+        parts.push(`<path d="M -6 -5 L 7 0 L -6 5 Z" fill="#2EB886" stroke="#fff" stroke-width="1.4" transform="translate(${ax} ${ay}) rotate(${angle})"/>`)
+      }
+    }
+    const [ox, oy] = proj(origin.lng, origin.lat, bounds, w, h, mapPad)
+    const shortOrigin = origin.name.split('（')[0].slice(0, 9)
+    const originTag = `起点·${shortOrigin}`
+    const tagW = Math.max(88, [...originTag].reduce((a, c) => a + (c.charCodeAt(0) > 127 ? 12.5 : 7.5), 0) + 14)
+    const limitX = (x) => Math.min(w - tagW / 2 - 8, Math.max(tagW / 2 + 8, x))
+    const limitY = (y) => Math.min(h - 14, Math.max(14, y))
+    const choices = [-30, 30, -56, 56, -82, 82].flatMap((dy) =>
+      [0, tagW * 0.55, -tagW * 0.55].map((dx) => [limitX(ox + dx), limitY(oy + dy)])
+    )
+    const [tagX, labelY] = choices.find(([x, y]) =>
+      usedLabels.every((l) => Math.abs(y - l.y) >= 24 || Math.abs(x - l.x) >= (tagW + l.w) / 2 + 5)
+    ) || choices[0]
+    usedLabels.push({ x: tagX, y: labelY, w: tagW })
+    markers.push('<g class="svg-origin-node" aria-label="首日出发起点">')
+    markers.push(`<line x1="${ox}" y1="${oy}" x2="${tagX}" y2="${labelY}" stroke="#1B8A61" stroke-width="1.2" stroke-dasharray="3 2"/>`)
+    markers.push(`<rect x="${ox - 11}" y="${oy - 11}" width="22" height="22" rx="6" fill="#2EB886" stroke="#10223F" stroke-width="2"/>`)
+    markers.push(`<text x="${ox}" y="${oy + 4}" font-size="11.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">起</text>`)
+    markers.push(`<rect x="${tagX - tagW / 2}" y="${labelY - 11}" width="${tagW}" height="21" rx="5" fill="#E6F9F1" stroke="#1B8A61" stroke-width="1.5"/>`)
+    markers.push(`<text x="${tagX}" y="${labelY + 4}" font-size="12" font-weight="bold" fill="#0F5132" text-anchor="middle">${esc(originTag)}</text></g>`)
   }
 
   parts.push(...markers)

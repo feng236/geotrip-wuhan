@@ -10,14 +10,49 @@ import {
 import { useAuthStore } from './authStore'
 import { applyCatalogToPreset } from '../data/poiFacts'
 import {
+  HHMM_RE,
+  ISO_DATE_RE,
+  buildFirstStopSignature,
+  chinaTodayIso,
   computeBudgetSummary,
+  estimateOriginLeg,
+  formatDayDate,
+  getTripOrigin,
+  normalizeOrigin,
+  preservePlanningMetrics,
   rebuildEditedDay,
   rescheduleEditedDay,
+  resolveTripStartDate,
   sanitizeBookingLinks,
   sanitizeHttpUrl,
+  syncPlanningContextOriginRoute,
   updateSummaryTextForDay,
 } from '../data/tripEdits'
 import { buildAmapMarkerUri, getNodeTypeMeta, NON_TICKET_NODE_TYPES } from '../data/wuhanPlaces'
+
+function inferOfflineStartDate(text = '', explicitDate = '') {
+  const clean = String(explicitDate || '').trim()
+  if (ISO_DATE_RE.test(clean) && formatDayDate(clean, 1)) return clean
+  const today = chinaTodayIso()
+  if (String(text).includes('后天')) return formatDayDate(today, 3)?.iso || today
+  if (String(text).includes('明天')) return formatDayDate(today, 2)?.iso || today
+  return today
+}
+
+function addMinutesToHhmm(hhmm, deltaMin = 0) {
+  const match = String(hhmm || '').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/)
+  const base = match ? Number(match[1]) * 60 + Number(match[2]) : 8 * 60
+  const total = Math.max(0, Math.min(1439, base + Math.max(0, Math.round(Number(deltaMin) || 0))))
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+function maxHhmm(a, b) {
+  const toMin = (v) => {
+    const m = String(v || '').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/)
+    return m ? Number(m[1]) * 60 + Number(m[2]) : -1
+  }
+  return toMin(b) > toMin(a) ? b : a
+}
 
 const clone = (obj) => JSON.parse(JSON.stringify(obj))
 
@@ -98,12 +133,11 @@ export const useTripStore = defineStore('trip', {
         const rawMetrics = detail?.optimizationMetrics && typeof detail.optimizationMetrics === 'object'
           ? { ...detail.optimizationMetrics }
           : {}
-        const savedStartDate = typeof rawMetrics._startDate === 'string' ? rawMetrics._startDate : ''
+        const savedStartDate = resolveTripStartDate({ ...detail, optimizationMetrics: rawMetrics })
         const savedHotelNights = rawMetrics._hotelNights
         const nodeExtras = rawMetrics._nodeExtras && typeof rawMetrics._nodeExtras === 'object'
           ? rawMetrics._nodeExtras
           : {}
-        delete rawMetrics._startDate
         delete rawMetrics._hotelNights
         delete rawMetrics._nodeExtras
 
@@ -156,9 +190,36 @@ export const useTripStore = defineStore('trip', {
     },
     setStartDate(dateStr) {
       const raw = String(dateStr || '').trim()
-      const normalized = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : ''
+      const normalized = ISO_DATE_RE.test(raw) ? raw : ''
       if ((this.currentTrip.startDate || '') === normalized) return
       this.currentTrip.startDate = normalized
+      ;(this.currentTrip.days || []).forEach((day) => {
+        day.date = normalized ? (formatDayDate(normalized, day.dayIndex)?.iso || null) : null
+      })
+      syncPlanningContextOriginRoute(this.currentTrip)
+      this.recomputeBudget()
+      this.isDirty = true
+    },
+    setTransportMode(mode) {
+      if (!['transit', 'driving', 'walking'].includes(mode)) return
+      if (this.currentTrip.transportMode === mode) return
+      this.currentTrip.transportMode = mode
+      syncPlanningContextOriginRoute(this.currentTrip)
+      this.recomputeBudget()
+      this.isDirty = true
+    },
+    clearTripOrigin() {
+      const day1 = (this.currentTrip.days || []).find((d) => d.dayIndex === 1)
+      if (day1) day1.originRoute = null
+      if (this.currentTrip.parsedIntent && typeof this.currentTrip.parsedIntent === 'object') {
+        this.currentTrip.parsedIntent = { ...this.currentTrip.parsedIntent, origin: null }
+      }
+      const ctx = this.currentTrip.optimizationMetrics?._planningContext
+      if (ctx && typeof ctx === 'object') {
+        ctx.origin = null
+        ctx.originRoute = null
+      }
+      this.recomputeBudget()
       this.isDirty = true
     },
     updateBudgetSettings({ totalBudget, people, hotelNights } = {}) {
@@ -187,6 +248,7 @@ export const useTripStore = defineStore('trip', {
         }
       }
       this.currentTrip.budgetSummary = nextPrev
+      syncPlanningContextOriginRoute(this.currentTrip)
       this.recomputeBudget()
       this.isDirty = true
     },
@@ -288,6 +350,7 @@ export const useTripStore = defineStore('trip', {
       if (timelineChanged || nameChanged) {
         this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
       }
+      syncPlanningContextOriginRoute(this.currentTrip)
       this.isDirty = true
       this.recomputeBudget()
     },
@@ -448,7 +511,10 @@ export const useTripStore = defineStore('trip', {
     recomputeBudget() {
       this.currentTrip.budgetSummary = computeBudgetSummary(
         this.currentTrip.days,
-        this.currentTrip.budgetSummary
+        {
+          ...(this.currentTrip.budgetSummary || {}),
+          hasOrigin: Boolean(getTripOrigin(this.currentTrip)),
+        }
       )
       this.currentTrip.vectorMapSvg = buildWuhanMapSvg(this.currentTrip, {
         mode: 'vector',
@@ -459,8 +525,9 @@ export const useTripStore = defineStore('trip', {
       const anchorStart = day.nodes?.[0]?.startTime || '09:00'
       const rebuilt = rebuildEditedDay(day.nodes || [], nodes)
       Object.assign(day, rescheduleEditedDay(day, rebuilt, anchorStart))
-      this.currentTrip.optimizationMetrics = {}
+      this.currentTrip.optimizationMetrics = preservePlanningMetrics(this.currentTrip.optimizationMetrics)
       this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
+      syncPlanningContextOriginRoute(this.currentTrip)
       this.isDirty = true
       this.recomputeBudget()
     },
@@ -469,7 +536,7 @@ export const useTripStore = defineStore('trip', {
       try {
         const data = await http.post('/ai/generate-guide', payload, { silentError: true, timeout: 65000 })
         const days = Array.isArray(data?.days) ? data.days : []
-        const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(payload?.startDate || '')) ? payload.startDate : ''
+        const startDate = resolveTripStartDate(data, payload?.startDate || '')
         const nextTrip = {
           ...data,
           id: '',
@@ -477,16 +544,18 @@ export const useTripStore = defineStore('trip', {
           startDate,
           title: data?.title || '智迹·武汉 AI 定制行程',
           planMode: data?.planMode || payload.planMode || 'spatial_algo',
-          transportMode: data?.parsedIntent?.transport_mode || payload.transportMode || 'transit',
+          transportMode: data?.transportMode || data?.parsedIntent?.transport_mode || payload.transportMode || 'transit',
           days,
         }
-        if (payload?.people && Number.isFinite(Number(payload.people))) {
+        if (!nextTrip.budgetSummary?.breakdown) {
           nextTrip.budgetSummary = computeBudgetSummary(days, {
             ...(nextTrip.budgetSummary || {}),
-            people: Number(payload.people),
+            ...(payload?.people ? { people: Number(payload.people) } : {}),
+            ...(payload?.totalBudget != null ? { totalBudget: Number(payload.totalBudget) } : {}),
+            hasOrigin: Boolean(getTripOrigin(nextTrip)),
           })
         }
-        nextTrip.vectorMapSvg = data?.vectorMapSvg || buildWuhanMapSvg(nextTrip, { mode: 'vector' })
+        nextTrip.vectorMapSvg = buildWuhanMapSvg(nextTrip, { mode: 'vector' })
         this.currentTrip = nextTrip
         this.activeDayIndex = days[0]?.dayIndex || 1
         this.selectedKey = ''
@@ -499,14 +568,21 @@ export const useTripStore = defineStore('trip', {
         if (prompt.includes('樱') || prompt.includes('武大')) base = clone(PRESET_TRIPS[1])
         else if (prompt.includes('特种兵') || prompt.includes('晴川') || prompt.includes('江汉关')) base = clone(PRESET_TRIPS[2])
 
+        const resolvedMode = ['transit', 'driving', 'walking'].includes(payload?.transportMode)
+          ? payload.transportMode
+          : (base.transportMode || 'transit')
+        const resolvedPeople = payload?.people && Number.isFinite(Number(payload.people))
+          ? Math.min(30, Math.max(1, Math.round(Number(payload.people))))
+          : Math.max(1, Number(base.budgetSummary?.people) || 1)
+        const resolvedDate = inferOfflineStartDate(prompt, payload?.startDate)
+        const cleanOrigin = normalizeOrigin(payload?.origin)
+
         base.planMode = payload?.planMode || 'spatial_algo'
-        base.startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(payload?.startDate || '')) ? payload.startDate : ''
-        if (payload?.people && Number.isFinite(Number(payload.people))) {
-          base.budgetSummary = computeBudgetSummary(base.days, {
-            ...(base.budgetSummary || {}),
-            people: Number(payload.people),
-          })
-        }
+        base.transportMode = resolvedMode
+        base.startDate = resolvedDate
+        ;(base.days || []).forEach((d) => {
+          d.date = formatDayDate(resolvedDate, d.dayIndex)?.iso || null
+        })
         if (base.planMode === 'ai_direct' && base.days.length >= 2 && base.days[1].nodes.length >= 1) {
           base.title = `${base.title}（AI直排对比）`
           base.summaryText = '【AI 直接排线】按大模型自然语序依次游览的对照路线。'
@@ -518,6 +594,45 @@ export const useTripStore = defineStore('trip', {
             base.days[0].zoneSummary = '多片区混排（对照）'
           }
         }
+        if (cleanOrigin) {
+          base.parsedIntent = {
+            ...(base.parsedIntent || {}),
+            start_date: resolvedDate,
+            origin: cleanOrigin,
+            people: resolvedPeople,
+            transport_mode: resolvedMode,
+          }
+          const day1 = base.days?.[0]
+          if (day1?.nodes?.length) {
+            const originLeg = estimateOriginLeg(cleanOrigin, day1.nodes[0], resolvedMode, resolvedPeople)
+            day1.originRoute = originLeg
+            const earliestArrival = addMinutesToHhmm(cleanOrigin.departureTime, originLeg?.durationMin || 0)
+            const curFirstStart = day1.nodes[0].startTime || '08:00'
+            const anchorStart = maxHhmm(curFirstStart, earliestArrival)
+            if (anchorStart !== curFirstStart) {
+              Object.assign(day1, rescheduleEditedDay(day1, day1.nodes, anchorStart))
+            }
+            base.optimizationMetrics = {
+              ...(base.optimizationMetrics || {}),
+              _startDate: resolvedDate,
+              _planningContext: {
+                version: 1,
+                startDate: resolvedDate,
+                origin: cleanOrigin,
+                transportMode: resolvedMode,
+                people: resolvedPeople,
+                firstStop: buildFirstStopSignature(day1.nodes[0]),
+                originRoute: originLeg,
+              },
+            }
+          }
+        }
+        base.budgetSummary = computeBudgetSummary(base.days, {
+          ...(base.budgetSummary || {}),
+          ...(payload?.totalBudget != null ? { totalBudget: Number(payload.totalBudget) } : {}),
+          people: resolvedPeople,
+          hasOrigin: Boolean(cleanOrigin),
+        })
         base.vectorMapSvg = buildWuhanMapSvg(base, { mode: 'vector' })
         this.currentTrip = base
         this.activeDayIndex = base.days[0].dayIndex
@@ -533,7 +648,7 @@ export const useTripStore = defineStore('trip', {
       try {
         const data = await http.post('/ai/xiaohongshu-to-map', payload, { silentError: true, timeout: 65000 })
         const days = Array.isArray(data?.days) ? data.days : []
-        const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(payload?.startDate || '')) ? payload.startDate : ''
+        const startDate = resolveTripStartDate(data, payload?.startDate || '')
         const nextTrip = {
           ...data,
           id: '',
@@ -541,16 +656,18 @@ export const useTripStore = defineStore('trip', {
           startDate,
           title: data?.title || `小红书提取 · 武汉 ${payload.daysCount || days.length || 2} 日路线`,
           planMode: data?.planMode || 'spatial_algo',
-          transportMode: data?.parsedIntent?.transport_mode || payload.transportMode || 'transit',
+          transportMode: data?.transportMode || data?.parsedIntent?.transport_mode || payload.transportMode || 'transit',
           days,
         }
-        if (payload?.people && Number.isFinite(Number(payload.people))) {
+        if (!nextTrip.budgetSummary?.breakdown) {
           nextTrip.budgetSummary = computeBudgetSummary(days, {
             ...(nextTrip.budgetSummary || {}),
-            people: Number(payload.people),
+            ...(payload?.people ? { people: Number(payload.people) } : {}),
+            ...(payload?.totalBudget != null ? { totalBudget: Number(payload.totalBudget) } : {}),
+            hasOrigin: Boolean(getTripOrigin(nextTrip)),
           })
         }
-        nextTrip.vectorMapSvg = data?.vectorMapSvg || buildWuhanMapSvg(nextTrip, { mode: 'vector' })
+        nextTrip.vectorMapSvg = buildWuhanMapSvg(nextTrip, { mode: 'vector' })
         this.currentTrip = nextTrip
         this.activeDayIndex = days[0]?.dayIndex || 1
         this.selectedKey = ''
@@ -560,11 +677,18 @@ export const useTripStore = defineStore('trip', {
         if (!useAuthStore().isDemoMode) throw error
         const daysCount = Math.max(1, Math.min(7, Number(payload?.daysCount || 2)))
         const base = clone(PRESET_TRIPS[0])
+        const resolvedMode = ['transit', 'driving', 'walking'].includes(payload?.transportMode)
+          ? payload.transportMode
+          : (base.transportMode || 'transit')
+        const resolvedPeople = payload?.people && Number.isFinite(Number(payload.people))
+          ? Math.min(30, Math.max(1, Math.round(Number(payload.people))))
+          : Math.max(1, Number(base.budgetSummary?.people) || 1)
+        const resolvedDate = inferOfflineStartDate(payload?.rawText || '', payload?.startDate)
+        const cleanOrigin = normalizeOrigin(payload?.origin)
+
         base.title = `小红书提取 · 武汉 ${daysCount} 日路线`
-        base.startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(payload?.startDate || '')) ? payload.startDate : ''
-        if (payload?.people && Number.isFinite(Number(payload.people))) {
-          base.budgetSummary = { ...(base.budgetSummary || {}), people: Number(payload.people) }
-        }
+        base.transportMode = resolvedMode
+        base.startDate = resolvedDate
         if (daysCount === 1) {
           base.days[0].nodes = rebuildEditedDay([], [...base.days[0].nodes, ...base.days[1].nodes].slice(0, 5))
           base.days = [base.days[0]]
@@ -600,12 +724,53 @@ export const useTripStore = defineStore('trip', {
             }
           })
         }
+        ;(base.days || []).forEach((d) => {
+          d.date = formatDayDate(resolvedDate, d.dayIndex)?.iso || null
+        })
+        if (cleanOrigin) {
+          base.parsedIntent = {
+            ...(base.parsedIntent || {}),
+            start_date: resolvedDate,
+            origin: cleanOrigin,
+            people: resolvedPeople,
+            transport_mode: resolvedMode,
+          }
+          const day1 = base.days?.[0]
+          if (day1?.nodes?.length) {
+            const originLeg = estimateOriginLeg(cleanOrigin, day1.nodes[0], resolvedMode, resolvedPeople)
+            day1.originRoute = originLeg
+            const earliestArrival = addMinutesToHhmm(cleanOrigin.departureTime, originLeg?.durationMin || 0)
+            const curFirstStart = day1.nodes[0].startTime || '08:00'
+            const anchorStart = maxHhmm(curFirstStart, earliestArrival)
+            if (anchorStart !== curFirstStart) {
+              Object.assign(day1, rescheduleEditedDay(day1, day1.nodes, anchorStart))
+            }
+            base.optimizationMetrics = {
+              ...(base.optimizationMetrics || {}),
+              _startDate: resolvedDate,
+              _planningContext: {
+                version: 1,
+                startDate: resolvedDate,
+                origin: cleanOrigin,
+                transportMode: resolvedMode,
+                people: resolvedPeople,
+                firstStop: buildFirstStopSignature(day1.nodes[0]),
+                originRoute: originLeg,
+              },
+            }
+          }
+        }
+        base.budgetSummary = computeBudgetSummary(base.days, {
+          ...(base.budgetSummary || {}),
+          ...(payload?.totalBudget != null ? { totalBudget: Number(payload.totalBudget) } : {}),
+          people: resolvedPeople,
+          hasOrigin: Boolean(cleanOrigin),
+        })
         base.vectorMapSvg = buildWuhanMapSvg(base, { mode: 'vector' })
         this.currentTrip = base
         this.activeDayIndex = base.days[0].dayIndex
         this.selectedKey = ''
         this.isDirty = false
-        this.recomputeBudget()
         return { offlineDemo: true }
       } finally {
         this.loading = false
@@ -649,35 +814,85 @@ export const useTripStore = defineStore('trip', {
     },
     async recalcDayByAmap(dayIndex, transportMode = 'transit', routePeople) {
       const day = this.currentTrip.days.find((d) => d.dayIndex === dayIndex)
-      if (!day || day.nodes.length < 2) return { noRoute: true }
+      const tripOrigin = dayIndex === 1 ? getTripOrigin(this.currentTrip) : null
+      if (!day || (day.nodes.length < 2 && !(tripOrigin && day.nodes.length >= 1))) return { noRoute: true }
       const invalidNode = day.nodes.find((n) => !isValidWuhanPosition(n))
       if (invalidNode) {
         throw new Error(`景点「${invalidNode.name || '未命名地点'}」缺少有效的武汉坐标，请先移除后再重算路线`)
       }
       this.loading = true
+      const effectivePeople = Math.min(30, Math.max(1, Math.round(Number(routePeople ?? this.currentTrip.budgetSummary?.people) || 1)))
+      const updateOriginContext = () => {
+        this.currentTrip.transportMode = transportMode
+        if (tripOrigin && dayIndex === 1 && day.nodes.length) {
+          const ctxDate = this.currentTrip.startDate || day.date || chinaTodayIso()
+          this.currentTrip.optimizationMetrics = {
+            ...(this.currentTrip.optimizationMetrics || {}),
+            ...(ctxDate ? { _startDate: ctxDate } : {}),
+            _planningContext: {
+              version: 1,
+              startDate: ctxDate,
+              origin: tripOrigin,
+              transportMode,
+              people: effectivePeople,
+              firstStop: buildFirstStopSignature(day.nodes[0]),
+              originRoute: day.originRoute || null,
+            },
+          }
+        }
+      }
+
       try {
-        const anchorStart = day.nodes?.[0]?.startTime || '09:00'
+        let anchorStart = day.nodes?.[0]?.startTime || '09:00'
+        const serializedNodes = day.nodes.map((n) => ({
+          poiId: String(n.poiId || this.catalogEntry(n)?.amap_poi_id || ''),
+          name: String(n.name || '未命名地点'),
+          lng: n.location.lng,
+          lat: n.location.lat,
+          nodeType: n.nodeType || 'SCENIC',
+          ticketPrice: Number(n.ticketPrice) || 0,
+          visitDurationMin: Number(n.visitDurationMin) || 90,
+          estimatedCost: Number(n.estimatedCost) || 0,
+          guideText: String(n.guideText || ''),
+          address: String(n.address || ''),
+        }))
+        const includeOrigin = Boolean(tripOrigin && day.nodes.length >= 1)
+        const requestNodes = includeOrigin
+          ? [
+              {
+                poiId: '',
+                name: tripOrigin.name,
+                lng: tripOrigin.lng,
+                lat: tripOrigin.lat,
+                nodeType: 'ORIGIN',
+                ticketPrice: 0,
+                visitDurationMin: 0,
+                estimatedCost: 0,
+                guideText: '',
+                address: '',
+              },
+              ...serializedNodes,
+            ]
+          : serializedNodes
+
         const payload = {
           dayIndex,
           transportMode,
-          people: Math.min(30, Math.max(1, Math.round(Number(routePeople ?? this.currentTrip.budgetSummary?.people) || 1))),
-          nodes: day.nodes.map((n) => ({
-            poiId: String(n.poiId || this.catalogEntry(n)?.amap_poi_id || ''),
-            name: String(n.name || '未命名地点'),
-            lng: n.location.lng,
-            lat: n.location.lat,
-            nodeType: n.nodeType || 'SCENIC',
-            ticketPrice: Number(n.ticketPrice) || 0,
-            visitDurationMin: Number(n.visitDurationMin) || 90,
-            estimatedCost: Number(n.estimatedCost) || 0,
-            guideText: String(n.guideText || ''),
-            address: String(n.address || ''),
-          })),
+          people: effectivePeople,
+          nodes: requestNodes,
         }
         const res = await http.post('/spatial/amap-route', payload, { silentError: true, timeout: 45000 })
         if (res?.nodes) {
+          const nodeOffset = includeOrigin ? 1 : 0
+          if (includeOrigin) {
+            day.originRoute = res.nodes[0]?.nextRoute || null
+            if (day.originRoute?.durationMin != null) {
+              const earliest = addMinutesToHhmm(tripOrigin.departureTime, day.originRoute.durationMin)
+              anchorStart = maxHhmm(anchorStart, earliest)
+            }
+          }
           const updated = day.nodes.map((n, i) => {
-            const confirmed = res.nodes[i]
+            const confirmed = res.nodes[i + nodeOffset]
             return {
               ...n,
               location: confirmed?.location || n.location,
@@ -689,18 +904,27 @@ export const useTripStore = defineStore('trip', {
           Object.assign(day, rescheduleEditedDay(day, updated, anchorStart))
           this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
         }
+        updateOriginContext()
         this.recomputeBudget()
         this.isDirty = true
         return { offlineDemo: false, routeSummary: res?.routeSummary }
       } catch (error) {
         if (!useAuthStore().isDemoMode) throw error
-        const anchorStart = day.nodes?.[0]?.startTime || '09:00'
+        let anchorStart = day.nodes?.[0]?.startTime || '09:00'
+        if (tripOrigin && day.nodes.length >= 1) {
+          day.originRoute = estimateOriginLeg(tripOrigin, day.nodes[0], transportMode, effectivePeople)
+          if (day.originRoute?.durationMin != null) {
+            const earliest = addMinutesToHhmm(tripOrigin.departureTime, day.originRoute.durationMin)
+            anchorStart = maxHhmm(anchorStart, earliest)
+          }
+        }
         const updated = day.nodes.map((n, i) => ({
           ...n,
           nextRoute: i < day.nodes.length - 1 ? { durationMin: 12 + ((i * 7 + dayIndex * 5) % 18) } : null,
         }))
         Object.assign(day, rescheduleEditedDay(day, updated, anchorStart))
         this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
+        updateOriginContext()
         this.recomputeBudget()
         this.isDirty = true
         return { offlineDemo: true }

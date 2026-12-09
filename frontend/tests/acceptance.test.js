@@ -2,15 +2,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildWuhanMapSvg, isValidWuhanPosition, PRESET_TRIPS, unprojectVectorPoint } from '../src/data/wuhanScenicCards.js'
 import {
+  buildFirstStopSignature,
   chooseAutoExpandedCards,
   computeBudgetSummary,
+  estimateOriginLeg,
   formatDayDate,
   formatTransitRoute,
+  preservePlanningMetrics,
   rebuildEditedDay,
   recalculateDayTimeline,
   rescheduleEditedDay,
+  resolveTripStartDate,
   sanitizeBookingLinks,
   swapExpansionMap,
+  syncPlanningContextOriginRoute,
   updateSummaryTextForDay,
 } from '../src/data/tripEdits.js'
 import { normalizeAmapHotelPoi, normalizeAmapNearbyPoi } from '../src/data/nearbyHotels.js'
@@ -366,4 +371,144 @@ test('buildWuhanMapSvg renders ORIGIN/TRANSIT/CUSTOM prefixes and diamond pendin
   assert.match(svg, /D1-3 点·江滩打卡/)
   assert.match(svg, /svg-pending-pick/)
   assert.equal((svg.match(/<circle /g) || []).length, 3)
+})
+
+test('resolveTripStartDate keeps backend resolved date when client payload omits startDate', () => {
+  assert.equal(
+    resolveTripStartDate({ startDate: '2026-12-10', optimizationMetrics: { _startDate: '2026-12-11' } }, ''),
+    '2026-12-10'
+  )
+  assert.equal(
+    resolveTripStartDate({ optimizationMetrics: { _startDate: '2026-12-11' } }, ''),
+    '2026-12-11'
+  )
+  assert.equal(
+    resolveTripStartDate({ days: [{ dayIndex: 1, date: '2026-12-12' }] }, ''),
+    '2026-12-12'
+  )
+  assert.equal(resolveTripStartDate({}, '2026-12-15'), '2026-12-15')
+})
+
+test('preservePlanningMetrics strips stale route metrics while keeping _planningContext and _startDate', () => {
+  const cleaned = preservePlanningMetrics({
+    naiveDistanceKm: 42.5,
+    distanceReductionPct: 50,
+    _startDate: '2026-12-10',
+    _planningContext: {
+      version: 1,
+      startDate: '2026-12-10',
+      origin: { name: '武昌站', lng: 114.317726, lat: 30.528422, departureTime: '08:00' },
+      transportMode: 'transit',
+      people: 2,
+    },
+  })
+  assert.equal(cleaned.naiveDistanceKm, undefined)
+  assert.equal(cleaned._startDate, '2026-12-10')
+  assert.equal(cleaned._planningContext.origin.name, '武昌站')
+  assert.equal(cleaned._planningContext.people, 2)
+})
+
+test('syncPlanningContextOriginRoute retains unchanged originRoute and clears invalidated legs on context changes', () => {
+  const firstNode = {
+    poiId: 'WH_001',
+    name: '黄鹤楼公园',
+    location: { lng: 114.302556, lat: 30.544639 },
+    startTime: '09:00',
+  }
+  const baseTrip = () => ({
+    startDate: '2026-12-10',
+    transportMode: 'transit',
+    budgetSummary: { people: 2 },
+    parsedIntent: { origin: { name: '武昌站', lng: 114.317726, lat: 30.528422, departureTime: '08:00' } },
+    optimizationMetrics: {
+      _startDate: '2026-12-10',
+      _planningContext: {
+        version: 1,
+        startDate: '2026-12-10',
+        origin: { name: '武昌站', lng: 114.317726, lat: 30.528422, departureTime: '08:00' },
+        transportMode: 'transit',
+        people: 2,
+        firstStop: buildFirstStopSignature(firstNode),
+        originRoute: { mode: 'transit', source: 'estimate', durationMin: 12, estimatedCost: 4 },
+      },
+    },
+    days: [{
+      dayIndex: 1,
+      date: '2026-12-10',
+      originRoute: { mode: 'transit', source: 'estimate', durationMin: 12, estimatedCost: 4 },
+      nodes: [firstNode],
+    }],
+  })
+
+  const unchanged = baseTrip()
+  assert.deepEqual(syncPlanningContextOriginRoute(unchanged), { valid: true, invalidated: false })
+  assert.ok(unchanged.days[0].originRoute)
+
+  const changedPeople = baseTrip()
+  changedPeople.budgetSummary.people = 3
+  assert.deepEqual(syncPlanningContextOriginRoute(changedPeople), { valid: false, invalidated: true })
+  assert.equal(changedPeople.days[0].originRoute, null)
+  assert.equal(changedPeople.optimizationMetrics._planningContext.origin.name, '武昌站')
+
+  const changedMode = baseTrip()
+  changedMode.transportMode = 'driving'
+  assert.equal(syncPlanningContextOriginRoute(changedMode).invalidated, true)
+  assert.equal(changedMode.days[0].originRoute, null)
+
+  const changedFirstTime = baseTrip()
+  changedFirstTime.days[0].nodes[0].startTime = '10:00'
+  assert.equal(syncPlanningContextOriginRoute(changedFirstTime).invalidated, true)
+  assert.equal(changedFirstTime.days[0].originRoute, null)
+})
+
+test('computeBudgetSummary includes day.originRoute cost and estimateOriginLeg matches backend pricing model', () => {
+  const origin = { name: '武昌站', lng: 114.317726, lat: 30.528422, departureTime: '08:00' }
+  const hhl = { name: '黄鹤楼公园', location: { lng: 114.302556, lat: 30.544639 } }
+
+  const walkLeg = estimateOriginLeg(origin, hhl, 'walking', 3)
+  assert.equal(walkLeg.estimatedCost, 0)
+  assert.equal(walkLeg.costStatus, 'free')
+
+  const transitLeg = estimateOriginLeg(origin, hhl, 'transit', 3)
+  assert.equal(transitLeg.estimatedCost, 6)
+  assert.equal(transitLeg.costStatus, 'estimate')
+
+  const taxiLeg = estimateOriginLeg(origin, { name: '天河机场', location: { lng: 114.2081, lat: 30.7838 } }, 'driving', 5)
+  assert.equal(Math.ceil(5 / 4), 2)
+  assert.ok(taxiLeg.estimatedCost > 20)
+
+  const withOrigin = computeBudgetSummary(
+    [{ dayIndex: 1, originRoute: transitLeg, nodes: [{ name: '黄鹤楼公园', nodeType: 'SCENIC', ticketPrice: 70, estimatedCost: 70 }] }],
+    { totalBudget: 2000, people: 3, hasOrigin: true }
+  )
+  assert.equal(withOrigin.breakdown.transport, 6)
+  assert.equal(withOrigin.estimatedTotalCost, 216)
+
+  const staleOrigin = computeBudgetSummary(
+    [{ dayIndex: 1, originRoute: null, nodes: [{ name: '黄鹤楼公园', nodeType: 'SCENIC', ticketPrice: 70, estimatedCost: 70 }] }],
+    { totalBudget: 2000, people: 3, hasOrigin: true }
+  )
+  assert.equal(staleOrigin.missingTransportLegs, 1)
+  assert.equal(staleOrigin.isCostComplete, false)
+})
+
+test('buildWuhanMapSvg renders svg-origin-node and origin-route-leg without adding extra circles', () => {
+  const trip = {
+    parsedIntent: {
+      origin: { name: '武昌站', lng: 114.317726, lat: 30.528422, departureTime: '08:00' },
+    },
+    days: [{
+      dayIndex: 1,
+      originRoute: { mode: 'transit', source: 'estimate', durationMin: 15 },
+      nodes: [
+        { name: '黄鹤楼公园', location: { lng: 114.302556, lat: 30.544639 } },
+        { name: '湖北省博物馆', location: { lng: 114.36531, lat: 30.56122 } },
+      ],
+    }],
+  }
+  const svg = buildWuhanMapSvg(trip, { focusDayIndex: 1 })
+  assert.match(svg, /svg-origin-node/)
+  assert.match(svg, /起点·武昌站/)
+  assert.match(svg, /origin-route-leg/)
+  assert.equal((svg.match(/<circle /g) || []).length, 2)
 })
