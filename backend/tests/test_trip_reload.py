@@ -2,6 +2,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 
@@ -10,6 +11,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.routers.trips import _build_trip_payload
 from app.core.exporter import export_trip_to_text, export_trip_to_xlsx
 from app.schemas.trip import SaveNodeInput
+from app.core.planning_context import FirstStop, PlanningContext
+
+
+def _planning_context():
+    return PlanningContext(startDate="2026-12-31", people=2, transportMode="transit",
+        origin={"name": "确认起点", "lng": 114.31, "lat": 30.56, "departureTime": "08:00"},
+        firstStop=FirstStop.from_node({"poiId": "", "name": "站点 1", "startTime": "09:00",
+                                      "location": {"lng": 114.3, "lat": 30.55}}),
+        originRoute={"mode": "transit", "source": "amap", "durationMin": 25, "estimatedCost": 4,
+                     "polyline": "114.31,30.56;114.3,30.55", "transit": {"lineNames": ["测试公交"]}}).model_dump(mode="json")
 
 
 def _trip(estimated_cost=34, **metadata):
@@ -29,6 +40,88 @@ def _node(idx, kind, cost, zone="WUCHANG", route=None):
 
 
 class TestSavedTripReload(unittest.TestCase):
+    def test_saved_context_restores_date_origin_lines_and_group_budget(self):
+        trip = _trip(4, _planningContext=_planning_context(), _transportMode="transit",
+                     _budgetSnapshot={"breakdown": {"transport": 4}, "people": 2})
+        trip.days_count = 2
+        result = _build_trip_payload(trip, [_node(1, "SCENIC", 0)])
+        self.assertEqual([d["date"] for d in result["days"]], ["2026-12-31", "2027-01-01"])
+        self.assertEqual(result["optimizationMetrics"]["_startDate"], "2026-12-31")
+        self.assertEqual(result["parsedIntent"]["origin"]["name"], "确认起点")
+        self.assertEqual(result["days"][0]["originRoute"]["transit"]["lineNames"], ["测试公交"])
+        self.assertIsNone(result["days"][1]["originRoute"])
+        self.assertEqual(result["budgetSummary"]["breakdown"]["transport"], 4)
+        self.assertEqual(result["budgetSummary"]["missingTransportLegs"], 0)
+        text = export_trip_to_text(result).getvalue().decode("utf-8")
+        self.assertIn("2026-12-31", text)
+        self.assertIn("起点：确认起点", text)
+        self.assertIn("测试公交", text)
+        from openpyxl import load_workbook
+        wb = load_workbook(export_trip_to_xlsx(result), read_only=True)
+        rows = list(wb["武汉行程计划表"].values)
+        self.assertEqual(rows[1][3], "ORIGIN")
+        self.assertEqual(rows[1][-1], "2026-12-31")
+        self.assertIn("测试公交", rows[1][9])
+
+    def test_edited_first_stop_time_location_mode_people_or_date_invalidates_origin_route(self):
+        for change in ("name", "lng", "time", "mode", "people", "date"):
+            with self.subTest(change=change):
+                node = _node(1, "SCENIC", 0)
+                metadata = {"_planningContext": _planning_context(), "_transportMode": "transit",
+                            "_budgetSnapshot": {"breakdown": {"transport": 4}, "people": 2}}
+                if change == "name":
+                    node.name = "替换地点"
+                elif change == "lng":
+                    node.lng = 114.4
+                elif change == "time":
+                    node.start_time = "10:00"
+                elif change == "mode":
+                    metadata["_transportMode"] = "driving"
+                elif change == "people":
+                    metadata["_budgetSnapshot"]["people"] = 4
+                else:
+                    metadata["_startDate"] = "2027-01-02"
+                result = _build_trip_payload(_trip(4, **metadata), [node])
+                self.assertIsNone(result["days"][0]["originRoute"])
+                self.assertIsNone(result["optimizationMetrics"]["_planningContext"]["originRoute"])
+                self.assertEqual(result["budgetSummary"]["missingTransportLegs"], 1)
+                self.assertFalse(result["budgetSummary"]["isCostComplete"])
+                self.assertTrue(result["warnings"])
+                self.assertEqual(result["budgetSummary"]["estimatedTotalCost"], 4)
+                text = export_trip_to_text(result).getvalue().decode("utf-8")
+                self.assertIn("接驳路线待重算", text)
+                self.assertNotIn("测试公交", text)
+                if change == "people":
+                    self.assertEqual(result["parsedIntent"]["people"], 4)
+
+    def test_malformed_context_is_ignored_and_legacy_date_still_restored(self):
+        for context in ({"version": 8}, [], {**_planning_context(), "originRoute": {"durationMin": -1}}):
+            with self.subTest(context=context):
+                result = _build_trip_payload(_trip(_planningContext=context, _startDate="2027-01-01"), [])
+                self.assertEqual(result["days"][0]["date"], "2027-01-01")
+                self.assertIsNone(result["parsedIntent"]["origin"])
+                self.assertNotIn("_planningContext", result["optimizationMetrics"])
+
+    def test_ticket_facts_use_each_scheduled_day_on_reload(self):
+        trip = _trip(_startDate="2026-12-31")
+        trip.days_count = 2
+        first, second = _node(1, "SCENIC", 0), _node(2, "SCENIC", 0)
+        first.poi_id = second.poi_id = "WH_SEED_011"
+        second.day_index = 2
+        result = _build_trip_payload(trip, [first, second])
+        self.assertEqual(result["days"][0]["nodes"][0]["poiFacts"]["ticket"]["status"], "free")
+        self.assertEqual(result["days"][1]["nodes"][0]["poiFacts"]["ticket"]["revisionStatus"], "expired")
+
+    def test_self_arranged_meal_break_cost_remains_incomplete_on_reload(self):
+        data = _build_trip_payload(_trip(0, _budgetSnapshot={"breakdown": {}, "people": 1},
+            _dayMealBreaks={"1": [{"mealSlot": "BREAKFAST", "startTime": "08:00",
+                                    "durationMin": 40, "label": "早餐自理"}]}), [])
+        self.assertFalse(data["budgetSummary"]["isCostComplete"])
+
+    def test_empty_first_day_cannot_restore_an_old_origin_route(self):
+        data = _build_trip_payload(_trip(_planningContext=_planning_context()), [])
+        self.assertIsNone(data["optimizationMetrics"]["_planningContext"]["originRoute"])
+
     def test_uncertain_old_prices_and_positive_residual_survive_export(self):
         from openpyxl import load_workbook
 
@@ -104,3 +197,54 @@ class TestSavedTripReload(unittest.TestCase):
         with self.assertRaises(ValidationError):
             SaveNodeInput(name="越界节点", lng=0, lat=0)
         self.assertEqual(SaveNodeInput(name="黄鹤楼", lng=114.302556, lat=30.544639).lng, 114.302556)
+
+
+class TestPlanningSaveRoundTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_b_response_survives_existing_save_contract(self):
+        from app.agent_service import planner_service as service
+        from app.models.trip import Trip
+        from app.routers.trips import save_trip
+        from app.schemas.trip import SaveTripRequest
+
+        with patch.object(service.LlmClient, "is_configured", return_value=False), \
+             patch("app.agent_service.travel_tools.AmapClient", return_value=SimpleNamespace(api_key="")):
+            generated = await service.generate_guide_by_prompt("武汉一天，去黄鹤楼", people=4,
+                start_date="2026-12-12", origin={"lng": 114.3, "lat": 30.5, "name": "地图选点"})
+        budget = generated["budgetSummary"]
+        # 使用当前前端已有的保存形状，地点 location 展平，元数据随 metrics 透传。
+        payload = SaveTripRequest(title=generated["title"], daysCount=len(generated["days"]),
+            planMode=generated["planMode"], transportMode=generated["transportMode"],
+            totalBudget=budget["totalBudget"], estimatedCost=budget["estimatedTotalCost"],
+            budgetSnapshot=budget, metrics=generated["optimizationMetrics"],
+            dayMealBreaks={d["dayIndex"]: d["mealBreaks"] for d in generated["days"]},
+            nodes=[{**n, **n["location"], "dayIndex": d["dayIndex"], "nextRoute": n["nextRoute"] or {}}
+                   for d in generated["days"] for n in d["nodes"]])
+        stored = []
+        async def assign_ids():
+            for index, row in enumerate(stored, 1):
+                row.id = index
+                if isinstance(row, Trip):
+                    row.city = "武汉"
+        db = SimpleNamespace(add=stored.append, flush=AsyncMock(side_effect=assign_ids))
+        saved = await save_trip(payload, SimpleNamespace(state=SimpleNamespace()), SimpleNamespace(id=7), db)
+        self.assertEqual(saved.data.tripId, 1)
+        self.assertEqual(stored[0].user_id, 7)
+        restored = _build_trip_payload(stored[0], stored[1:])
+        self.assertEqual(restored["startDate"], generated["startDate"])
+        self.assertEqual(restored["parsedIntent"]["origin"], generated["parsedIntent"]["origin"])
+        self.assertEqual(restored["days"][0]["originRoute"], generated["days"][0]["originRoute"])
+        self.assertEqual(restored["budgetSummary"]["people"], 4)
+        self.assertEqual(restored["budgetSummary"]["breakdown"], budget["breakdown"])
+        self.assertEqual(restored["budgetSummary"]["estimatedTotalCost"], budget["estimatedTotalCost"])
+        self.assertEqual(restored["budgetSummary"]["isCostComplete"], budget["isCostComplete"])
+
+    async def test_detail_and_export_owner_check_remains_enforced(self):
+        from app.routers.trips import get_trip_detail, export_trip_plan
+        from app.exceptions import BizException
+
+        db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(
+            scalar_one_or_none=lambda: SimpleNamespace(id=42, user_id=8))))
+        with self.assertRaises(BizException):
+            await get_trip_detail(42, SimpleNamespace(), SimpleNamespace(id=7), db)
+        with self.assertRaises(BizException):
+            await export_trip_plan(42, "txt", SimpleNamespace(id=7), db)

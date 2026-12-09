@@ -7,6 +7,63 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
+class UnsupportedDestinationError(ValueError):
+    """可直接向用户展示的目的地范围错误。"""
+
+
+class StartLocation(BaseModel):
+    name: str = Field(default="出发点", min_length=1, max_length=100)
+    lng: float = Field(ge=113.7, le=115.1, allow_inf_nan=False)
+    lat: float = Field(ge=29.9, le=31.4, allow_inf_nan=False)
+    departureTime: str = Field(default="08:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+
+# 常见无“市”后缀的城市名用于离线识别；其余显式“目的地/城市”及“X市”也校验。
+_CITY_NAMES = ("北京 天津 上海 重庆 南京 苏州 杭州 宁波 合肥 福州 厦门 南昌 济南 青岛 "
+               "郑州 长沙 广州 深圳 珠海 南宁 海口 三亚 成都 昆明 贵阳 拉萨 西安 兰州 "
+               "西宁 银川 乌鲁木齐 呼和浩特 太原 石家庄 沈阳 大连 长春 哈尔滨 "
+               "香港 澳门 台北 桂林 丽江 大理 洛阳 宜昌 襄阳 黄石 鄂州 武汉").split()
+
+
+def validate_destination(prompt, model_city=None):
+    """区分出发城市与目的地；出现武汉不能掩盖随后明确的外地目的地。"""
+    cities = "|".join(sorted(_CITY_NAMES, key=len, reverse=True))
+    pattern = rf"(?:{cities})(?:市)?|[\u4e00-\u9fff]{{2,6}}市"
+    for match in re.finditer(pattern, prompt):
+        city = re.split(r"想去|前往|目的地[为是：:]?|从|去|到|在|由", match[0])[-1]
+        start = match.end() - len(city)
+        before, after = prompt[max(0, start-12):start], prompt[match.end():match.end()+18]
+        if re.match(r"路|街|大道|大排档|饭店|餐厅|大学", after):
+            continue
+        if re.search(r"(?:不(?:想|要)?去|不考虑|不安排|不是去|取消)\s*$", before):
+            continue
+        if re.search(r"(?:从|由)\s*$", before) or re.match(r"(?:出发|人[，,]|来武汉)", after):
+            continue
+        destination = (re.search(r"(?:去|到|前往|目的地[为是：:]?|城市[为是：:]?|在)\s*$", before)
+                       or re.match(r"(?:市)?\s*(?:[一二两三四五六七\d]+[天日]|旅游|旅行|游玩|自由行|景点|攻略|玩|游)", after)
+                       or re.match(r"[，,：:]?\s*(?:预算|安排|行程|玩|旅游|自由行)", after)
+                       or prompt.strip() == city)
+        if destination and city.removesuffix("市") != "武汉":
+            raise UnsupportedDestinationError(f"目前仅支持武汉市内旅行，暂不支持以{city}为目的地。")
+    # 覆盖不在简表里的“去 X 玩/旅游”，仍保留具体库外景点给地点核验器处理。
+    for match in re.finditer(r"(?:去|到|前往|目的地[为是：:]?)([\u4e00-\u9fff]{2,8}?)(?=玩|旅游|旅行|游玩|自由行|\d+[天日])", prompt):
+        place = match[1]
+        if re.search(r"不(?:想|要)?$", prompt[max(0, match.start()-3):match.start()]):
+            continue
+        if place.startswith("武汉") or place in {"市内", "市区", "附近", "周边", "郊区", "这里", "那里"}:
+            continue
+        if place.endswith(("公园", "景区", "博物馆", "美术馆", "剧场", "酒店", "寺", "街", "路")):
+            continue
+        from app.agent_service.travelogue_extractor import extract_place_mentions
+        if extract_place_mentions(place):
+            continue
+        raise UnsupportedDestinationError(f"目前仅支持武汉市内旅行，请确认“{place}”是否为武汉具体地点。")
+    if model_city and model_city in prompt and model_city.removesuffix("市") != "武汉":
+        # 模型补充只接受原文明示的目的地字段，避免误把出发城市当作目的地。
+        if re.search(r"(?:目的地|旅游城市)[为是：:\s]*" + re.escape(model_city), prompt):
+            raise UnsupportedDestinationError("目前仅支持武汉市内旅行，请修改目的地。")
+
+
 def china_today() -> date:
     return datetime.now(timezone(timedelta(hours=8))).date()
 
@@ -33,12 +90,15 @@ class TravelIntent(BaseModel):
     budget_basis: Literal["total", "per_person"] = "total"
     budget_provided: bool = False
     transport_mode: Literal["transit", "driving", "walking"] = "transit"
-    avoid_cross_river: bool = True
+    avoid_cross_river: bool = False
     needs_hotel: bool = False
     budget_includes_hotel: bool = True
     start_date: Optional[date] = None
+    origin: Optional[StartLocation] = None
+    needs_breakfast: bool = False
     preferences: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
+    max_daily_visit_min: Optional[int] = Field(default=None, ge=180, le=720)
 
     @property
     def total_budget(self) -> float:
@@ -47,6 +107,8 @@ class TravelIntent(BaseModel):
 
 def explicit_intent(prompt: str) -> dict:
     result = {}
+    result["needs_breakfast"] = bool(re.search(r"过早|早餐|早饭", prompt)) and not bool(
+        re.search(r"不(?:用|要|需要|安排|吃)?(?:过早|早餐|早饭)", prompt))
     numeral = r"(\d+|[一二两三四五六七八九十]+)"
     match = re.search(numeral + r"\s*(?:天|日游(?!玩|览))", prompt)
     if match and (match.start() == 0 or prompt[match.start()-1] != "月"):
@@ -86,6 +148,19 @@ def explicit_intent(prompt: str) -> dict:
                    if tag in prompt or (tag == "父母友好" and "父母" in prompt)]
     if preferences:
         result["preferences"] = preferences
+    if re.search(r"老人|长辈|父母", prompt):
+        result["preferences"] = list(dict.fromkeys(result.get("preferences", []) + ["父母友好"]))
+    for word in ("轻松", "儿童", "小孩"):
+        if word in prompt:
+            result["preferences"] = list(dict.fromkeys(result.get("preferences", []) + [word]))
+    daily_limit = re.search(
+        r"(?:每天|每日|单日)(?:的)?\s*(?:(?:游玩|游览|活动|行程)(?:时间|时长)?\s*)?"
+        r"(?:最多|不超过|上限(?:为|是)?|控制在)\s*(?:游玩|游览|玩)?\s*"
+        r"(\d+(?:\.\d+)?|[一二两三四五六七八九十]+)\s*(小时|分钟)", prompt)
+    if daily_limit:
+        raw, unit = daily_limit.groups()
+        amount = float(raw) if re.fullmatch(r"\d+(?:\.\d+)?", raw) else number(raw)
+        result["max_daily_visit_min"] = round(amount * (60 if unit == "小时" else 1))
     match = re.search(r"(20\d{2})[年/-](\d{1,2})[月/-](\d{1,2})日?", prompt)
     if match:
         result["start_date"] = date(*map(int, match.groups()))
@@ -96,12 +171,19 @@ def explicit_intent(prompt: str) -> dict:
             end_date = date(*map(int, full_end.groups())) if full_end else date(
                 result["start_date"].year, int(end[1] or result["start_date"].month), int(end[2]))
             result["days"] = (end_date - result["start_date"]).days + 1
+    else:
+        relative = re.search(r"大后天|后天|明天|今天", prompt)
+        if relative:
+            result["start_date"] = china_today() + timedelta(days={"今天": 0, "明天": 1, "后天": 2, "大后天": 3}[relative[0]])
     return result
 
 
-async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=True, *,
-                       total_budget=None, transport_override=None):
+async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=False, *,
+                       total_budget=None, transport_override=None, start_date=None, origin=None, people=None):
+    validate_destination(prompt)
     explicit = explicit_intent(prompt)
+    if people is not None:
+        explicit["people"] = people
     TravelIntent.model_validate(explicit)
     data, warnings, failure_reason = {}, [], None
     if llm.is_configured():
@@ -109,7 +191,9 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
             data = await llm.complete_json(
                 "解析武汉旅行需求，仅输出JSON。字段：days(1-7), people, budget_amount, "
                 "budget_basis(total或per_person), budget_provided, transport_mode(transit/driving/walking), "
-                "avoid_cross_river, needs_hotel, budget_includes_hotel, preferences, keywords。"
+                "avoid_cross_river, needs_hotel, budget_includes_hotel, preferences, keywords, destination_city。"
+                "区分出发城市和游玩目的地；本系统仅支持武汉。"
+                "轻松程度和同行人群保留为偏好，不据此编造人数或每日游玩时长。"
                 "不清楚的字段省略。budget_amount保留原始金额，不乘人数。keywords仅列原文明确的具体景点或店铺，"
                 "不包含武汉等城市名；未指定具体地点时返回空列表，由系统推荐。",
                 prompt, validator=lambda value: TravelIntent.model_validate(value))
@@ -120,6 +204,12 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
         failure_reason = "LLM_NOT_CONFIGURED"
         warnings.append("未配置大模型，当前使用规则解析和空间算法。")
     data = {**data, "transport_mode": transport_mode, "avoid_cross_river": avoid_cross_river, **explicit}
+    validate_destination(prompt, data.get("destination_city"))
+    # 日期、起点和硬约束只来自原文或前端确认字段，不能由模型猜测。
+    data["start_date"] = start_date or explicit.get("start_date") or china_today()
+    data["origin"] = origin
+    # 每日时长只接受原文中的明确上限，模型猜测不能变成算法硬约束。
+    data["max_daily_visit_min"] = explicit.get("max_daily_visit_min")
     if total_budget is not None:
         data.update(budget_amount=total_budget, budget_basis="total", budget_provided=True)
     elif "budget_amount" not in explicit:
