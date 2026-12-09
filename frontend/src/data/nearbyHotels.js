@@ -1,6 +1,15 @@
 import { inWuhanBounds } from './wuhanScenicCards.js'
 
 const nearbyCache = new Map()
+// 后端检索结果单独缓存：后端已带 LRU 缓存，这里只是避免同一地点反复触发网络
+const backendCache = new Map()
+
+// 延迟加载 http 封装：本模块在纯函数单测里被直接 import，
+// 静态引入会把 axios / element-plus / router 一起拉进 node 测试环境。
+async function loadHttp() {
+  const mod = await import('../api/http.js')
+  return mod.default
+}
 
 export const NEARBY_CATEGORIES = {
   hotel: {
@@ -166,6 +175,103 @@ export function normalizeAmapHotelPoi(poi, maxRadius = 1000) {
   return normalizeAmapNearbyPoi(poi, { maxRadius, category: 'hotel' })
 }
 
+/**
+ * 后端 /api/spatial/nearby 返回项 → 与高德 JS 结果完全一致的前端结构。
+ * 后端已经把 biz_ext 解析成 rating / cost / openHours，这里只做字段搬运与展示兜底。
+ */
+export function normalizeBackendNearbyItem(raw, category = 'hotel') {
+  const meta = NEARBY_CATEGORIES[category] || NEARBY_CATEGORIES.hotel
+  const name = String(raw?.name || '').trim()
+  const lng = Number(raw?.location?.lng)
+  const lat = Number(raw?.location?.lat)
+  if (!name || !Number.isFinite(lng) || !Number.isFinite(lat)) return null
+  if (!inWuhanBounds(lng, lat)) return null
+
+  const distance = raw?.distance == null ? null : Number(raw.distance)
+  const rating = raw?.rating == null ? null : Number(raw.rating)
+  const cost = raw?.cost == null ? null : Number(raw.cost)
+  const item = {
+    poiId: String(raw?.poiId || `${lng.toFixed(5)}_${lat.toFixed(5)}_${name}`),
+    name,
+    address: String(raw?.address || '').trim() || '武汉市',
+    location: { lng, lat },
+    distance: Number.isFinite(distance) ? distance : null,
+    distanceText: Number.isFinite(distance) ? formatHotelDistance(distance) : `${Math.round(meta.radius / 1000)}km内`,
+    rating: Number.isFinite(rating) ? rating : null,
+    cost: Number.isFinite(cost) ? cost : null,
+    tel: String(raw?.tel || '').trim(),
+    typeLabel: String(raw?.typeLabel || '').trim() || meta.defaultTypeLabel,
+    nodeType: raw?.nodeType || meta.nodeType,
+    openHours: String(raw?.openHours || '').trim(),
+    dataSource: raw?.source || 'amap',
+    navUri: `https://uri.amap.com/marker?position=${lng},${lat}&name=${encodeURIComponent(name)}&src=geotrip`,
+  }
+
+  if (category === 'transit') {
+    item.lines = String(raw?.address || '').trim() || item.typeLabel
+  } else if (category === 'food') {
+    item.meituanUrl = `https://www.meituan.com/s/${encodeURIComponent(`武汉 ${name}`)}`
+  } else {
+    item.ctripUrl = `https://you.ctrip.com/globalsearch/?keyword=${encodeURIComponent(`武汉 ${name}`)}`
+    item.meituanUrl = `https://www.meituan.com/s/${encodeURIComponent(`武汉 ${name}`)}`
+  }
+  return item
+}
+
+/**
+ * 优先走后端 /api/spatial/nearby（高德 Web 服务 + 服务端缓存 + PostGIS 回落）。
+ * 后端失败时返回 status='error'，由调用方决定是否降级到浏览器端高德 JS。
+ */
+export async function searchNearbyPlacesByBackend({
+  lng,
+  lat,
+  category = 'hotel',
+  radius,
+  force = false,
+} = {}) {
+  const meta = NEARBY_CATEGORIES[category] || NEARBY_CATEGORIES.hotel
+  const searchRadius = Number.isFinite(Number(radius)) && Number(radius) > 0 ? Number(radius) : meta.radius
+  const numLng = Number(lng)
+  const numLat = Number(lat)
+  if (!Number.isFinite(numLng) || !Number.isFinite(numLat)) {
+    return { status: 'invalid', items: [], message: `当前地点缺少有效坐标，无法检索周边${meta.label}` }
+  }
+
+  const cacheKey = `${meta.key}:${numLng.toFixed(4)},${numLat.toFixed(4)}:${searchRadius}`
+  if (!force && backendCache.has(cacheKey)) {
+    return backendCache.get(cacheKey)
+  }
+
+  try {
+    const http = await loadHttp()
+    const data = await http.get('/spatial/nearby', {
+      params: { lng: numLng, lat: numLat, kind: meta.key, radius: searchRadius, limit: 8 },
+      silentError: true,
+      timeout: 15000,
+    })
+    const items = (data?.items || [])
+      .map((raw) => normalizeBackendNearbyItem(raw, meta.key))
+      .filter(Boolean)
+      .slice(0, 8)
+
+    if (!items.length) {
+      const emptyRes = {
+        status: 'empty',
+        items: [],
+        message: `周围 ${Math.round(searchRadius)}m 内暂未检索到${meta.label}`,
+        dataSource: data?.dataSource || 'empty',
+      }
+      backendCache.set(cacheKey, emptyRes)
+      return emptyRes
+    }
+    const okRes = { status: 'ok', items, message: '', dataSource: data?.dataSource || 'amap' }
+    backendCache.set(cacheKey, okRes)
+    return okRes
+  } catch {
+    return { status: 'error', items: [], message: '后端周边检索不可用，已尝试浏览器端检索', dataSource: 'error' }
+  }
+}
+
 function mapPlaceSearchError(reason, categoryLabel = '周边信息') {
   const text = String(reason?.info || reason?.message || reason || '').toUpperCase()
   if (/KEY|SCODE|PLAT|SIG|AUTH/.test(text)) {
@@ -241,6 +347,20 @@ export async function searchNearbyPlacesByAmap({
     return { status: 'invalid', items: [], message: `当前地点缺少有效坐标，无法检索周边${meta.label}` }
   }
 
+  // ① 后端优先：走服务端高德 Web 服务（带评分/人均/营业时间）+ 服务端缓存 + PostGIS 回落。
+  //    即使前端未配置 JS Key 也能出结果，且不消耗浏览器端配额。
+  const backendRes = await searchNearbyPlacesByBackend({
+    lng: numLng,
+    lat: numLat,
+    category: meta.key,
+    radius: searchRadius,
+    force,
+  })
+  if (backendRes.status === 'ok' || backendRes.status === 'empty') {
+    return backendRes
+  }
+
+  // ② 后端不可用时，降级到浏览器端高德 JS 检索
   if (isPlaceholderCredential(key) || isPlaceholderCredential(securityCode)) {
     return {
       status: 'no_key',

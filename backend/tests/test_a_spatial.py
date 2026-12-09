@@ -19,6 +19,11 @@ from app.schemas.spatial import PoiNodeInput  # noqa: E402
 from app.spatial_engine.amap_client import AmapClient, parse_route_response  # noqa: E402
 from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
 from app.spatial_engine.scheduler import _build_distance_matrix, _node_cost, _ticket_price  # noqa: E402
+from app.spatial_engine.scheduler import (  # noqa: E402
+    _cluster_path_cost,
+    _refine_clusters,
+    _size_bounds,
+)
 
 
 class TestAmapFailureModes(unittest.IsolatedAsyncioTestCase):
@@ -66,30 +71,75 @@ class TestRouteablePoi(unittest.TestCase):
         self.assertIn("梨园大门", poi["address"])
 
 
-class TestCrossRiverAcceptance(unittest.TestCase):
-    def test_penalty_applies_only_to_opposite_banks(self):
+class TestDistanceMatrix(unittest.TestCase):
+    def test_matrix_ignores_river_bank(self):
+        """跨江惩罚已移除：距离矩阵只按测地线 × road_factor 计算，与江岸无关."""
         pois = [
             {"lng": 114.302556, "lat": 30.544639, "riverBank": "SOUTH_EAST"},
             {"lng": 114.30711, "lat": 30.58821, "riverBank": "NORTH_WEST"},
             {"lng": 114.3672, "lat": 30.5628, "riverBank": "SOUTH_EAST"},
         ]
-        baseline = _build_distance_matrix(pois, avoid_cross_river=False)
-        weighted = _build_distance_matrix(pois, avoid_cross_river=True, cross_river_penalty_km=15.75)
-        self.assertAlmostEqual(weighted[0][1] - baseline[0][1], 15.75)
-        self.assertAlmostEqual(weighted[0][2], baseline[0][2])
-        self.assertEqual(weighted[1][0], weighted[0][1])
+        matrix = _build_distance_matrix(pois)
+        same_bank = _build_distance_matrix([{**p, "riverBank": "SAME_BANK"} for p in pois])
+        for i in range(len(pois)):
+            for j in range(len(pois)):
+                self.assertAlmostEqual(matrix[i][j], same_bank[i][j])
+        self.assertEqual(matrix[1][0], matrix[0][1])
+        self.assertGreater(matrix[0][1], 0)
 
-    def test_same_four_wuhan_places_drop_from_two_crossings_to_zero(self):
+    def test_plan_keeps_all_must_visit_places(self):
         names = ["黄鹤楼公园", "汉口江滩公园", "湖北美术馆", "江汉路步行街"]
         by_name = {p["name"]: p for p in load_seed_pois()}
         pois = [by_name[name] for name in names]
-        common = dict(days=2, max_budget=5000, max_daily_visit_min=600)
-        plain = plan_multi_day_trip(pois, avoid_cross_river=False, **common)
-        zoned = plan_multi_day_trip(pois, avoid_cross_river=True, **common)
-        for result, crossings in ((plain, 2), (zoned, 0)):
-            places = {n["name"] for day in result["days"] for n in day if n.get("nodeType", n.get("category")) == "SCENIC"}
-            self.assertEqual(places, set(names))
-            self.assertEqual(result["optimizationMetrics"]["optimizedCrossRiverCount"], crossings)
+        result = plan_multi_day_trip(pois, days=2, max_budget=5000, max_daily_visit_min=600)
+        places = {n["name"] for day in result["days"] for n in day if n.get("nodeType", n.get("category")) == "SCENIC"}
+        self.assertEqual(places, set(names))
+        # 跨江不再作为优化目标，但仍作为统计指标输出
+        self.assertIn("optimizedCrossRiverCount", result["optimizationMetrics"])
+class TestClusterRefine(unittest.TestCase):
+    """均衡 + 精修：人数落进区间，且里程不会被「按人数凑」的分法拖长."""
+
+    def _two_far_blocks(self):
+        near = [(114.300, 30.550), (114.305, 30.553), (114.298, 30.547)]
+        far = [(114.450, 30.620), (114.455, 30.623), (114.448, 30.617)]
+        return [
+            {"name": f"p{i}", "lng": lng, "lat": lat}
+            for i, (lng, lat) in enumerate(near + far)
+        ]
+
+    def test_size_bounds_matches_balance_range(self):
+        self.assertEqual(_size_bounds(9, 3), (3, 4))
+        self.assertEqual(_size_bounds(8, 3), (2, 4))
+        self.assertEqual(_size_bounds(6, 3), (2, 3))
+
+    def test_refine_never_worsens_total_path(self):
+        pois = self._two_far_blocks()
+        matrix = _build_distance_matrix(pois)
+        mixed = [[0, 1, 3], [2, 4, 5]]
+        before = sum(_cluster_path_cost(c, matrix) for c in mixed)
+
+        refined = _refine_clusters(mixed, matrix, min_size=3, max_size=3)
+        after = sum(_cluster_path_cost(c, matrix) for c in refined)
+
+        self.assertLess(after, before)
+        self.assertEqual([sorted(c) for c in refined], [[0, 1, 2], [3, 4, 5]])
+        self.assertEqual(sorted(i for c in refined for i in c), list(range(6)))
+
+    def test_refine_keeps_sizes_within_bounds(self):
+        pois = self._two_far_blocks()
+        matrix = _build_distance_matrix(pois)
+        refined = _refine_clusters([[0, 3, 4, 5], [1, 2]], matrix, min_size=3, max_size=4)
+        self.assertTrue(all(3 <= len(c) <= 4 for c in refined), [len(c) for c in refined])
+        self.assertEqual(sorted(i for c in refined for i in c), list(range(6)))
+
+    def test_refine_respects_size_bounds_on_move(self):
+        """人数已在区间内且无法搬迁时，只能靠交换改善，人数必须保持不变."""
+        pois = self._two_far_blocks()
+        matrix = _build_distance_matrix(pois)
+        refined = _refine_clusters([[0, 1, 3], [2, 4, 5]], matrix, min_size=3, max_size=3)
+        self.assertEqual(sorted(len(c) for c in refined), [3, 3])
+
+
 from app.spatial_engine.vector_map import build_wuhan_vector_geojson  # noqa: E402
 from app.spatial_engine.wuhan_geo import (  # noqa: E402
     build_zone_summary,
@@ -146,15 +196,12 @@ class TestSpatialEngine(unittest.TestCase):
             "汉口租界江滩片区 / 武昌古城片区（1次跨江）",
         )
 
-    def test_plan_avoids_cross_river_and_reduces_distance(self) -> None:
+    def test_plan_reduces_distance_against_naive_split(self) -> None:
         pois = load_seed_pois()
         candidates = [p for p in pois if p["category"] == "SCENIC"][:12]
-        res = plan_multi_day_trip(candidates, days=3, avoid_cross_river=True)
+        res = plan_multi_day_trip(candidates, days=3)
         metrics = res["optimizationMetrics"]
         self.assertEqual(len(res["days"]), 3)
-        self.assertLessEqual(
-            metrics["optimizedCrossRiverCount"], metrics["naiveCrossRiverCount"]
-        )
         self.assertLess(metrics["optimizedDistanceKm"], metrics["naiveDistanceKm"])
 
     def test_weights_change_selection(self) -> None:
@@ -164,13 +211,11 @@ class TestSpatialEngine(unittest.TestCase):
         distance_first = plan_multi_day_trip(
             candidates,
             days=1,
-            avoid_cross_river=False,
             weights={"distance": 0.7, "time": 0.1, "cost": 0.1, "preference": 0.1},
         )
         cost_first = plan_multi_day_trip(
             candidates,
             days=1,
-            avoid_cross_river=False,
             weights={"distance": 0.1, "time": 0.1, "cost": 0.7, "preference": 0.1},
         )
         self.assertIsNotNone(distance_first["days"])

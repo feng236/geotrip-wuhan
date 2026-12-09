@@ -96,11 +96,10 @@ class TestIntent(unittest.TestCase):
         intent = TravelIntent.model_validate(explicit_intent("三个人，3天，总预算1500元，公共交通"))
         self.assertEqual(intent.total_budget, 1500)
 
-    def test_dates_and_cross_river(self):
+    def test_dates_and_transport(self):
         intent = TravelIntent.model_validate(explicit_intent("2026年12月12日和13日游玩，乘地铁过江"))
         self.assertEqual(intent.days, 2)
         self.assertEqual(intent.start_date, date(2026, 12, 12))
-        self.assertFalse(intent.avoid_cross_river)
 
     def test_invalid_days_rejected(self):
         with self.assertRaises(ValueError):
@@ -247,7 +246,6 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(nodes[0]["startTime"], "08:00")
         self.assertIn("黄鹤楼", nodes[1]["name"])
         self.assertTrue(a.call_args.kwargs["mount_meals"])
-        self.assertFalse(a.call_args.kwargs["avoid_cross_river"])
         self.assertFalse(a.call_args.kwargs["include_hotel_in_budget"])
 
     async def test_missing_food_shop_reserves_breakfast_without_inventing_a_poi(self):
@@ -367,14 +365,13 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(any(day["nodes"] for day in result["days"]))
                 self.assertEqual(result["unresolvedPlaces"], [])
 
-    async def test_copy_preserves_source_order_and_cross_river(self):
+    async def test_copy_preserves_source_order(self):
         result = await service.convert_xiaohongshu_to_map("Day1：省博、东湖听涛景区\nDay2：黄鹤楼、昙华林、黎黄陂路")
         self.assertEqual([n["name"] for n in result["days"][0]["nodes"]],
                          ["湖北省博物馆", "东湖生态旅游风景区（听涛景区）"])
         self.assertEqual([n["name"] for n in result["days"][1]["nodes"]],
                          ["黄鹤楼公园", "昙华林历史文化街区", "黎黄陂路历史风貌街"])
         self.assertTrue(result["preservesSourceOrder"])
-        self.assertTrue(any("跨江" in warning for warning in result["warnings"]))
 
     async def test_copy_lunch_reservation_and_address_qualifier(self):
         result = await service.convert_xiaohongshu_to_map(

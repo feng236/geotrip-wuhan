@@ -1,10 +1,12 @@
-"""「两江三镇」多目标路径规划与防跨江 TSP 优化引擎（成员 A 负责）.
+"""「两江三镇」多目标路径规划与聚类 TSP 优化引擎（成员 A 负责）.
 
 综合考量四个核心维度：
-1. 距离成本（高德道路距离或 1.35 倍测地线 + 武汉两江三镇跨江惩罚权重）
+1. 距离成本（高德道路距离或 1.35 倍测地线估算）
 2. 时间预算（游览时长 + 市内通勤时间）
 3. 门票成本（ticketPrice / estimatedCost 约束）
 4. 个人偏好与推荐程度（rating 评分与标签匹配度加权筛选）
+
+跨江次数仅作为统计指标输出（metrics / 导出报告），不再参与路径惩罚。
 """
 
 import itertools
@@ -66,18 +68,14 @@ def score_and_filter_pois(
 
 def _build_distance_matrix(
     pois: List[Dict[str, Any]],
-    avoid_cross_river: bool = True,
-    cross_river_penalty_km: float = 15.0,
     road_factor: float = 1.35,
 ) -> List[List[float]]:
-    """构建 N x N 跨江惩罚相异度矩阵."""
+    """构建 N x N 距离相异度矩阵（道路距离按测地线 1.35 倍估算）."""
     n = len(pois)
     matrix = [[0.0] * n for _ in range(n)]
     for i in range(n):
         for j in range(i + 1, n):
             d = haversine_km(pois[i]["lng"], pois[i]["lat"], pois[j]["lng"], pois[j]["lat"]) * road_factor
-            if avoid_cross_river and pois[i]["riverBank"] != pois[j]["riverBank"]:
-                d += cross_river_penalty_km
             matrix[i][j] = matrix[j][i] = d
     return matrix
 
@@ -107,16 +105,22 @@ def _agglomerative_cluster(dist_matrix: List[List[float]], k: int) -> List[List[
     return clusters
 
 
+def _size_bounds(total_n: int, k: int) -> Tuple[int, int]:
+    """每天景点数的允许区间 (min_size, max_size)，均衡与精修共用同一口径."""
+    if k <= 0:
+        return (1, max(total_n, 1))
+    return (max(1, total_n // k), math.ceil(total_n / k) + 1)
+
+
 def _balance_clusters(
     clusters: List[List[int]], dist_matrix: List[List[float]], total_n: int
 ) -> List[List[int]]:
-    """簇规模均衡微调：防止出现单日过挤或仅 1 个点."""
+    """簇规模均衡微调：把每天点数拉进允许区间，搬点时同时看「离开原簇省多少」."""
     k = len(clusters)
     if k <= 1 or total_n <= k:
         return clusters
 
-    max_size = math.ceil(total_n / k) + 1
-    min_size = max(1, total_n // k)
+    min_size, max_size = _size_bounds(total_n, k)
 
     for _ in range(total_n):
         sizes = [len(c) for c in clusters]
@@ -127,12 +131,17 @@ def _balance_clusters(
         if big_idx == small_idx or len(clusters[big_idx]) <= min_size:
             break
 
+        # 净增量 = 加入小簇新增的距离 - 离开大簇省下的距离，越小越划算。
+        # 旧实现只看「到小簇的平均距离」，会把大簇里最靠近小簇的点挖走，
+        # 哪怕这个点正是大簇的核心（搬走后大簇反而更松）。
         best_node = None
-        best_cost = float("inf")
+        best_delta = float("inf")
         for node in clusters[big_idx]:
-            cost = sum(dist_matrix[node][t] for t in clusters[small_idx]) / max(len(clusters[small_idx]), 1)
-            if cost < best_cost:
-                best_cost = cost
+            leave = sum(dist_matrix[node][t] for t in clusters[big_idx] if t != node)
+            join = sum(dist_matrix[node][t] for t in clusters[small_idx])
+            delta = join - leave
+            if delta < best_delta:
+                best_delta = delta
                 best_node = node
         if best_node is None:
             break
@@ -142,8 +151,100 @@ def _balance_clusters(
     return clusters
 
 
-def solve_day_tsp(indices: List[int], raw_dist: List[List[float]]) -> List[int]:
-    """求解单日开环最短游览顺序（点数 <= 7 精确枚举，> 7 最近邻 + 2-Opt）."""
+def _cluster_path_cost(nodes: List[int], dist_matrix: List[List[float]]) -> float:
+    """单日最优游览路径长度（≤5 点精确枚举，更多走 solve_day_tsp 的最近邻 + 2-Opt）."""
+    m = len(nodes)
+    if m <= 1:
+        return 0.0
+    if m <= 5:
+        return min(
+            sum(dist_matrix[seq[i]][seq[i + 1]] for i in range(m - 1))
+            for seq in itertools.permutations(nodes)
+        )
+    seq = solve_day_tsp(nodes, dist_matrix, exact_limit=5)
+    return sum(dist_matrix[seq[i]][seq[i + 1]] for i in range(len(seq) - 1))
+
+
+def _refine_clusters(
+    clusters: List[List[int]],
+    dist_matrix: List[List[float]],
+    min_size: int,
+    max_size: int,
+    max_passes: int = 12,
+) -> List[List[int]]:
+    """按「单日实际路径长度」做局部搜索：换点 / 搬点，直到总里程不再下降.
+
+    均衡微调只保证人数落进区间，不保证这种分法更省路——3/3/3 可能是纯按人数凑出来的。
+    本步的目标函数就是用户真正会走的里程（solve_day_tsp 的路径长度），
+    而不是「簇内两两距离之和」——后者是常见但会误导的代理指标，
+    实测按它优化会出现「指标变好、实际路线变长」。
+    人数已均匀时单点搬迁会被区间卡住，因此必须同时提供交换（人数不变）。
+    """
+    out = [list(c) for c in clusters]
+    k = len(out)
+    if k <= 1:
+        return out
+
+    cache: Dict[Tuple[int, ...], float] = {}
+
+    def cost(nodes: List[int]) -> float:
+        key = tuple(sorted(nodes))
+        if key not in cache:
+            cache[key] = _cluster_path_cost(nodes, dist_matrix)
+        return cache[key]
+
+    base = [cost(c) for c in out]
+
+    for _ in range(max_passes):
+        best_gain = 1e-9
+        best_move: Optional[Tuple[str, int, int, int, Optional[int]]] = None
+
+        # ① 单点搬迁 a -> b（仅在人数区间允许时）
+        for a in range(k):
+            for b in range(k):
+                if a == b or len(out[a]) - 1 < min_size or len(out[b]) + 1 > max_size:
+                    continue
+                for x in out[a]:
+                    na = [t for t in out[a] if t != x]
+                    nb = out[b] + [x]
+                    gain = base[a] + base[b] - cost(na) - cost(nb)
+                    if gain > best_gain:
+                        best_gain = gain
+                        best_move = ("move", a, b, x, None)
+
+        # ② 交换 a <-> b（人数不变，人数已均匀时唯一可动的形态）
+        for a in range(k):
+            for b in range(a + 1, k):
+                for x in out[a]:
+                    for y in out[b]:
+                        na = [y if t == x else t for t in out[a]]
+                        nb = [x if t == y else t for t in out[b]]
+                        gain = base[a] + base[b] - cost(na) - cost(nb)
+                        if gain > best_gain:
+                            best_gain = gain
+                            best_move = ("swap", a, b, x, y)
+
+        if best_move is None:
+            break
+
+        kind, a, b, x, y = best_move
+        out[a].remove(x)
+        if kind == "move":
+            out[b].append(x)
+        else:
+            out[b].remove(y)
+            out[b].append(x)
+            out[a].append(y)
+        base[a] = cost(out[a])
+        base[b] = cost(out[b])
+
+    return out
+
+
+def solve_day_tsp(
+    indices: List[int], raw_dist: List[List[float]], exact_limit: int = 7
+) -> List[int]:
+    """求解单日开环最短游览顺序（点数 <= exact_limit 精确枚举，否则最近邻 + 2-Opt）."""
     m = len(indices)
     if m <= 2:
         return list(indices)
@@ -151,7 +252,7 @@ def solve_day_tsp(indices: List[int], raw_dist: List[List[float]]) -> List[int]:
     def path_cost(seq: Tuple[int, ...] | List[int]) -> float:
         return sum(raw_dist[seq[i]][seq[i + 1]] for i in range(len(seq) - 1))
 
-    if m <= 7:
+    if m <= exact_limit:
         return list(min(itertools.permutations(indices), key=path_cost))
 
     best_route: List[int] = []
@@ -196,8 +297,6 @@ def _enrich_zones(pois: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def plan_multi_day_trip(
     pois: List[Dict[str, Any]],
     days: int,
-    avoid_cross_river: bool = True,
-    cross_river_penalty_km: float = 15.0,
     weights: Optional[Dict[str, float]] = None,
     preferences: Optional[List[str]] = None,
     max_budget: float = 2000.0,
@@ -213,7 +312,7 @@ def plan_multi_day_trip(
     1. 单日可用时长 max_daily_visit_min（默认 540 分钟，即 09:00-18:00 减去两餐）；
     2. 总预算 max_budget 覆盖 门票 + 餐饮（每天两餐）+ 住宿（按夜）+ 市内交通估算；
     3. 每天打点数不超过按平均游览时长推算的配额；
-    4. 防跨江沿用「相异度惩罚 + 凝聚聚类」的软约束。
+    4. 分天按地理距离聚类 + 人数均衡 + 按真实里程精修（不再施加跨江惩罚，跨江次数仅作为统计指标保留）。
     """
     if not pois:
         return {"days": [], "optimizationMetrics": {}, "selectionSummary": {}}
@@ -238,25 +337,26 @@ def plan_multi_day_trip(
         ticket_used = sum(_ticket_price(p) for p in kept)
     days = max(1, min(days, len(kept)))
 
-    # 3. 距离矩阵（含跨江软惩罚）与聚类分天
-    dist_weight = (weights or {}).get("distance", 0.35)
-    effective_penalty = cross_river_penalty_km * (0.7 + dist_weight)
+    # 3. 距离矩阵与聚类分天
     min_keep = max(days, 1)
 
     def build(selected: List[Dict[str, Any]]) -> Dict[str, Any]:
         """对给定入选景点集合跑一遍 聚类分天 + TSP + 餐饮住宿挂载 + 成本核算."""
-        penalty_matrix = _build_distance_matrix(
-            selected, avoid_cross_river=avoid_cross_river, cross_river_penalty_km=effective_penalty
-        )
+        penalty_matrix = _build_distance_matrix(selected)
         clusters = _agglomerative_cluster(penalty_matrix, min(days, len(selected)))
         clusters = _balance_clusters(clusters, penalty_matrix, len(selected))
-        clusters = _enforce_daily_cap(clusters, days, day_cap, selected)
+        min_size, max_size = _size_bounds(len(selected), len(clusters))
+        clusters = _refine_clusters(clusters, penalty_matrix, min_size, max_size)
+        clusters = _enforce_daily_cap(clusters, days, day_cap, selected, penalty_matrix)
+        kept_n = sum(len(c) for c in clusters)
+        lo, hi = _size_bounds(kept_n, len(clusters))
+        clusters = _refine_clusters(clusters, penalty_matrix, lo, hi)
 
         ordered: List[List[Dict[str, Any]]] = []
         for cluster in clusters:
             ordered.append([selected[i] for i in solve_day_tsp(cluster, penalty_matrix)])
         ordered = [d for d in ordered if d]
-        ordered.sort(key=lambda nodes: (nodes[0]["riverBank"], nodes[0]["lng"]))
+        ordered.sort(key=lambda nodes: (nodes[0].get("riverBank", ""), nodes[0]["lng"]))
 
         meals_est = _estimate_fixed_cost(len(ordered), breakfast_pool, food_pool, None,
                                          people=people, transport_mode=transport_mode, mount_meals=mount_meals)
@@ -316,11 +416,7 @@ def plan_multi_day_trip(
     metrics = build_optimization_metrics(
         naive_days,
         ordered_days,
-        algorithm_name=(
-            "MultiObjective + ZoneConstrained-TSP"
-            if avoid_cross_river
-            else "EuclideanClustering + 2Opt-TSP"
-        ),
+        algorithm_name="MultiObjective + EuclideanClustering-TSP",
     )
 
     fixed = _estimate_fixed_cost(len(ordered_days), breakfast_pool, food_pool, hotel,
@@ -487,7 +583,11 @@ def _select_within_budget(
 
 
 def _enforce_daily_cap(
-    clusters: List[List[int]], days: int, cap: int, scenic: List[Dict[str, Any]]
+    clusters: List[List[int]],
+    days: int,
+    cap: int,
+    scenic: List[Dict[str, Any]],
+    dist_matrix: Optional[List[List[float]]] = None,
 ) -> List[List[int]]:
     """硬性保证每天打点数 ≤ cap：超员的点搬到最空的一天，无处可放则淘汰分数最低者."""
     out = [list(c) for c in clusters]
@@ -499,14 +599,25 @@ def _enforce_daily_cap(
         if not over:
             break
         big = max(over, key=lambda i: len(out[i]))
-        target = min(range(len(out)), key=lambda i: len(out[i]))
-        if target == big or len(out[target]) >= cap:
-            worst = min(out[big], key=lambda i: float(scenic[i].get("compositeScore", 0.0)))
+        worst = min(out[big], key=lambda i: float(scenic[i].get("compositeScore", 0.0)))
+        # 优先搬去「离它最近」且还有余额的一天；距离相同时再看哪天更空。
+        # 旧实现只按人数最少挑目标，完全不看地理，会把点搬到江对岸去。
+        candidates = [i for i in range(len(out)) if i != big and len(out[i]) < cap]
+        if not candidates:
             out[big].remove(worst)
+            continue
+        if dist_matrix is not None:
+            target = min(
+                candidates,
+                key=lambda i: (
+                    sum(dist_matrix[worst][t] for t in out[i]) / max(len(out[i]), 1),
+                    len(out[i]),
+                ),
+            )
         else:
-            worst = min(out[big], key=lambda i: float(scenic[i].get("compositeScore", 0.0)))
-            out[big].remove(worst)
-            out[target].append(worst)
+            target = min(candidates, key=lambda i: len(out[i]))
+        out[big].remove(worst)
+        out[target].append(worst)
     return [c for c in out if c]
 
 

@@ -39,7 +39,6 @@ async def generate_guide(
         transport_override=payload.transportMode if "transportMode" in payload.model_fields_set else None,
         total_budget=payload.totalBudget,
         people=payload.people,
-        avoid_cross_river=payload.avoidCrossRiver,
         weights=payload.weights.model_dump(),
         start_date=payload.startDate,
         origin=payload.origin,

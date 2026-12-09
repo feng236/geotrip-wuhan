@@ -90,7 +90,6 @@ class TravelIntent(BaseModel):
     budget_basis: Literal["total", "per_person"] = "total"
     budget_provided: bool = False
     transport_mode: Literal["transit", "driving", "walking"] = "transit"
-    avoid_cross_river: bool = False
     needs_hotel: bool = False
     budget_includes_hotel: bool = True
     start_date: Optional[date] = None
@@ -136,10 +135,6 @@ def explicit_intent(prompt: str) -> dict:
         result["transport_mode"] = "driving"
     elif re.search(r"公共交通|地铁|公交", prompt):
         result["transport_mode"] = "transit"
-    if re.search(r"不跨江|不过江|避免跨江", prompt):
-        result["avoid_cross_river"] = True
-    elif re.search(r"跨江|过江|轮渡", prompt):
-        result["avoid_cross_river"] = False
     if re.search(r"住宿|酒店|住一晚", prompt):
         result["needs_hotel"] = not bool(re.search(r"不(?:用|需要|安排)?(?:住宿|酒店)|无需住宿", prompt))
     if re.search(r"住宿另算|不含住宿|酒店另算", prompt):
@@ -178,7 +173,7 @@ def explicit_intent(prompt: str) -> dict:
     return result
 
 
-async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=False, *,
+async def parse_intent(prompt, llm, transport_mode="transit", *,
                        total_budget=None, transport_override=None, start_date=None, origin=None, people=None):
     validate_destination(prompt)
     explicit = explicit_intent(prompt)
@@ -191,7 +186,7 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
             data = await llm.complete_json(
                 "解析武汉旅行需求，仅输出JSON。字段：days(1-7), people, budget_amount, "
                 "budget_basis(total或per_person), budget_provided, transport_mode(transit/driving/walking), "
-                "avoid_cross_river, needs_hotel, budget_includes_hotel, preferences, keywords, destination_city。"
+                "needs_hotel, budget_includes_hotel, preferences, keywords, destination_city。"
                 "区分出发城市和游玩目的地；本系统仅支持武汉。"
                 "轻松程度和同行人群保留为偏好，不据此编造人数或每日游玩时长。"
                 "不清楚的字段省略。budget_amount保留原始金额，不乘人数。keywords仅列原文明确的具体景点或店铺，"
@@ -203,7 +198,7 @@ async def parse_intent(prompt, llm, transport_mode="transit", avoid_cross_river=
     else:
         failure_reason = "LLM_NOT_CONFIGURED"
         warnings.append("未配置大模型，当前使用规则解析和空间算法。")
-    data = {**data, "transport_mode": transport_mode, "avoid_cross_river": avoid_cross_river, **explicit}
+    data = {**data, "transport_mode": transport_mode, **explicit}
     validate_destination(prompt, data.get("destination_city"))
     # 日期、起点和硬约束只来自原文或前端确认字段，不能由模型猜测。
     data["start_date"] = start_date or explicit.get("start_date") or china_today()

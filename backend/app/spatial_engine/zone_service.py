@@ -74,6 +74,54 @@ async def find_nearby_food_postgis(
     return [dict(r) for r in rows]
 
 
+async def find_nearby_by_category_postgis(
+    db: AsyncSession,
+    anchor_lng: float,
+    anchor_lat: float,
+    categories: List[str],
+    radius_m: int = 1000,
+    limit: int = 5,
+) -> List[Dict[str, Any]]:
+    """SQL 2b：按类目检索周边种子 POI（高德不可用时的回落数据源）.
+
+    与 SQL 2 的区别：不区分过早/正餐，按评分优先 + 距离次之排序，
+    用于酒店、景点等非餐饮类目的周边检索降级。
+    """
+    sql = text(
+        """
+        SELECT
+            id, amap_poi_id, name, address, avg_cost, rating, zone_code, category, is_indoor,
+            ST_X(geom) AS lng, ST_Y(geom) AS lat,
+            ROUND(ST_Distance(
+                geom::geography,
+                ST_SetSRID(ST_MakePoint(:anchor_lng, :anchor_lat), 4326)::geography
+            )) AS dist_m
+        FROM wuhan_pois
+        WHERE category = ANY(:categories)
+          AND ST_DWithin(
+                geom::geography,
+                ST_SetSRID(ST_MakePoint(:anchor_lng, :anchor_lat), 4326)::geography,
+                :radius_m
+              )
+        ORDER BY COALESCE(rating, 0) DESC, dist_m ASC
+        LIMIT :limit
+        """
+    )
+    rows = (
+        await db.execute(
+            sql,
+            {
+                "anchor_lng": anchor_lng,
+                "anchor_lat": anchor_lat,
+                "categories": categories,
+                "radius_m": radius_m,
+                "limit": limit,
+            },
+        )
+    ).mappings()
+    return [dict(r) for r in rows]
+
+
 async def find_centroid_hotels_postgis(
     db: AsyncSession,
     trip_id: int,

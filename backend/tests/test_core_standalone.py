@@ -45,10 +45,9 @@ class TestCoreStandalone(unittest.TestCase):
         scored = score_and_filter_pois(mixed_pois, preferences=["历史文化", "父母友好"], max_budget=2000)
         self.assertIn("compositeScore", scored[0])
 
-        res = plan_multi_day_trip(mixed_pois, days=3, avoid_cross_river=True)
+        res = plan_multi_day_trip(mixed_pois, days=3)
         metrics = res["optimizationMetrics"]
         self.assertEqual(len(res["days"]), 3)
-        self.assertEqual(metrics["optimizedCrossRiverCount"], 0)
         self.assertGreater(metrics["naiveCrossRiverCount"], 0)
         self.assertLess(metrics["optimizedDistanceKm"], metrics["naiveDistanceKm"])
 

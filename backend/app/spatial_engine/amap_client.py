@@ -29,6 +29,81 @@ def _to_float(value: Any, default: float = 0.0) -> float:
         return default
 
 
+def _optional_float(value: Any) -> Optional[float]:
+    """高德数值字段可能是字符串、空列表或缺失，无值时返回 None（区别于 0）."""
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _clean_text(value: Any) -> str:
+    """高德字符串字段常以空列表 [] 表示无值."""
+    if isinstance(value, list):
+        return str(value[0]).strip() if value else ""
+    return str(value).strip() if value not in (None, "[]") else ""
+
+
+# 周边检索类目 → 高德 typecode（v3 place/around 支持用 | 合并多个类型）
+NEARBY_KIND_SPECS: Dict[str, Dict[str, str]] = {
+    "food": {"types": "050000", "keywords": "", "nodeType": "FOOD", "label": "餐饮"},
+    "hotel": {"types": "100000", "keywords": "", "nodeType": "HOTEL", "label": "住宿"},
+    "transit": {"types": "150500|150700", "keywords": "", "nodeType": "TRANSIT", "label": "交通站点"},
+    "parking": {"types": "150900", "keywords": "", "nodeType": "PARKING", "label": "停车场"},
+}
+
+
+def parse_nearby_poi(poi: Dict[str, Any], kind: str) -> Optional[Dict[str, Any]]:
+    """把高德 place/around 单条 POI 规整成前端可直接渲染的扁平结构.
+
+    关键点：评分/人均/营业时间藏在 `biz_ext` 里，且类型不统一
+    （字符串 "4.4"、空列表 []、缺失），必须逐字段容错。
+    """
+    if not isinstance(poi, dict):
+        return None
+    name = _clean_text(poi.get("name"))
+    location = _clean_text(poi.get("location"))
+    if not name or "," not in location:
+        return None
+    try:
+        lng_text, lat_text = location.split(",", 1)
+        lng, lat = float(lng_text), float(lat_text)
+    except (TypeError, ValueError):
+        return None
+
+    biz = poi.get("biz_ext") if isinstance(poi.get("biz_ext"), dict) else {}
+    rating = _optional_float(biz.get("rating"))
+    cost = _optional_float(biz.get("cost"))
+    if cost is None or cost <= 0:
+        cost = None
+    if rating is not None and rating <= 0:
+        rating = None
+
+    spec = NEARBY_KIND_SPECS.get(kind) or NEARBY_KIND_SPECS["food"]
+    type_parts = [part.strip() for part in _clean_text(poi.get("type")).split(";") if part.strip()]
+    distance = _optional_float(poi.get("distance"))
+
+    return {
+        "poiId": _clean_text(poi.get("id")) or f"{lng:.5f}_{lat:.5f}_{name}",
+        "name": name,
+        "address": _clean_text(poi.get("address")) or "武汉市",
+        "location": {"lng": lng, "lat": lat},
+        "distance": int(distance) if distance is not None else None,
+        "rating": round(rating, 1) if rating is not None else None,
+        "cost": round(cost, 2) if cost is not None else None,
+        "openHours": _clean_text(biz.get("open_time")),
+        "tel": _clean_text(poi.get("tel")),
+        "typeLabel": (type_parts[1] if len(type_parts) > 1 else type_parts[0]) if type_parts else spec["label"],
+        "typecode": _clean_text(poi.get("typecode")),
+        "nodeType": spec["nodeType"],
+        "source": "amap",
+    }
+
+
 def _append_polyline(target: List[str], polyline: Any) -> None:
     """把高德 'lng,lat;lng,lat' 折线串追加到目标点列，并去掉相邻重复点."""
     text = _as_text(polyline)
@@ -256,25 +331,104 @@ class AmapClient:
     async def search_around(
         self, lng: float, lat: float, keywords: str = "", radius_m: int = 1000, limit: int = 5
     ) -> List[Dict[str, Any]]:
-        """周边缓冲区搜索真实餐饮/酒店 POI."""
+        """周边缓冲区搜索真实餐饮/酒店 POI（原始高德结构，保留向后兼容）."""
         data = await self._request(
             "/place/around",
             {"location": f"{lng:.6f},{lat:.6f}", "keywords": keywords, "radius": radius_m, "offset": limit},
         )
         return (data or {}).get("pois", [])
 
-    async def get_weather(self, adcode: str = "420100") -> Dict[str, Any]:
-        """获取武汉市（adcode=420100）预报天气，无 Key 时返回安全默认晴好结构."""
+    async def search_nearby_kind(
+        self,
+        lng: float,
+        lat: float,
+        kind: str = "food",
+        radius_m: int = 1000,
+        limit: int = 8,
+        meal_slot: str = "LUNCH",
+    ) -> List[Dict[str, Any]]:
+        """按类目检索周边设施，返回已解析 biz_ext（评分/人均/营业时间）的扁平结构.
+
+        kind: food | hotel | transit | parking
+        过早（BREAKFAST）没有独立高德类目，用「热干面」关键词命中早餐店。
+        """
+        spec = NEARBY_KIND_SPECS.get(kind) or NEARBY_KIND_SPECS["food"]
+        keywords = spec["keywords"]
+        if kind == "food" and meal_slot == "BREAKFAST":
+            keywords = "热干面"
+        params: Dict[str, Any] = {
+            "location": f"{lng:.6f},{lat:.6f}",
+            "radius": radius_m,
+            "types": spec["types"],
+            "offset": max(1, min(int(limit), 25)),
+            "extensions": "all",
+            # 餐饮/住宿按综合权重排序，交通/停车按距离排序
+            "sortrule": "weight" if kind in ("food", "hotel") else "distance",
+        }
+        if keywords:
+            params["keywords"] = keywords
+        data = await self._request("/place/around", params)
+        pois = (data or {}).get("pois") or []
+        items = [parse_nearby_poi(poi, kind) for poi in pois]
+        return [item for item in items if item]
+
+    async def get_weather(self, adcode: str = "420100", target_date: Optional[str] = None) -> Dict[str, Any]:
+        """获取武汉市（adcode=420100）预报天气，无 Key 或失败时返回安全默认结构.
+
+        target_date（YYYY-MM-DD）用于取行程首日天气；不传则取预报第一天。
+        高德 weatherInfo 免费版只给未来 3~4 天，超出范围时回落为最近一天并标注。
+        """
         data = await self._request("/weather/weatherInfo", {"city": adcode, "extensions": "all"})
-        if data and data.get("forecasts"):
-            casts = data["forecasts"][0].get("casts", [])
-            has_rain = any("雨" in c.get("dayweather", "") for c in casts[:3])
-            return {"city": "武汉", "casts": casts[:4], "has_rain_alert": has_rain, "source": "amap"}
+        casts: List[Dict[str, Any]] = []
+        if isinstance(data, dict) and data.get("forecasts"):
+            forecasts = data["forecasts"] or []
+            if forecasts and isinstance(forecasts[0], dict):
+                casts = forecasts[0].get("casts") or []
+
+        if not casts:
+            return {
+                "city": "武汉",
+                "adcode": adcode,
+                "casts": [],
+                "today": None,
+                "hasRainAlert": False,
+                "rainDates": [],
+                "source": "fallback",
+                "message": self.last_error or "AMAP_WEATHER_UNAVAILABLE",
+            }
+
+        normalized = [
+            {
+                "date": _clean_text(c.get("date")),
+                "week": _clean_text(c.get("week")),
+                "dayWeather": _clean_text(c.get("dayweather")),
+                "nightWeather": _clean_text(c.get("nightweather")),
+                "dayTemp": _clean_text(c.get("daytemp")),
+                "nightTemp": _clean_text(c.get("nighttemp")),
+                "dayWind": _clean_text(c.get("daywind")),
+                "dayPower": _clean_text(c.get("daypower")),
+            }
+            for c in casts
+            if isinstance(c, dict)
+        ]
+        rain_dates = [
+            c["date"] for c in normalized
+            if "雨" in c["dayWeather"] or "雨" in c["nightWeather"]
+        ]
+        today = next((c for c in normalized if target_date and c["date"] == target_date), None)
+        if today is None:
+            today = normalized[0]
         return {
             "city": "武汉",
-            "casts": [{"date": "2026-12-12", "dayweather": "多云", "daytemp": "15", "nighttemp": "7"}],
-            "has_rain_alert": False,
-            "source": "fallback",
+            "adcode": adcode,
+            "casts": normalized,
+            "today": today,
+            "isRainy": ("雨" in today["dayWeather"]) or ("雨" in today["nightWeather"]),
+            "hasRainAlert": bool(rain_dates),
+            "rainDates": rain_dates,
+            "requestedDate": target_date,
+            "dateMatched": bool(target_date and today["date"] == target_date),
+            "source": "amap",
         }
 
     async def get_route_raw(

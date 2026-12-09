@@ -16,7 +16,6 @@ class GenerateGuideRequest(BaseModel):
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
     totalBudget: float | None = Field(default=None, ge=0, le=99999999.99, allow_inf_nan=False)
     people: int | None = Field(default=None, ge=1, le=30)
-    avoidCrossRiver: bool = False
     startDate: date | None = None
     origin: StartLocation | None = None
     weights: RouteWeights = Field(default_factory=RouteWeights)
@@ -40,7 +39,6 @@ class ParsedIntent(BaseModel):
     days: int = Field(default=3, ge=1, le=7)
     budget: float = Field(default=2000.0, ge=0.0)
     preferences: List[str] = Field(default_factory=list)
-    avoid_cross_river: bool = False
     must_visit_keywords: List[str] = Field(default_factory=list)
     food_preferences: List[str] = Field(default_factory=list)
     transport_mode: str = "transit"

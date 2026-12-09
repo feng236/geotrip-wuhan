@@ -308,7 +308,7 @@ def _spatial(pois, intent, weights, warnings):
                      estimatedCost=_money(p.get("avg_cost")) or 0) for p in pois]
     time_options = ({"max_daily_visit_min": intent.max_daily_visit_min}
                     if intent.max_daily_visit_min is not None else {})
-    result = plan_multi_day_trip(prepared, days=intent.days, avoid_cross_river=intent.avoid_cross_river,
+    result = plan_multi_day_trip(prepared, days=intent.days,
                                  weights=weights, preferences=intent.preferences, max_budget=intent.total_budget,
                                  transport_mode=intent.transport_mode, people=intent.people,
                                  include_hotel_in_budget=intent.budget_includes_hotel and any(
@@ -354,8 +354,6 @@ def _spatial(pois, intent, weights, warnings):
                 day.remove(removed)
                 warnings.append(f"{removed['name']}因每日游览时长上限未排入推荐行程。")
                 changed = True
-    if intent.avoid_cross_river and any(len({p["riverBank"] for p in day}) > 1 for day in days):
-        warnings.append("必去地点与当前天数下仍存在跨江，无法保证每日不跨江，请调整地点或天数。")
     metrics = result["optimizationMetrics"]
     if changed:
         selected = {p["name"] for day in days for p in day}
@@ -391,8 +389,6 @@ def _validate_ai_plan(data, pois, intent):
                 raise ValueError("模型未预留地点之间的交通时间")
             end = start + node.visitDurationMin
             previous = node
-        if intent.avoid_cross_river and len({known[n.poiId]["riverBank"] for n in day.nodes}) > 1:
-            raise ValueError("模型安排违反避免跨江约束")
     return plan
 
 
@@ -451,10 +447,10 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
 
 
 async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transport_mode="transit",
-                                   avoid_cross_river=False, weights=None, *, total_budget=None,
+                                   weights=None, *, total_budget=None,
                                    transport_override=None, start_date=None, origin=None, people=None) -> Dict[str, Any]:
     llm = LlmClient()
-    intent, warnings, intent_failure = await parse_intent(prompt, llm, transport_mode, avoid_cross_river,
+    intent, warnings, intent_failure = await parse_intent(prompt, llm, transport_mode,
                                          total_budget=total_budget, transport_override=transport_override,
                                          start_date=start_date, origin=origin, people=people)
     mentions = extract_place_mentions(prompt)
@@ -548,8 +544,6 @@ async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode
         for poi in sorted(pois, key=lambda p: p["sourceOrder"]):
             raw_days[(poi.get("sourceDay") or 1) - 1].append(poi)
         metrics = _metrics(raw_days, "Source-Day-And-Order-Preserved")
-        if any(len({p["riverBank"] for p in day}) > 1 for day in raw_days):
-            warnings.append("原文同日包含跨江地点，已保留原安排；如需避跨江，请另行优化路线。")
     elif pois:
         raw_days, metrics = _spatial(pois, intent, None, warnings)
         for day in raw_days:

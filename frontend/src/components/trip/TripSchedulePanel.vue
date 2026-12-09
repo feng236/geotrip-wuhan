@@ -144,6 +144,23 @@
           </h3>
         </div>
         <div class="route-controls">
+          <button
+            v-if="dayWeatherChip"
+            type="button"
+            class="day-weather-pill"
+            :class="{
+              'is-rainy': dayWeatherChip.rainy,
+              'is-open': rainPanelOpen,
+              'is-stale': dayWeatherChip.stale,
+            }"
+            :title="dayWeatherChip.tip"
+            @click="toggleRainPanel"
+          >
+            <span class="dw-icon" aria-hidden="true">{{ dayWeatherChip.icon }}</span>
+            <span class="dw-text">{{ dayWeatherChip.text }}</span>
+            <em v-if="dayWeatherChip.temp" class="dw-temp">{{ dayWeatherChip.temp }}</em>
+            <span v-if="dayWeatherChip.rainy" class="dw-badge">雨天替补</span>
+          </button>
           <label class="date-inline-picker" title="设置出发日期自动推算每天日期与星期">
             <span class="date-prefix">出发</span>
             <input
@@ -167,6 +184,33 @@
           >高德重算路线</button>
         </div>
       </div>
+    </div>
+
+    <!-- 雨天室内替补：内联展开，避免浮层被卡片容器裁剪 -->
+    <div v-if="rainPanelOpen" class="day-rain-panel">
+      <div class="drp-head">
+        <strong>雨天室内替补</strong>
+        <span class="drp-hint">{{ rainHint }}</span>
+        <button type="button" class="drp-close" aria-label="关闭" @click="rainPanelOpen = false">×</button>
+      </div>
+      <div v-if="indoorLoading" class="drp-empty">正在检索同片区室内景点…</div>
+      <ul v-else-if="indoorItems.length" class="drp-list">
+        <li v-for="it in indoorItems" :key="it.poiId">
+          <div class="drp-item-main">
+            <strong>{{ it.name }}</strong>
+            <span class="drp-meta">
+              {{ it.distance }}m · 评分 {{ it.rating ?? '—' }} ·
+              {{ it.cost ? `¥${it.cost}` : '免费' }}
+            </span>
+          </div>
+          <button type="button" class="px-pill-btn px-pill-yellow drp-add" @click="addIndoorItem(it)">
+            + 加入
+          </button>
+        </li>
+      </ul>
+      <p v-else class="drp-empty">
+        {{ activeRainAnchor ? '同片区暂无可替换的室内景点' : '当天还没有可作锚点的景点，先添加一个景点再试' }}
+      </p>
     </div>
 
     <div v-if="activeDay.mealBreaks?.length" class="meal-breaks">
@@ -461,7 +505,8 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
-import { formatApiError } from '../../api/http'
+import http, { formatApiError } from '../../api/http'
+import { fetchDayWeather, isRainyCast, resolveDayIso, weatherIcon } from '../../data/weather'
 import {
   formatDayDate,
   formatTransitRoute,
@@ -485,6 +530,162 @@ watch(() => tripStore.currentTrip.id, () => { legacyRoutePeople.value = Number(b
 
 const dayDateInfo = (dayIndex) => formatDayDate(tripStore.currentTrip.startDate, dayIndex)
 const activeDayDate = computed(() => dayDateInfo(activeDay.value?.dayIndex))
+
+/* ---------- 当天天气：日期与「出发」保持一致，未设置出发日期时默认当前 ---------- */
+const weatherState = ref(null)
+const rainPanelOpen = ref(false)
+const indoorItems = ref([])
+const indoorLoading = ref(false)
+let weatherSeq = 0
+
+const activeDayIso = computed(() =>
+  resolveDayIso(tripStore.currentTrip.startDate, activeDay.value?.dayIndex || 1)
+)
+
+const dayWeatherChip = computed(() => {
+  const data = weatherState.value
+  if (!data || !data.today) return null
+  const requested = data.requestedDate || ''
+  const matched = !requested || data.dateMatched !== false
+  if (!matched) {
+    // 高德免费预报只有 3~4 天，超出范围时后端会回落最近一天：这里不冒充当天天气
+    const casts = data.casts || []
+    const first = casts[0]
+    return {
+      icon: '☁',
+      text: '暂无预报',
+      temp: '',
+      rainy: false,
+      stale: true,
+      tip: first
+        ? `高德预报只覆盖 ${first.date} 起 ${casts.length} 天，${requested} 超出范围`
+        : '当前无法获取该日天气',
+    }
+  }
+  const cast = data.today
+  const temp =
+    cast.dayTemp && cast.nightTemp ? `${cast.nightTemp}~${cast.dayTemp}℃` : ''
+  return {
+    icon: weatherIcon(cast),
+    text: cast.dayWeather || '—',
+    temp,
+    rainy: Boolean(data.isRainy ?? isRainyCast(cast)),
+    stale: false,
+    tip: `${cast.date}${cast.week ? ` ${cast.week}` : ''} ${cast.dayWeather}/${cast.nightWeather} ${temp} · 点击查看同片区室内替补`,
+  }
+})
+
+function pickAnchorNode(day) {
+  for (const node of day?.nodes || []) {
+    const lng = Number(node?.location?.lng ?? node?.lng)
+    const lat = Number(node?.location?.lat ?? node?.lat)
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue
+    const nodeType = String(node.nodeType || 'SCENIC').toUpperCase()
+    if (!['SCENIC', 'CUSTOM'].includes(nodeType)) continue
+    return { lng, lat, name: node.name, dayIndex: day.dayIndex }
+  }
+  return null
+}
+
+// 替补锚点：优先当天第一个有坐标的景点，没有则回落到整条行程（片区由后端 ST_Contains 判定）
+const activeRainAnchor = computed(() => {
+  const current = pickAnchorNode(activeDay.value)
+  if (current) return current
+  for (const day of daysList.value) {
+    const anchor = pickAnchorNode(day)
+    if (anchor) return anchor
+  }
+  return null
+})
+
+const rainHint = computed(() => {
+  const chip = dayWeatherChip.value
+  if (!chip) return ''
+  const anchor = activeRainAnchor.value
+  const where = anchor ? `以「${anchor.name}」为锚点、同片区` : '同片区'
+  const dateText = activeDayDate.value ? activeDayDate.value.short : '当日'
+  if (chip.rainy) {
+    return `${dateText} ${chip.text}，建议把户外行程换成室内。以下为${where}最近的室内景点：`
+  }
+  return `${dateText} ${chip.text}，若天气转雨可一键替换为${where}室内景点：`
+})
+
+async function loadDayWeather() {
+  const iso = activeDayIso.value
+  const seq = ++weatherSeq
+  try {
+    const data = await fetchDayWeather(iso)
+    if (seq === weatherSeq) weatherState.value = data || null
+  } catch {
+    if (seq === weatherSeq) weatherState.value = null
+  }
+}
+
+function toggleRainPanel() {
+  if (dayWeatherChip.value?.stale) {
+    ElMessage.info(dayWeatherChip.value.tip)
+    return
+  }
+  rainPanelOpen.value = !rainPanelOpen.value
+  if (rainPanelOpen.value) void loadIndoorAlternatives()
+}
+
+async function loadIndoorAlternatives() {
+  const anchor = activeRainAnchor.value
+  indoorItems.value = []
+  if (!anchor) return
+  indoorLoading.value = true
+  try {
+    const exclude = daysList.value
+      .flatMap((day) => (day.nodes || []).map((node) => node.poiId))
+      .filter(Boolean)
+      .join(',')
+    const data = await http.get('/spatial/indoor-alternatives', {
+      params: { lng: anchor.lng, lat: anchor.lat, exclude, limit: 4 },
+      silentError: true,
+      timeout: 15000,
+    })
+    indoorItems.value = data?.items || []
+  } catch {
+    indoorItems.value = []
+  } finally {
+    indoorLoading.value = false
+  }
+}
+
+function addIndoorItem(item) {
+  const dayIndex = activeDay.value?.dayIndex || activeRainAnchor.value?.dayIndex || 1
+  const res = tripStore.addPlaceToDay(dayIndex, {
+    name: item.name,
+    poiId: item.poiId,
+    nodeType: 'SCENIC',
+    location: item.location,
+    address: item.address,
+    rating: item.rating,
+    visitDurationMin: 120,
+    ticketPrice: item.cost || 0,
+    estimatedCost: item.cost || 0,
+  })
+  if (res?.added) {
+    ElMessage.success(`已把「${item.name}」加入 Day ${dayIndex}`)
+    rainPanelOpen.value = false
+  } else if (res?.duplicate) {
+    ElMessage.info(`「${item.name}」已在 Day ${dayIndex} 行程中`)
+  } else {
+    ElMessage.warning('加入失败，请检查地点坐标是否在武汉范围内')
+  }
+}
+
+// 切换天数 / 改出发日期 / 换行程存档时，天气随日期刷新
+watch(
+  () => [activeDayIso.value, tripStore.currentTrip.id],
+  () => {
+    rainPanelOpen.value = false
+    void loadDayWeather()
+  },
+  { immediate: true }
+)
+
 const transitBadge = (nextRoute) => formatTransitRoute(nextRoute)
 const isNonTicketNode = (node) => NON_TICKET_NODE_TYPES.includes(node?.nodeType)
 
@@ -1342,6 +1543,30 @@ watch(
 .route-select { border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); padding: 5px 8px; font-size: 13px; font-weight: 700; }
 .date-inline-picker { display: inline-flex; align-items: center; gap: 4px; border: 2px solid var(--ink); border-radius: 10px; background: #FFFBE6; padding: 3px 7px; font-size: 12.5px; font-weight: 700; color: var(--ink); }
 .date-input { border: 0; background: transparent; color: var(--ink); font-size: 12.5px; font-weight: 700; font-family: inherit; padding: 0; }
+
+/* 当天天气胶囊：日期与「出发」联动 */
+.day-weather-pill { display: inline-flex; align-items: center; gap: 5px; font-family: inherit; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 10px; border: 2px solid var(--ink); background: #FFF7E6; color: #92400E; cursor: pointer; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.day-weather-pill:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
+.day-weather-pill.is-rainy { background: #E0F2FE; color: #075985; }
+.day-weather-pill.is-open { background: #FDE68A; color: #78350F; }
+.day-weather-pill.is-stale { background: #F1F5F9; color: #64748B; border-style: dashed; }
+.dw-icon { font-size: 13px; }
+.dw-temp { font-style: normal; font-size: 12px; opacity: 0.72; }
+.dw-badge { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 9999px; background: var(--ink); color: #fff; }
+
+/* 雨天室内替补（内联展开） */
+.day-rain-panel { margin: 6px 4px 8px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 12px; background: #F0F9FF; }
+.drp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.drp-head strong { font-size: 13px; }
+.drp-hint { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.drp-close { border: none; background: transparent; font-size: 18px; line-height: 1; cursor: pointer; color: var(--ink); }
+.drp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.drp-list li { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
+.drp-item-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.drp-item-main strong { font-size: 12.5px; }
+.drp-meta { font-size: 11px; color: var(--muted); }
+.drp-add { font-size: 11.5px; padding: 2px 8px; flex-shrink: 0; }
+.drp-empty { margin: 2px 0; font-size: 12px; color: var(--muted); }
 
 .meal-breaks { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
 .day-time-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 6px 3px; font-size: 13px; color: var(--muted); }

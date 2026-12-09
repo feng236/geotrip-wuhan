@@ -136,7 +136,7 @@
 
         <div class="left-panel-body">
           <TripSchedulePanel v-show="activeTab === 'schedule'" />
-          <AiPlannerPanel v-show="activeTab === 'ai'" @generated="activeTab = 'schedule'" />
+          <AiPlannerPanel v-show="activeTab === 'ai'" @generated="onGuideGenerated" />
         </div>
       </aside>
 
@@ -190,6 +190,11 @@ const titleInputRef = ref(null)
 const totalStopsCount = computed(() =>
   (tripStore.currentTrip.days || []).reduce((sum, day) => sum + (day.nodes?.length || 0), 0)
 )
+
+/* 生成行程后回到日程页（天气与雨天替补已随日程卡按天展示） */
+function onGuideGenerated() {
+  activeTab.value = 'schedule'
+}
 
 function startEditTitle() {
   titleDraft.value = tripStore.currentTrip.title || ''
@@ -535,6 +540,8 @@ function downloadLocalFile() {
   background: #ECFAF3;
   color: #166534;
 }
+
+/* ---- 天气胶囊与雨天替补已迁到日程卡（TripSchedulePanel）按天展示 ---- */
 
 .actions-cluster {
   display: flex;

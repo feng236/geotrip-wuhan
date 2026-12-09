@@ -50,7 +50,6 @@ class PlanRouteRequest(BaseModel):
     maxBudget: float = Field(default=2000.0, ge=0.0)
     maxDailyVisitMin: int = Field(default=540, ge=180, le=720)
     preferences: List[str] = Field(default_factory=list)
-    avoidCrossRiver: bool = True
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")
     weights: RouteWeights = Field(default_factory=RouteWeights)
     pois: List[PoiNodeInput] = Field(..., min_length=1)

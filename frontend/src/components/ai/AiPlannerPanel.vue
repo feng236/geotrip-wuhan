@@ -162,7 +162,6 @@ async function onGenerateGuide() {
       prompt: cleanPrompt,
       planMode: 'spatial_algo',
       ...tripOptions(),
-      avoidCrossRiver: false,
       weights: { distance: 0.35, time: 0.25, cost: 0.2, preference: 0.2 },
     })
     if (res?.offlineDemo) ElMessage.info('已按离线示例生成日程')
