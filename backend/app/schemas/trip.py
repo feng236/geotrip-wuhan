@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
+from app.agent_service.intent_service import DayConstraint
 
 
 class SaveNodeInput(BaseModel):
@@ -69,6 +70,7 @@ class SaveTripRequest(BaseModel):
     legacyBudgetOrigin: Optional[LegacyBudgetOrigin] = None
     summaryText: str = ""
     metrics: Dict[str, Any] = Field(default_factory=dict)
+    dayConstraints: List[DayConstraint] = Field(default_factory=list)
     dayMealBreaks: Dict[int, List["MealBreakInput"]] = Field(default_factory=dict)
     savedMapSvg: str = ""
     nodes: List[SaveNodeInput] = Field(default_factory=list)

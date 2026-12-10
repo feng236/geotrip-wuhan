@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from app.agent_service.planner_service import convert_xiaohongshu_to_map, generate_guide_by_prompt
 from app.schemas.ai import GenerateGuideRequest, XiaohongshuToMapRequest
 from app.schemas.common import ApiResponse
-from app.agent_service.intent_service import UnsupportedDestinationError
+from app.agent_service.intent_service import UnsupportedDestinationError, TravelConstraintError
 
 router = APIRouter(prefix="/api/ai", tags=["AI 攻略生成与小红书成图"])
 # 为前端 65 秒超时预留返回错误响应的时间。
@@ -21,7 +21,7 @@ async def _run(operation, request):
         return ApiResponse(data=result, requestId=request_id)
     except TimeoutError:
         return ApiResponse(code=50201, message="AI处理超时，请缩短攻略或稍后重试。", requestId=request_id)
-    except UnsupportedDestinationError as error:
+    except (UnsupportedDestinationError, TravelConstraintError) as error:
         return ApiResponse(code=40001, message=str(error), requestId=request_id)
     except ValueError:
         return ApiResponse(code=40001, message="需求或模型结果不合法，请检查天数、人数、金额和日期。", requestId=request_id)
@@ -43,6 +43,8 @@ async def generate_guide(
         weights=payload.weights.model_dump(),
         start_date=payload.startDate,
         origin=payload.origin,
+        destination=payload.destination,
+        day_constraints=payload.dayConstraints,
     ), request)
 
 
@@ -60,4 +62,6 @@ async def xiaohongshu_to_map(
         people=payload.people,
         start_date=payload.startDate,
         origin=payload.origin,
+        destination=payload.destination,
+        day_constraints=payload.dayConstraints,
     ), request)

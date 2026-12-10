@@ -7,6 +7,7 @@ from db.seed_helper import load_seed_pois
 from app.agent_service.travelogue_extractor import compact, normalize_wuhan_place_name
 from app.spatial_engine.amap_client import AmapClient
 from app.spatial_engine.transport_estimate import estimate_transport_cost
+from app.agent_service.intent_service import StartLocation, TripDestination, TravelConstraintError
 
 MAP_LOOKUP_TIMEOUT_SECONDS = 4.0
 ROUTE_LOOKUP_TIMEOUT_SECONDS = 6.0
@@ -115,6 +116,47 @@ async def resolve_places(mentions):
     return resolved, unresolved, transit
 
 
+async def resolve_trip_endpoints(intent):
+    """原文地点走已有 POI 核验，起终点相同时只查询一次。"""
+    cache = {}
+    async def locate(name):
+        if name not in cache:
+            found = _seed_match(name, load_seed_pois())
+            if not found:
+                client = AmapClient()
+                if client.api_key:
+                    candidates = await asyncio.wait_for(client.search_poi(name), MAP_LOOKUP_TIMEOUT_SECONDS)
+                    found = _external_match(name, candidates)
+            if not found:
+                raise TravelConstraintError(f"未能确认“{name}”的位置，请在出行设置或地图中选择具体起终点。")
+            cache[name] = {"name": name, "lng": found["lng"], "lat": found["lat"]}
+        return cache[name]
+    if not intent.origin and intent.origin_name:
+        intent.origin = StartLocation(**await locate(intent.origin_name))
+    if not intent.destination and intent.destination_name:
+        if intent.origin and intent.destination_name == intent.origin.name:
+            intent.destination = TripDestination(name=intent.origin.name, lng=intent.origin.lng, lat=intent.origin.lat)
+        else:
+            intent.destination = TripDestination(**await locate(intent.destination_name))
+    first = next((c for c in intent.day_constraints if c.dayIndex == 1), None)
+    if intent.origin and first and first.availableFrom:
+        intent.origin.departureTime = max(intent.origin.departureTime, first.availableFrom)
+    return intent
+
+
+def append_trip_destination(raw_days, intent):
+    if not intent.destination:
+        return raw_days
+    days = [list(day) for day in raw_days]
+    while len(days) < intent.days:
+        days.append([])
+    end = intent.destination
+    days[-1].append({"poiId": "", "name": end.name, "lng": end.lng, "lat": end.lat,
+        "category": "DESTINATION", "ticket_price": 0, "avg_cost": 0, "visit_duration_min": 0,
+        "source": "confirmed", "guide_text": "行程结束后返回此处。", "zoneCode": "", "address": ""})
+    return days
+
+
 async def prepare_route_details(raw_days, intent, warnings):
     """复用 A 的限流/缓存/公交解析，保留部分成功路段，剩余由组装层估算。"""
     days = [[dict(node) for node in day] for day in raw_days]
@@ -124,28 +166,28 @@ async def prepare_route_details(raw_days, intent, warnings):
     jobs = []
     origin_route = None
     if intent.origin and days and days[0]:
-        jobs.append((None, intent.origin.model_dump(), days[0][0]))
-    for day in days:
-        jobs.extend((first, first, second) for first, second in zip(day, day[1:]))
+        jobs.append((None, intent.origin.model_dump(), days[0][0], intent.mode_for_day(1)))
+    for day_index, day in enumerate(days, 1):
+        jobs.extend((first, first, second, intent.mode_for_day(day_index)) for first, second in zip(day, day[1:]))
     if not jobs:
         return days, None
     completed = 0
 
-    async def lookup(target, first, second):
+    async def lookup(target, first, second, mode):
         nonlocal origin_route, completed
         try:
             same_location = abs(float(first["lng"]) - float(second["lng"])) < 1e-8 and abs(
                 float(first["lat"]) - float(second["lat"])) < 1e-8
             if same_location:
-                route = {"mode": intent.transport_mode, "source": "same_location", "distanceMeters": 0,
+                route = {"mode": mode, "source": "same_location", "distanceMeters": 0,
                          "durationMin": 0, "polyline": f"{first['lng']},{first['lat']};{second['lng']},{second['lat']}"}
             else:
                 route = await client.get_route((float(first["lng"]), float(first["lat"])),
                                            (float(second["lng"]), float(second["lat"])),
-                                           mode=intent.transport_mode)
+                                           mode=mode)
             if not route or not route.get("polyline") or route.get("durationMin") is None:
                 return
-            route = {**route, **estimate_transport_cost(intent.transport_mode, route["distanceMeters"],
+            route = {**route, **estimate_transport_cost(mode, route["distanceMeters"],
                      intent.people, provider_fare=(route.get("transit") or {}).get("cost"))}
             if target is None:
                 origin_route = route

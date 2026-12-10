@@ -39,7 +39,7 @@ def poi_facts(poi, *, today=None):
 
     value = poi.get("ticket_price", poi.get("ticketPrice"))
     kind = poi.get("category", poi.get("nodeType"))
-    if kind in {"FOOD", "BREAKFAST", "HOTEL"}:
+    if kind in {"FOOD", "BREAKFAST", "HOTEL", "ORIGIN", "TRANSIT", "DESTINATION", "CUSTOM"}:
         ticket = {"status": "not_applicable", "amount": None}
     elif isinstance(value, (float, int)) and value > 0:
         ticket = {"status": "reference", "amount": value}

@@ -313,13 +313,14 @@
                 <span v-else-if="node.mealSlot === 'LUNCH'" class="mini-chip">午餐</span>
                 <span v-else-if="node.nodeType === 'ORIGIN'" class="mini-chip origin-chip">出发点</span>
                 <span v-else-if="node.nodeType === 'TRANSIT'" class="mini-chip transit-chip-tag">交通站</span>
+                <span v-else-if="node.nodeType === 'DESTINATION'" class="mini-chip transit-chip-tag">返程终点</span>
                 <span v-else-if="node.nodeType === 'CUSTOM'" class="mini-chip custom-chip">自定义</span>
                 <span v-else-if="node.nodeType === 'HOTEL'" class="mini-chip hotel-chip">住宿</span>
                 <span
                   v-if="showFeeChip(node)"
                   class="mini-chip fee"
                 >{{ cardFeeText(node) }}</span>
-                <span class="duration-chip">{{ node.visitDurationMin || 90 }} 分钟</span>
+                <span v-if="node.nodeType !== 'DESTINATION'" class="duration-chip">{{ node.visitDurationMin ?? 90 }} 分钟</span>
                 <button
                   type="button"
                   class="card-control edit-control"
@@ -637,6 +638,7 @@ function showFeeChip(node) {
 
 function cardFeeText(node) {
   const t = String(node?.nodeType || '').toUpperCase()
+  if (t === 'DESTINATION') return '返程终点'
   if (['ORIGIN', 'TRANSIT'].includes(t) && Number(node?.estimatedCost) > 0) {
     return `衔接 ¥${node.estimatedCost}`
   }
@@ -725,8 +727,8 @@ const planningNotes = computed(() => {
   ])]
 })
 const recalcMode = computed({
-  get: () => tripStore.currentTrip.transportMode || 'transit',
-  set: (mode) => { tripStore.setTransportMode(mode) },
+  get: () => activeDay.value.transportMode || tripStore.currentTrip.transportMode || 'transit',
+  set: (mode) => { tripStore.setTransportMode(mode, activeDay.value.dayIndex) },
 })
 
 const currentSlot = ref(0)
@@ -862,7 +864,7 @@ function toggleEditNode(idx, node) {
   const isUnverified = node.ticketCostStatus === 'unknown' || rawCost == null
   editForm.name = node.name || ''
   editForm.startTime = /^\d{2}:\d{2}$/.test(node.startTime || '') ? node.startTime : '09:00'
-  editForm.visitDurationMin = Number(node.visitDurationMin) || 90
+  editForm.visitDurationMin = Number(node.visitDurationMin ?? 90)
   editForm.costInput = isUnverified ? '' : String(rawCost)
   editForm.specialtyDishes = node.specialtyDishes || ''
   editForm.officialUrl = existingOfficial
@@ -891,7 +893,7 @@ function saveNodeEdit(idx, node) {
   const patch = {
     name: cleanName,
     startTime: editForm.startTime,
-    visitDurationMin: Number(editForm.visitDurationMin) || 90,
+    visitDurationMin: node.nodeType === 'DESTINATION' ? 0 : Number(editForm.visitDurationMin) || 90,
     specialtyDishes: editForm.specialtyDishes,
     officialUrl: rawUrl,
     miniProgramName: editForm.miniProgramName,

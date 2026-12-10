@@ -40,6 +40,33 @@ def _node(idx, kind, cost, zone="WUCHANG", route=None):
 
 
 class TestSavedTripReload(unittest.TestCase):
+    def test_daily_settings_and_terminal_survive_reload_without_invalidating_day_one(self):
+        context = _planning_context()
+        context.update(transportMode="driving", destination={"name": "武汉站", "lng": 114.4, "lat": 30.6},
+            dayConstraints=[{"dayIndex": 1, "transportMode": "driving", "availableFrom": "15:00"},
+                            {"dayIndex": 2, "transportMode": "transit"}])
+        context["originRoute"]["mode"] = "driving"
+        context["firstStop"]["startTime"] = "15:30"
+        first = _node(1, "SCENIC", 0)
+        first.start_time = "15:30"
+        end = _node(2, "DESTINATION", 0)
+        end.name, end.day_index, end.visit_duration_min = "武汉站", 2, 0
+        trip = _trip(4, _transportMode="transit", _planningContext=context,
+                     _budgetSnapshot={"breakdown": {"transport": 4}, "people": 2})
+        trip.days_count = 2
+        result = _build_trip_payload(trip, [first, end])
+        self.assertEqual([d["transportMode"] for d in result["days"]], ["driving", "transit"])
+        self.assertEqual(result["days"][0]["availableFrom"], "15:00")
+        self.assertIsNotNone(result["days"][0]["originRoute"])
+        self.assertEqual(result["parsedIntent"]["destination"]["name"], "武汉站")
+        self.assertEqual(result["days"][1]["nodes"][-1]["visitDurationMin"], 0)
+
+    def test_per_day_settings_can_be_saved_without_planning_context(self):
+        trip = _trip(_dayConstraints=[{"dayIndex": 1, "transportMode": "walking"},
+                                     {"dayIndex": 2, "transportMode": "driving"}])
+        trip.days_count = 2
+        result = _build_trip_payload(trip, [])
+        self.assertEqual([d["transportMode"] for d in result["days"]], ["walking", "driving"])
     def test_budget_metadata_is_optional_for_old_snapshots(self):
         data = _build_trip_payload(_trip(0, _budgetSnapshot={"breakdown": {}, "people": 2}), [])
         self.assertEqual(data["budgetSummary"]["people"], 2)
@@ -253,8 +280,10 @@ class TestPlanningSaveRoundTrip(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(service.LlmClient, "is_configured", return_value=False), \
              patch("app.agent_service.travel_tools.AmapClient", return_value=SimpleNamespace(api_key="")):
-            generated = await service.generate_guide_by_prompt("武汉一天，两个人，人均预算800元，去黄鹤楼", people=4,
-                start_date="2026-12-12", origin={"lng": 114.3, "lat": 30.5, "name": "地图选点"})
+            generated = await service.generate_guide_by_prompt(
+                "武汉四天，两个人，人均预算800元，第一天打车，后面公交地铁，第一天下午三点到武汉", people=4,
+                start_date="2026-12-12", origin={"lng": 114.3, "lat": 30.5, "name": "地图选点"},
+                destination={"lng": 114.4243, "lat": 30.6069, "name": "武汉站"})
         budget = generated["budgetSummary"]
         # 使用当前前端已有的保存形状，地点 location 展平，元数据随 metrics 透传。
         payload = SaveTripRequest(title=generated["title"], daysCount=len(generated["days"]),
@@ -262,6 +291,8 @@ class TestPlanningSaveRoundTrip(unittest.IsolatedAsyncioTestCase):
             totalBudget=budget["totalBudget"], estimatedCost=budget["estimatedTotalCost"],
             budgetSnapshot={key: budget[key] for key in ("breakdown", "people", "hotelCostOutsideBudget",
                 "budgetBasis", "perPersonBudget", "budgetProvided")}, metrics=generated["optimizationMetrics"],
+            dayConstraints=[{"dayIndex": d["dayIndex"], "transportMode": d["transportMode"],
+                             "availableFrom": d["availableFrom"]} for d in generated["days"]],
             dayMealBreaks={d["dayIndex"]: d["mealBreaks"] for d in generated["days"]},
             nodes=[{**n, **n["location"], "dayIndex": d["dayIndex"], "nextRoute": n["nextRoute"] or {}}
                    for d in generated["days"] for n in d["nodes"]])
@@ -278,6 +309,11 @@ class TestPlanningSaveRoundTrip(unittest.IsolatedAsyncioTestCase):
         restored = _build_trip_payload(stored[0], stored[1:])
         self.assertEqual(restored["startDate"], generated["startDate"])
         self.assertEqual(restored["parsedIntent"]["origin"], generated["parsedIntent"]["origin"])
+        self.assertEqual(restored["parsedIntent"]["destination"]["name"], "武汉站")
+        self.assertEqual([d["transportMode"] for d in restored["days"]], ["driving", "transit", "transit", "transit"])
+        self.assertEqual(restored["days"][0]["availableFrom"], "15:00")
+        self.assertEqual(restored["days"][-1]["nodes"][-1]["name"], "武汉站")
+        self.assertEqual(restored["days"][-1]["nodes"][-1]["visitDurationMin"], 0)
         self.assertEqual(restored["days"][0]["originRoute"], generated["days"][0]["originRoute"])
         self.assertEqual(restored["budgetSummary"]["people"], 4)
         self.assertEqual(restored["budgetSummary"]["totalBudget"], 3200)

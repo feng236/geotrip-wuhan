@@ -86,6 +86,7 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
                 node.get("nodeType", "SCENIC"),
                 node.get("name", ""),
                 node.get("zoneCode", ""),
+                "无门票项" if node.get("nodeType") == "DESTINATION" else
                 node.get("ticketPrice") if node.get("ticketPrice") is not None else "待核实",
                 node.get("visitDurationMin", 90),
                 node.get("estimatedCost") if node.get("estimatedCost") is not None else "待核实",
@@ -165,6 +166,8 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
 
     for day in trip_data.get("days", []):
         lines.append(f"\n--- Day {day.get('dayIndex')} {day.get('date') or ''} ({day.get('zoneSummary', '')}) ---")
+        if day.get("transportMode"):
+            lines.append("当天交通：" + {"walking": "步行", "driving": "驾车/打车", "transit": "公交/地铁"}[day["transportMode"]])
         origin = (trip_data.get("parsedIntent") or {}).get("origin") if day.get("dayIndex") == 1 else None
         if origin:
             lines.append(f"起点：{origin.get('name', '出发点')}，{origin.get('departureTime', '')}出发；" +
@@ -174,7 +177,8 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
                 continue
             lines.append(
                 f"{node.get('sortOrder')}. [{node.get('startTime')}] {node.get('name')} "
-                f"| 门票: {_ticket_text(node)} | 时长: {node.get('visitDurationMin', 90)}分钟"
+                + ("| 返程终点" if node.get("nodeType") == "DESTINATION" else
+                   f"| 门票: {_ticket_text(node)} | 时长: {node.get('visitDurationMin', 90)}分钟")
             )
             if node.get("guideText"):
                 lines.append(f"   攻略建议：{node['guideText']}")

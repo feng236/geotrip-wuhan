@@ -55,6 +55,19 @@ class FakeLlm:
 
 
 class TestIntent(unittest.TestCase):
+    def test_station_round_trip_arrival_and_daily_transport_are_explicit(self):
+        result = explicit_intent("我从武汉站出发，最后回到武汉站，玩四天，一个人，第一天打车，后面公交地铁，第一天下午三点左右到武汉。")
+        intent = TravelIntent.model_validate(result)
+        self.assertEqual((intent.days, intent.people, intent.origin_name, intent.destination_name),
+                         (4, 1, "武汉站", "武汉站"))
+        self.assertEqual([intent.mode_for_day(i) for i in range(1, 5)], ["driving", "transit", "transit", "transit"])
+        self.assertEqual(intent.day_constraints[0].availableFrom, "15:00")
+
+    def test_daily_modes_do_not_shorten_trip_and_support_all_three_modes(self):
+        intent = TravelIntent.model_validate(explicit_intent("第一天步行，第二天打车，第三天公交地铁，玩三天"))
+        self.assertEqual(intent.days, 3)
+        self.assertEqual([intent.mode_for_day(i) for i in range(1, 4)], ["walking", "driving", "transit"])
+        self.assertNotIn("origin_name", explicit_intent("从北京出发来武汉玩两天"))
     def test_destination_distinguishes_arrival_departure_and_street_names(self):
         from app.agent_service.intent_service import validate_destination
         for text in ("去北京玩三天", "上海", "从武汉去成都旅游", "去黄冈市玩两天", "武汉一天，第二天去长沙", "去张家界玩三天"):
@@ -198,6 +211,79 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         no_llm.start()
         self.addCleanup(no_map.stop)
         self.addCleanup(no_llm.stop)
+
+    async def test_four_day_station_scenario_uses_arrival_daily_modes_and_return_route(self):
+        async def get_route(first, second, mode):
+            return {"mode": mode, "source": "amap", "durationMin": 20, "distanceMeters": 5000,
+                    "polyline": f"{first[0]},{first[1]};{second[0]},{second[1]}",
+                    "transit": {"cost": 3, "lineNames": ["测试地铁"]} if mode == "transit" else {}}
+        client = SimpleNamespace(api_key="mock", get_route=AsyncMock(side_effect=get_route),
+            search_poi=AsyncMock(return_value=[{"id": "station", "name": "武汉站", "cityname": "武汉市",
+                                               "location": "114.4243,30.6069"}]))
+        with patch("app.agent_service.travel_tools.AmapClient", return_value=client), \
+             patch.object(service, "plan_multi_day_trip", wraps=service.plan_multi_day_trip) as planner:
+            result = await service.generate_guide_by_prompt(
+                "我从武汉站出发，最后回到武汉站，玩四天，一个人，第一天打车，后面公交地铁，第一天下午三点左右到武汉。")
+        self.assertEqual(len(result["days"]), 4)
+        self.assertEqual(result["parsedIntent"]["origin"]["departureTime"], "15:00")
+        self.assertTrue(all(n["startTime"] >= "15:00" for n in result["days"][0]["nodes"]))
+        self.assertEqual([d["transportMode"] for d in result["days"]], ["driving", "transit", "transit", "transit"])
+        self.assertEqual(result["days"][0]["originRoute"]["mode"], "driving")
+        self.assertEqual(planner.call_args.kwargs["origin"]["name"], "武汉站")
+        self.assertEqual(planner.call_args.kwargs["destination"]["name"], "武汉站")
+        for day in result["days"]:
+            for node in day["nodes"]:
+                if node["nextRoute"]:
+                    self.assertEqual(node["nextRoute"]["mode"], day["transportMode"])
+        last = result["days"][-1]["nodes"][-1]
+        self.assertEqual((last["name"], last["nodeType"], last["visitDurationMin"]), ("武汉站", "DESTINATION", 0))
+        self.assertEqual(last["ticketPrice"], None)
+        self.assertEqual(last["poiFacts"]["ticket"]["status"], "not_applicable")
+        self.assertNotIn("武汉站", result["budgetSummary"]["unknownCostPlaces"])
+        client.search_poi.assert_awaited_once_with("武汉站")
+
+    async def test_form_origin_is_kept_but_cannot_start_before_stated_arrival(self):
+        result = await service.generate_guide_by_prompt("武汉一天，第一天下午三点到武汉，去黄鹤楼",
+            origin={"name": "地图起点", "lng": 114.3, "lat": 30.5, "departureTime": "08:00"},
+            destination={"name": "返程站", "lng": 114.31, "lat": 30.51, "arriveBy": "19:00"})
+        self.assertEqual(result["parsedIntent"]["origin"]["departureTime"], "15:00")
+        self.assertGreaterEqual(result["days"][0]["nodes"][0]["startTime"], "15:00")
+        self.assertLessEqual(result["days"][0]["nodes"][-1]["startTime"], "19:00")
+
+    async def test_late_arrival_without_origin_does_not_create_morning_breakfast(self):
+        result = await service.generate_guide_by_prompt("武汉一天，第一天下午三点到武汉，想过早，去黄鹤楼")
+        self.assertGreaterEqual(result["days"][0]["nodes"][0]["startTime"], "15:00")
+        self.assertFalse(any(m["mealSlot"] == "BREAKFAST" for m in result["days"][0]["mealBreaks"]))
+
+    async def test_ai_morning_plan_cannot_override_afternoon_arrival(self):
+        plan = {"days": [{"dayIndex": 1, "nodes": [
+            {"poiId": "WH_SEED_001", "startTime": "09:00", "visitDurationMin": 120}]}]}
+        with patch.object(service, "LlmClient", return_value=FakeLlm([{}, plan], True)):
+            result = await service.generate_guide_by_prompt("武汉一天，第一天下午三点到武汉，去黄鹤楼", plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "spatial_algo")
+        self.assertGreaterEqual(result["days"][0]["nodes"][0]["startTime"], "15:00")
+
+    async def test_trip_endpoints_need_a_confirmed_location_instead_of_being_ignored(self):
+        from app.agent_service.intent_service import TravelConstraintError
+        with self.assertRaises(TravelConstraintError):
+            await service.generate_guide_by_prompt("从不明酒店出发，武汉一天，去黄鹤楼")
+
+    async def test_form_origin_override_does_not_move_the_textual_return_station(self):
+        client = SimpleNamespace(api_key="mock", get_route=AsyncMock(return_value=None),
+            search_poi=AsyncMock(return_value=[{"name": "武汉站", "cityname": "武汉市",
+                                               "location": "114.4243,30.6069"}]))
+        with patch("app.agent_service.travel_tools.AmapClient", return_value=client):
+            result = await service.generate_guide_by_prompt("从武汉站出发，最后回到武汉站，武汉一天，去黄鹤楼",
+                origin={"name": "地图另选起点", "lng": 114.3, "lat": 30.5})
+        self.assertEqual(result["parsedIntent"]["origin"]["lng"], 114.3)
+        self.assertEqual(result["parsedIntent"]["destination"]["lng"], 114.4243)
+
+    async def test_travelogue_also_keeps_return_destination_and_daily_modes(self):
+        result = await service.convert_xiaohongshu_to_map("第一天打车去黄鹤楼，第二天公交去省博",
+            origin={"name": "起点", "lng": 114.3, "lat": 30.5},
+            destination={"name": "终点", "lng": 114.4, "lat": 30.6})
+        self.assertEqual([d["transportMode"] for d in result["days"]], ["driving", "transit"])
+        self.assertEqual(result["days"][-1]["nodes"][-1]["name"], "终点")
 
     async def test_copy_checks_each_days_facts_across_price_expiry(self):
         result = await service.convert_xiaohongshu_to_map(

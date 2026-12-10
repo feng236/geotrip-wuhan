@@ -15,6 +15,7 @@ import {
   buildFirstStopSignature,
   chinaTodayIso,
   computeBudgetSummary,
+  dayTransportMode,
   estimateOriginLeg,
   formatDayDate,
   getTripOrigin,
@@ -214,10 +215,16 @@ export const useTripStore = defineStore('trip', {
       this.recomputeBudget()
       this.isDirty = true
     },
-    setTransportMode(mode) {
+    setTransportMode(mode, dayIndex = this.activeDayIndex) {
       if (!['transit', 'driving', 'walking'].includes(mode)) return
-      if (this.currentTrip.transportMode === mode) return
-      this.currentTrip.transportMode = mode
+      if (dayTransportMode(this.currentTrip, dayIndex) === mode) return
+      const day = this.currentTrip.days.find((item) => item.dayIndex === dayIndex)
+      day.transportMode = mode
+      const ctx = this.currentTrip.optimizationMetrics?._planningContext
+      if (ctx) ctx.dayConstraints = this.currentTrip.days.map((item) => ({
+        dayIndex: item.dayIndex, transportMode: dayTransportMode(this.currentTrip, item.dayIndex),
+        availableFrom: item.availableFrom || null, availableUntil: item.availableUntil || null,
+      }))
       syncPlanningContextOriginRoute(this.currentTrip)
       this.recomputeBudget()
       this.isDirty = true
@@ -556,7 +563,9 @@ export const useTripStore = defineStore('trip', {
     },
     applyDayEdit(day, nodes) {
       const anchorStart = day.nodes?.[0]?.startTime || '09:00'
-      const rebuilt = rebuildEditedDay(day.nodes || [], nodes)
+      const ordered = [...nodes.filter((node) => node.nodeType !== 'DESTINATION'),
+                       ...nodes.filter((node) => node.nodeType === 'DESTINATION')]
+      const rebuilt = rebuildEditedDay(day.nodes || [], ordered)
       Object.assign(day, rescheduleEditedDay(day, rebuilt, anchorStart))
       this.currentTrip.optimizationMetrics = preservePlanningMetrics(this.currentTrip.optimizationMetrics)
       this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
@@ -891,17 +900,23 @@ export const useTripStore = defineStore('trip', {
       this.loading = true
       const effectivePeople = Math.min(30, Math.max(1, Math.round(Number(routePeople ?? this.currentTrip.budgetSummary?.people) || 1)))
       const updateOriginContext = () => {
-        this.currentTrip.transportMode = transportMode
+        day.transportMode = transportMode
+        const previous = this.currentTrip.optimizationMetrics?._planningContext || {}
+        previous.dayConstraints = this.currentTrip.days.map((item) => ({
+          dayIndex: item.dayIndex, transportMode: dayTransportMode(this.currentTrip, item.dayIndex),
+          availableFrom: item.availableFrom || null, availableUntil: item.availableUntil || null,
+        }))
         if (tripOrigin && dayIndex === 1 && day.nodes.length) {
           const ctxDate = this.currentTrip.startDate || day.date || chinaTodayIso()
           this.currentTrip.optimizationMetrics = {
             ...(this.currentTrip.optimizationMetrics || {}),
             ...(ctxDate ? { _startDate: ctxDate } : {}),
             _planningContext: {
+              ...previous,
               version: 1,
               startDate: ctxDate,
               origin: tripOrigin,
-              transportMode,
+              transportMode: dayTransportMode(this.currentTrip, 1),
               people: effectivePeople,
               firstStop: buildFirstStopSignature(day.nodes[0]),
               originRoute: day.originRoute || null,
@@ -1032,7 +1047,8 @@ export const useTripStore = defineStore('trip', {
             lat: pos[1],
             startTime: String(n.startTime ?? ''),
             requestedStartTime: n.requestedStartTime || null,
-            visitDurationMin: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 90,
+            visitDurationMin: ['ORIGIN', 'TRANSIT', 'DESTINATION'].includes(n.nodeType)
+              ? 0 : Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 90,
             ticketPrice: n.ticketPrice == null || ticketStatus === 'unknown' ? null : (Number.isFinite(ticket) && ticket >= 0 ? ticket : 0),
             estimatedCost: n.estimatedCost == null ? null : (Number.isFinite(estCost) && estCost >= 0 ? estCost : 0),
             guideText: String(n.guideText || ''),
@@ -1120,6 +1136,10 @@ export const useTripStore = defineStore('trip', {
           daysCount: days.length,
           planMode: this.currentTrip.planMode || 'spatial_algo',
           transportMode: safeTransportMode,
+          dayConstraints: days.map((day) => ({
+            dayIndex: day.dayIndex, transportMode: dayTransportMode(this.currentTrip, day.dayIndex),
+            availableFrom: day.availableFrom || null, availableUntil: day.availableUntil || null,
+          })),
           totalBudget: safeTotalBudget,
           estimatedCost: safeEstCost,
           budgetSnapshot,

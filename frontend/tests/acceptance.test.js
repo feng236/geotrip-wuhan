@@ -5,6 +5,7 @@ import {
   buildFirstStopSignature,
   chooseAutoExpandedCards,
   computeBudgetSummary,
+  dayTransportMode,
   estimateOriginLeg,
   formatDayDate,
   formatTransitRoute,
@@ -26,6 +27,35 @@ const localNodes = [
   { name: '黄鹤楼', location: { lng: 114.3026, lat: 30.5446 }, nextRoute: { source: 'amap', polyline: '114.3026,30.5446;114.2935,30.5506' } },
   { name: '中华路码头', location: { lng: 114.2935, lat: 30.5506 } },
 ]
+
+test('daily transport changes keep other days and the first origin leg independent', () => {
+  const first = { name: '首站', poiId: 'first', startTime: '15:30', location: { lng: 114.3, lat: 30.5 } }
+  const route = { mode: 'driving', source: 'amap', durationMin: 30, estimatedCost: 20 }
+  const trip = { transportMode: 'transit', startDate: '2026-12-10', budgetSummary: { people: 1 },
+    parsedIntent: { origin: { name: '武汉站', lng: 114.4, lat: 30.6, departureTime: '15:00' } },
+    days: [{ dayIndex: 1, transportMode: 'driving', nodes: [first], originRoute: route },
+           { dayIndex: 2, transportMode: 'transit', nodes: [] }],
+    optimizationMetrics: { _planningContext: { startDate: '2026-12-10', transportMode: 'driving', people: 1,
+      firstStop: buildFirstStopSignature(first), originRoute: route } } }
+  assert.equal(dayTransportMode(trip, 1), 'driving')
+  trip.days[1].transportMode = 'walking'
+  assert.equal(dayTransportMode(trip, 2), 'walking')
+  assert.equal(syncPlanningContextOriginRoute(trip).valid, true)
+  trip.days[0].transportMode = 'walking'
+  assert.equal(syncPlanningContextOriginRoute(trip).invalidated, true)
+})
+
+test('return terminal costs no visit time and is kept as the final timed destination', () => {
+  const nodes = [{ name: '景点', nodeType: 'SCENIC', startTime: '15:30', visitDurationMin: 60,
+                  ticketPrice: 0, estimatedCost: 0, nextRoute: { mode: 'transit', durationMin: 30, estimatedCost: 3 } },
+                 { name: '武汉站', nodeType: 'DESTINATION', visitDurationMin: 0, ticketPrice: null, estimatedCost: 0 }]
+  const day = rescheduleEditedDay({ dayIndex: 4 }, nodes, '15:30')
+  assert.equal(day.nodes[1].startTime, '17:00')
+  assert.equal(day.nodes[1].visitDurationMin, 0)
+  const budget = computeBudgetSummary([{ ...day, dayIndex: 4 }])
+  assert.equal(budget.breakdown.transport, 3)
+  assert.deepEqual(budget.unknownCostPlaces, [])
+})
 
 test('separate lodgings add room cost but do not create a missing travel leg', () => {
   const day = { dayIndex: 1, nodes: [{ ...localNodes[2], ticketPrice: 0, estimatedCost: 0 }],

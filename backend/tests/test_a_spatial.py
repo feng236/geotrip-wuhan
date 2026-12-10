@@ -21,6 +21,34 @@ from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
 from app.spatial_engine.scheduler import _build_distance_matrix, _node_cost, _ticket_price  # noqa: E402
 
 
+class TestDailyTripConstraints(unittest.TestCase):
+    def test_short_first_day_defers_visits_and_keeps_all_selected_places(self):
+        from app.spatial_engine.scheduler import _constrain_days
+        nodes = [{"name": f"地点{i}", "lng": 114.30 + i * 0.001, "lat": 30.5,
+                  "visit_duration_min": 90} for i in range(4)]
+        start = {"lng": 114.30, "lat": 30.5, "departureTime": "15:00"}
+        groups, omitted = _constrain_days([nodes[:3], nodes[3:]], 2,
+            [{"dayIndex": 1, "availableFrom": "15:00", "availableUntil": "18:00", "transportMode": "driving"}],
+            start, start, "transit", 540)
+        self.assertLessEqual(len(groups[0]), 2)
+        self.assertEqual(sorted(n["name"] for day in groups for n in day), sorted(n["name"] for n in nodes))
+        self.assertEqual(omitted, [])
+
+    def test_anchor_order_includes_start_and_end_distance(self):
+        from app.spatial_engine.scheduler import _anchor_order
+        left, right = {"lng": 114.2, "lat": 30.5}, {"lng": 114.4, "lat": 30.5}
+        near, far = {"name": "近", "lng": 114.21, "lat": 30.5}, {"name": "远", "lng": 114.39, "lat": 30.5}
+        self.assertEqual(_anchor_order([far, near], left, right), [near, far])
+
+    def test_fixed_transport_budget_uses_each_days_mode(self):
+        from app.spatial_engine.scheduler import _estimate_fixed_cost, _estimated_daily_transport
+        result = _estimate_fixed_cost(3, [], [], None, people=1, include_hotel=False,
+            mount_meals=False, day_constraints=[{"dayIndex": 1, "transportMode": "walking"},
+                                              {"dayIndex": 2, "transportMode": "driving"}])
+        expected = _estimated_daily_transport("driving", 1, 1) + _estimated_daily_transport("transit", 1, 1)
+        self.assertEqual(result["transportTotal"], expected)
+
+
 class TestAmapFailureModes(unittest.IsolatedAsyncioTestCase):
     async def test_provider_rate_limit_timeout_network_and_auth_use_safe_codes(self):
         import httpx
