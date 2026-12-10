@@ -67,7 +67,7 @@ async def resolve_places(mentions):
     seen = set()
     # 限制一次请求的外部核验总耗时，不逐地点叠加8秒。
     cache = {}
-    unknown = list(dict.fromkeys(m.name for m in mentions if m.role == "visit" and not _seed_match(m.name, seeds)))
+    unknown = list(dict.fromkeys(m.name for m in mentions if m.role != "transit" and not _seed_match(m.name, seeds)))
 
     async def lookup(name):
         if not client.api_key:
@@ -109,7 +109,7 @@ async def resolve_places(mentions):
             continue
         seen.add(key)
         poi.update(poiId=identifier, sourceDay=mention.day_index, sourceOrder=mention.source_order,
-                   sourceName=mention.raw_name, requestedStartTime=mention.start_time)
+                   sourceName=mention.raw_name, requestedStartTime=mention.start_time, planningRole=mention.role)
         if poi["source"] == "amap":
             poi["category"] = mention.category
         resolved.append(poi)

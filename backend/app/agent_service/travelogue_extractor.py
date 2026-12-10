@@ -49,7 +49,7 @@ class PlaceMention(BaseModel):
     start: int = 0
     start_time: Optional[str] = None
     category: Literal["SCENIC", "FOOD", "HOTEL"] = "SCENIC"
-    role: Literal["visit", "transit"] = "visit"
+    role: Literal["visit", "transit", "area"] = "visit"
 
 
 @lru_cache(maxsize=1)
@@ -116,17 +116,24 @@ def expired_activities(text, today=None):
     return result
 
 
-def _mention(text, raw, start, name=None):
+def _mention(text, raw, start, name=None, *, distinguish_areas=False):
     # 游记里「粮道街赵师傅」用街名定位餐馆，不是两个独立停留点。
     if raw == "粮道街" and re.match(r"(?:的)?(?:天天红油)?赵师傅", text[start + len(raw):]):
         return None
     markers = [day for pos, day in day_markers(text) if pos <= start]
     before = text[max(text.rfind("\n", 0, start), start - 65, 0):start]
-    if re.search(r"(?:不要去|不去|取消|跳过|不安排)\s*$", before):
+    if re.search(r"(?:不(?:想|要|打算)?去|取消|跳过|不安排)\s*$", before):
         return None
     if text[start + len(raw):].startswith("生") and "大学" in raw:
         return None
-    role = "transit" if raw.endswith("站") and re.search(r"地铁|乘|坐|换乘|到", before) else "visit"
+    after = text[start + len(raw):]
+    hub = raw.endswith(("站", "机场", "码头", "航站楼"))
+    transfer_context = (re.search(r"(?:从|由|到|到达|抵达|返回|回到|回|乘|坐|换乘)\s*$", before)
+                        or re.match(r"\s*(?:出发|启程|换乘|坐车|乘车)", after))
+    role = "transit" if hub and transfer_context else "visit"
+    if distinguish_areas and (re.search(r"(?:住在?|住宿在|酒店在|宾馆在|民宿在)\s*$", before)
+            or re.match(r"(?:的)?(?:附近|周边|周围|周遭)(?:的)?\s*(?:住|住宿|酒店|宾馆|民宿)", after)):
+        role = "area"
     time = _nearby_clock(before)
     name = normalize_wuhan_place_name(name or raw)
     category = "FOOD" if name in ("粮道街", "江汉二路", "八一路", "东湖新村") else "SCENIC"
@@ -164,7 +171,7 @@ def unverified_activities(text, excluded):
             if name not in expired]
 
 
-def extract_place_mentions(text: str):
+def extract_place_mentions(text: str, *, distinguish_areas=False):
     """最长匹配优先；tips只作备注，站点只作交通线索。"""
     body = _body(text)
     pattern = "|".join(re.escape(name) for name in sorted(_names(), key=len, reverse=True))
@@ -172,7 +179,7 @@ def extract_place_mentions(text: str):
     for match in re.finditer(pattern, body):
         if _inside_title(body, match.start(), match.end()):
             continue
-        mention = _mention(body, match[0], match.start(), _names()[match[0]])
+        mention = _mention(body, match[0], match.start(), _names()[match[0]], distinguish_areas=distinguish_areas)
         if mention:
             mentions.append(mention)
     # 无模型时也保留明显的库外实体，交给核验器处理，而不是换成推荐景点。
@@ -181,7 +188,7 @@ def extract_place_mentions(text: str):
         if _inside_title(body, start, end):
             continue
         if not any(item.start < end and item.start + len(item.raw_name) > start for item in mentions):
-            mention = _mention(body, match[1], start)
+            mention = _mention(body, match[1], start, distinguish_areas=distinguish_areas)
             if mention:
                 mentions.append(mention)
     return _deduplicate(mentions)
@@ -191,13 +198,18 @@ def extract_alias_candidates_fallback(raw_text: str) -> list[str]:
     return list(dict.fromkeys(item.name for item in extract_place_mentions(raw_text) if item.role == "visit"))
 
 
-def mention_from_keyword(text, keyword):
+def excluded_place_names(text):
+    return {name for raw, name in _names().items() for match in re.finditer(re.escape(raw), text)
+            if re.search(r"(?:不(?:想|要|打算)?去|取消|跳过|不安排)\s*$", text[max(0, match.start()-30):match.start()])}
+
+
+def mention_from_keyword(text, keyword, *, distinguish_areas=False):
     """模型关键词仍需经过与规则实体相同的原文、否定和交通语境检查。"""
     # 城市是旅行目的地，不是一个待定位的景点；泛化需求应继续推荐候选点。
     if compact(keyword) in {"武汉", "武汉市"}:
         return None
     start = _body(text).find(keyword)
-    return _mention(text, keyword, start) if keyword and start >= 0 and not _inside_title(text, start, start + len(keyword)) else None
+    return _mention(text, keyword, start, distinguish_areas=distinguish_areas) if keyword and start >= 0 and not _inside_title(text, start, start + len(keyword)) else None
 
 
 async def extract_travelogue(text, llm, today=None):

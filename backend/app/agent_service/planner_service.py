@@ -20,7 +20,7 @@ from app.agent_service.intent_service import TravelIntent, parse_intent, explici
 from app.agent_service.llm_client import LlmClient, LlmUnavailableError, llm_failure_label, llm_failure_reason
 from app.agent_service.travelogue_extractor import (
     PlaceMention, extract_place_mentions, extract_travelogue, normalize_wuhan_place_name,
-    mention_from_keyword, unverified_activities)
+    mention_from_keyword, unverified_activities, excluded_place_names)
 from app.agent_service.travel_tools import resolve_places, prepare_route_details, resolve_trip_endpoints, append_trip_destination
 from app.core.deeplink import build_amap_marker_uri, build_ota_booking_links
 from app.core.planning_context import FirstStop, PlanningContext
@@ -490,6 +490,38 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
             "unscheduledPlaces": assembled["unscheduledPlaces"], **extra}
 
 
+def _nearby_candidates(resolved, intent, prompt, warnings):
+    """保留指定游览点，以已定位的中心补充可选景点，排程仍由现有引擎选择。"""
+    visits = [p for p in resolved if p.get("planningRole") != "area"]
+    if not intent.recommend_nearby:
+        return visits
+    anchors = [p for p in resolved if p.get("category") == "SCENIC" or p.get("planningRole") == "area"]
+    center_names = {normalize_wuhan_place_name(n) for n in intent.nearby_anchor_names}
+    specified = [p for p in anchors if p["name"] in center_names]
+    if specified:
+        anchors = specified
+    if not anchors and intent.origin:
+        anchors = [intent.origin.model_dump()]
+    seeds = [p for p in load_seed_pois() if p["category"] == "SCENIC"]
+    if anchors:
+        radius = intent.nearby_radius_km or (3 if intent.transport_mode == "walking" else 5)
+        seeds = [p for p in seeds if min(haversine_km(p["lng"], p["lat"], a["lng"], a["lat"])
+                                        for a in anchors) <= radius]
+        warnings.append(f"周边推荐以「{'、'.join(dict.fromkeys(a['name'] for a in anchors))}」为中心，"
+                        f"按{'指定' if intent.nearby_radius_km else '默认'}直线{radius:g}公里筛选候选景点，"
+                        "再按天数、预算和偏好排程；直线范围不代表实际交通距离。")
+    else:
+        warnings.append("未指定周边中心，本次按武汉市内推荐；补充中心地点后可缩小游玩范围。")
+    selected = {p["poiId"]: dict(p, requiredVisit=True) if p.get("category") == "SCENIC" else p for p in visits}
+    excluded = excluded_place_names(prompt)
+    for poi in seeds:
+        identifier = poi.get("amap_poi_id") or "local:" + poi["name"]
+        if identifier not in selected and poi["name"] not in excluded:
+            selected[identifier] = dict(poi, poiId=identifier, source="seed", optionalCandidate=True,
+                                        sourceDay=None, sourceOrder=len(selected) + 1)
+    return list(selected.values())
+
+
 async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transport_mode="transit",
                                    weights=None, *, total_budget=None,
                                    transport_override=None, start_date=None, origin=None, people=None,
@@ -500,19 +532,27 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                                          start_date=start_date, origin=origin, people=people,
                                          destination=destination, day_constraints=day_constraints)
     await resolve_trip_endpoints(intent)
-    mentions = extract_place_mentions(prompt)
+    mentions = extract_place_mentions(prompt, distinguish_areas=True)
     # 模型给出的关键词必须在原文出现，不能成为虚构POI的入口。
-    for keyword in intent.keywords:
+    for keyword in intent.keywords + intent.nearby_anchor_names:
         if keyword in prompt and not any(m.name == normalize_wuhan_place_name(keyword) for m in mentions):
-            mention = mention_from_keyword(prompt, keyword)
+            mention = mention_from_keyword(prompt, keyword, distinguish_areas=True)
             if mention:
                 mention.source_order = len(mentions) + 1
                 mentions.append(mention)
-    generic = not any(m.role == "visit" for m in mentions)
-    if generic:
+    # 端点可以是车站、酒店或其他地点，不能占用游览候选池。
+    endpoint_names = {normalize_wuhan_place_name(n) for n in (intent.origin_name, intent.destination_name) if n}
+    for mention in mentions:
+        if mention.name in endpoint_names:
+            mention.role = "transit"
+    visits = {m.name for m in mentions if m.role == "visit"}
+    mentions = [m for m in mentions if m.role != "area" or m.name not in visits]
+    generic = not visits
+    if generic and not intent.recommend_nearby:
         # 一句话泛化规划允许推荐；攻略复制和明确但无法核验的地点绝不走此分支。
         seeds = [p for p in load_seed_pois() if p["category"] == "SCENIC"]
-        mentions = [PlaceMention(raw_name=p["name"], name=p["name"], source_order=i+1) for i, p in enumerate(seeds)]
+        offset = len(mentions)
+        mentions.extend(PlaceMention(raw_name=p["name"], name=p["name"], source_order=offset+i+1) for i, p in enumerate(seeds))
         warnings.append("未指定具体地点，已从本地种子数据推荐候选地点。")
     if intent.needs_hotel:
         warnings.append("酒店不自动加入行程或预估房费，请在确定行程后使用景点周边酒店检索自行选择。")
@@ -525,12 +565,13 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                 recommended_names.add(seed["name"])
                 mentions.append(PlaceMention(raw_name=seed["name"], name=seed["name"], source_order=len(mentions)+1))
     pois, unresolved, transit = await resolve_places(mentions)
+    pois = _nearby_candidates(pois, intent, prompt, warnings)
     # 候选阶段先提供出发日资料，最终输出按实际分配的日期重新核验。
     pois = list({p["poiId"]: _enrich(p, for_date=intent.start_date) for p in pois}.values())
     required_orders = {m.source_order for m in mentions if m.role == "visit" and
         re.search(r"(?:必须|务必|一定要|必去)\s*(?:去|到|逛|参观|游览|打卡|前往)?\s*$",
                   prompt[max(0, m.start - 12):m.start])}
-    pois = [dict(p, optionalCandidate=True) if generic or p["name"] in recommended_names else
+    pois = [dict(p, optionalCandidate=True) if p.get("optionalCandidate") or generic or p["name"] in recommended_names else
             dict(p, requiredVisit=True) if p.get("sourceOrder") in required_orders else p for p in pois]
     if unresolved:
         warnings.append("部分地点未核验，已列入unresolvedPlaces，不用其他景点替代。")
@@ -566,10 +607,25 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
         if plan_mode == "ai_direct":
             plan_fallback_reason = intent_failure
             warnings.append(f"{LlmUnavailableError(intent_failure)}，AI 排程已改用空间算法。")
+    if intent.recommend_nearby and effective_mode == "ai_direct" and any(
+            not any(p.get("category") == "SCENIC" for p in day) for day in raw_days):
+        completed_days, completed_metrics = _spatial(pois, intent, weights, warnings)
+        covered = lambda days: sum(any(p.get("category") == "SCENIC" for p in day) for day in days)
+        if covered(completed_days) > covered(raw_days):
+            raw_days, metrics = completed_days, completed_metrics
+            effective_mode, plan_fallback_reason = "spatial_algo", "AI_EMPTY_DAY"
+            warnings.append("AI排程留有空白日，已按相同周边候选和出行条件重新分配行程。")
     raw_days = append_trip_destination(raw_days, intent)
     raw_days, origin_route = await prepare_route_details(raw_days, intent, warnings)
-    return _response(raw_days, intent, plan_mode, metrics, warnings, origin_route=origin_route, effectivePlanMode=effective_mode,
+    result = _response(raw_days, intent, plan_mode, metrics, warnings, origin_route=origin_route, effectivePlanMode=effective_mode,
                      planFallbackReason=plan_fallback_reason, unresolvedPlaces=unresolved, transitHints=transit)
+    if intent.recommend_nearby:
+        empty_days = [str(d["dayIndex"]) for d in result["days"] if not any(n["nodeType"] == "SCENIC" for n in d["nodes"])]
+        if empty_days:
+            warning = f"第{'、'.join(empty_days)}天没有排入游览点，当前范围、预算或可用时段不足以排满；可扩大范围或调整条件。"
+            result["warnings"].append(warning)
+            result["summaryText"] += "\n提示：" + warning
+    return result
 
 
 async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode="transit", *,

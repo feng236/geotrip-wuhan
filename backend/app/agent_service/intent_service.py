@@ -120,6 +120,9 @@ class TravelIntent(BaseModel):
     preferences: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     max_daily_visit_min: Optional[int] = Field(default=None, ge=180, le=720)
+    recommend_nearby: bool = False
+    nearby_anchor_names: list[str] = Field(default_factory=list)
+    nearby_radius_km: float | None = Field(default=None, gt=0, le=100)
 
     @property
     def total_budget(self) -> float:
@@ -132,23 +135,38 @@ class TravelIntent(BaseModel):
 
 def explicit_trip_constraints(prompt: str, days: int) -> dict:
     result = {}
-    origin = re.search(r"从([^，,。；;\s]{1,40}?)(?:出发|启程)", prompt)
-    destination = re.search(r"(?:回到|返回)([^，,。；;\s]{1,40})", prompt)
+    place = r"[^，,。；;\s]{1,40}?"
+    origin = re.search(rf"(?:从|由)({place})(?:出发|启程)", prompt)
+    if not origin:
+        arrival_place = re.search(rf"(?:到达|抵达|到)({place}(?:站|机场|码头))", prompt)
+        if arrival_place:
+            from app.agent_service.travelogue_extractor import day_markers
+            earlier_days = day_markers(prompt[:arrival_place.start()])
+            clause = re.split(r"[，,。；;\n]", prompt[:arrival_place.start()])[-1]
+            if not any(day > 1 for _, day in earlier_days) and not re.search(r"地铁|公交|换乘|过江", clause):
+                origin = arrival_place
+    if not origin:
+        origin = re.search(rf"(?:^|[，,。；;\s])({place})(?:出发|启程)", prompt)
+    destination = re.search(r"(?:回到|返回|回(?!民街|力))([^，,。；;\s]{1,40}?)(?=[，,。；;\s]|$)", prompt)
     if origin and (origin[1] not in _CITY_NAMES or origin[1] == "武汉"):
         result["origin_name"] = origin[1]
     if destination:
         result["destination_name"] = origin[1] if destination[1] in {"起点", "出发点", "原地"} and origin else destination[1]
     constraints = {}
     mode_pattern = r"步行(?!街|区|道)|徒步|打车|出租车|网约车|自驾|开车|公交|地铁|公共交通"
-    day_pattern = r"第([一二两三四五六七\d]+)天|首日|第一天|最后一天|后面|后几天|其余几天|之后几天"
+    day_pattern = r"第([一二两三四五六七\d]+)天|首日|最后一天|后几天|其余几天|之后几天|后面(?:都)?|之后(?:都)?|剩余(?:几天)?|其余"
     matches = list(re.finditer(day_pattern, prompt))
+    previous_day = 1
     for index, match in enumerate(matches):
         clause = prompt[match.end():matches[index + 1].start() if index + 1 < len(matches) else len(prompt)]
         mode = re.search(mode_pattern, re.split(r"[，,。；;]", clause)[0])
         if not mode:
             continue
-        selected = (range(2, days + 1) if match[0] in {"后面", "后几天", "其余几天", "之后几天"}
+        relative = not match[1] and match[0] not in {"首日", "最后一天"}
+        selected = (range(previous_day + 1, days + 1) if relative
                     else [days if match[0] == "最后一天" else number(match[1]) if match[1] else 1])
+        if not relative:
+            previous_day = selected[0]
         value = "walking" if mode[0] in {"步行", "徒步"} else "driving" if mode[0] in {
             "打车", "出租车", "网约车", "自驾", "开车"} else "transit"
         for day in selected:
@@ -172,6 +190,24 @@ def explicit_trip_constraints(prompt: str, days: int) -> dict:
 
 def explicit_intent(prompt: str) -> dict:
     result = {}
+    nearby_text = re.sub(r"周围|周遭", "附近", prompt)
+    only_visits = re.finditer(r"(?<!不)(?<!不是)(?<!并非)(?<!不仅)(?<!不想)(?<!仅)"
+        r"(?:只|仅仅?)(?:想|要)?(?:去|逛|参观|游览)([^，,。；;]*)", nearby_text)
+    exclusive = any(not re.search(r"(?:附近|周边)(?:的)?(?:玩|游玩|逛|游览|景点)", m[1]) for m in only_visits)
+    exclusive |= bool(re.search(
+        r"不(?:用|要|需要)?(?:再)?(?:推荐|安排|增加|添加|补充)[^，,。；;]{0,12}(?:其他|其它|景点)|"
+        r"不(?:在|去)?(?:附近|周边)(?:玩|逛|游玩)", nearby_text))
+    if exclusive:
+        result["recommend_nearby"] = False
+    elif re.search(
+        r"(?:附近|周边)(?:的)?\s*(?:玩|游玩|逛|游览|景点|好玩|[一二两三四五六七\d]+天)|"
+        r"(?:推荐|安排|规划|看看|逛逛)[^，,。；;]{0,12}(?:附近|周边)(?:的)?(?:景点|游玩|行程)", nearby_text):
+        result["recommend_nearby"] = True
+    radius = re.search(r"(?:半径|方圆)\s*(\d+(?:\.\d+)?)\s*(公里|千米|km|米)|"
+                       r"(\d+(?:\.\d+)?)\s*(公里|千米|km|米)(?:内|以内)", prompt, re.I)
+    if radius:
+        amount, unit = (radius[1], radius[2]) if radius[1] else (radius[3], radius[4])
+        result["nearby_radius_km"] = float(amount) / (1000 if unit == "米" else 1)
     result["needs_breakfast"] = bool(re.search(r"过早|早餐|早饭", prompt)) and not bool(
         re.search(r"不(?:用|要|需要|安排|吃)?(?:过早|早餐|早饭)", prompt))
     numeral = r"(\d+|[一二两三四五六七八九十]+)"
@@ -254,27 +290,46 @@ async def parse_intent(prompt, llm, transport_mode="transit", *,
     if llm.is_configured():
         try:
             data = await llm.complete_json(
-                "解析武汉旅行需求，仅输出JSON。字段：days(1-7), people, budget_amount, "
+                f"解析武汉旅行需求，当前日期{china_today().isoformat()}，仅输出JSON。字段：days(1-7), people, budget_amount, "
                 "budget_basis(total或per_person), budget_provided, transport_mode(transit/driving/walking), "
-                "needs_hotel, budget_includes_hotel, preferences, keywords, destination_city。"
+                "needs_hotel, budget_includes_hotel, preferences, keywords, destination_city, start_date(YYYY-MM-DD), "
+                "origin_name(出发点), return_location_name(返程终点), day_constraints([{dayIndex,transportMode,availableFrom,availableUntil}])。"
+                "return_location_name仅在用户表达返回、结束行程或离开的地点时填写。想去某景点、住在附近、以某地为中心都不是返程要求，省略返程字段。"
+                "另解析recommend_nearby(bool)、nearby_anchor_names(原文中心地点名称列表)、nearby_radius_km(原文明确的半径，未指定省略)。"
+                "用户想在某地点及其附近、周边游玩时，recommend_nearby=true，即使已指定景点也继续推荐；"
+                "以nearby_anchor_names为中心扩充候选。只描述住在附近、推荐附近酒店或餐饮，不代表要求扩充景点。"
+                "只去指定地点或不要增加景点时为false；区分不只去某地与只去某地。"
+                "理解口语、时间先后和按天交通，之后/剩余几天指前述天之后的各天，展开逐天约束。"
+                "到站或抵达地点是首日出发点，返程地点是终点；城市名不等于同名车站。"
+                "起终点名称取自原文，别替用户补车站；交通端点不放进景点keywords。"
+                "住在某地附近是区域信息，不是精确起点，此时省略origin_name；明确从某地点出发才填写。"
                 "区分出发城市和游玩目的地；本系统仅支持武汉。"
                 "轻松程度和同行人群保留为偏好，不据此编造人数或每日游玩时长。"
                 "不清楚的字段省略。budget_amount保留原始金额，不乘人数。keywords仅列原文明确的具体景点或店铺，"
                 "不包含武汉等城市名；未指定具体地点时返回空列表，由系统推荐。",
                 prompt, validator=lambda value: TravelIntent.model_validate(value))
+            if "return_location_name" in data:
+                data["destination_name"] = data.pop("return_location_name")
         except (RuntimeError, ValueError) as error:
             failure_reason = llm_failure_reason(error)
             warnings.append(f"{llm_failure_label(error)}，需求解析已按原文明确信息和默认配置处理。")
     else:
         failure_reason = "LLM_NOT_CONFIGURED"
         warnings.append("未配置大模型，当前使用规则解析和空间算法。")
-    data = {**data, "transport_mode": transport_mode, **explicit}
+    # 模型负责语义理解；规则补足确定值，不再用空规则结果抹掉模型解析。
+    model_constraints = data.get("day_constraints") or []
+    data = {"transport_mode": transport_mode, **data, **explicit}
     validate_destination(prompt, data.get("destination_city"))
-    # 日期、起点和硬约束只来自原文或前端确认字段，不能由模型猜测。
-    data["start_date"] = start_date or explicit.get("start_date") or china_today()
+    data["start_date"] = start_date or data.get("start_date") or china_today()
     data["origin"] = origin
-    for field in ("origin_name", "destination_name", "day_constraints"):
-        data[field] = explicit.get(field, [] if field == "day_constraints" else None)
+    for field in ("origin_name", "destination_name"):
+        name = data.get(field)
+        if name and (name not in prompt or name in _CITY_NAMES or name.endswith(("附近", "周边", "周围", "一带"))):
+            data[field] = None
+    merged = {c["dayIndex"]: dict(c) for c in model_constraints}
+    for c in explicit_trip_constraints(prompt, data.get("days", 3)).get("day_constraints", []):
+        merged[c["dayIndex"]] = {**merged.get(c["dayIndex"], {}), **c}
+    data["day_constraints"] = [merged[i] for i in sorted(merged) if i <= data.get("days", 3)]
     data["destination"] = destination
     if day_constraints is not None:
         data["day_constraints"] = day_constraints

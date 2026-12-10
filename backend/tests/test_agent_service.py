@@ -55,6 +55,31 @@ class FakeLlm:
 
 
 class TestIntent(unittest.TestCase):
+    def test_nearby_sightseeing_and_explicit_restrictions(self):
+        for text in ("在武大和附近玩三天", "在武大周围逛三天", "推荐黄鹤楼周边景点", "不只去武大，还想在附近玩三天",
+                     "只去武大附近玩三天", "不仅仅去武大，还想在附近逛三天"):
+            self.assertTrue(explicit_intent(text).get("recommend_nearby"), text)
+        for text in ("只去武大，附近玩三天", "武大附近玩三天，不推荐其他景点", "去黄鹤楼，推荐附近早餐", "住武大附近，武汉玩三天"):
+            self.assertFalse(explicit_intent(text).get("recommend_nearby", False), text)
+        self.assertEqual(explicit_intent("武大附近玩三天，半径500米")["nearby_radius_km"], .5)
+
+    def test_checklist_arrival_return_and_remaining_days(self):
+        cases = [
+            ("我下午3点到武汉站，玩4天，一个人，第一天打车后面坐地铁，最后回武汉站", "武汉站", 4),
+            ("从武汉站出发玩四天，第一天打车，之后都坐公交，最后返回武汉站，两个人", "武汉站", 4),
+            ("12月20日从武昌站出发，玩三天，一个人，全程地铁，最后回武昌站", "武昌站", 3),
+            ("武汉站出发，玩4天，第一天打车，其余地铁，最后回武汉站", "武汉站", 4),
+        ]
+        for prompt, station, count in cases:
+            with self.subTest(prompt=prompt):
+                intent = TravelIntent.model_validate(explicit_intent(prompt))
+                self.assertEqual((intent.origin_name, intent.destination_name, intent.days), (station, station, count))
+                if count == 4:
+                    self.assertEqual([intent.mode_for_day(i) for i in range(1, 5)], ["driving", "transit", "transit", "transit"])
+        intent = TravelIntent.model_validate(explicit_intent("玩四天，第一天打车，第二天步行，之后都坐地铁"))
+        self.assertEqual([intent.mode_for_day(i) for i in range(1, 5)], ["driving", "walking", "transit", "transit"])
+        self.assertNotIn("destination_name", explicit_intent("武汉一天，去回民街"))
+
     def test_station_round_trip_arrival_and_daily_transport_are_explicit(self):
         result = explicit_intent("我从武汉站出发，最后回到武汉站，玩四天，一个人，第一天打车，后面公交地铁，第一天下午三点左右到武汉。")
         intent = TravelIntent.model_validate(result)
@@ -203,6 +228,111 @@ class TestExtraction(unittest.TestCase):
 
 
 class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_wuda_nearby_three_days_include_named_stop_and_local_recommendations(self):
+        for configured in (False, True):
+            with self.subTest(model=configured), \
+                 patch.object(service, "LlmClient", return_value=FakeLlm([{"keywords": ["武大"]}], configured)):
+                result = await service.generate_guide_by_prompt("我住武大附近，想在武大和附近玩三天，一个人，全程地铁")
+            days = result["days"]
+            self.assertTrue(all(any(n["nodeType"] == "SCENIC" for n in d["nodes"]) for d in days))
+            nodes = [n for d in days for n in d["nodes"]]
+            self.assertEqual(sum(n["name"] == "武汉大学（樱花大道）" for n in nodes), 1)
+            self.assertGreater(len(nodes), 3)
+            wuda = next(p for p in service.load_seed_pois() if p["name"] == "武汉大学（樱花大道）")
+            self.assertTrue(all(service.haversine_km(wuda["lng"], wuda["lat"], n["location"]["lng"], n["location"]["lat"]) <= 5 for n in nodes))
+
+    async def test_model_can_interpret_nearby_without_matching_a_fixed_phrase(self):
+        reply = {"recommend_nearby": True, "nearby_anchor_names": ["武大"], "keywords": ["武大"]}
+        with patch.object(service, "LlmClient", return_value=FakeLlm([reply], True)):
+            result = await service.generate_guide_by_prompt("以武大为中心，别跑太远，给我安排三天")
+        self.assertTrue(result["parsedIntent"]["recommend_nearby"])
+        self.assertTrue(all(d["nodes"] for d in result["days"]))
+
+    async def test_explicit_only_overrides_model_nearby_and_food_is_not_sightseeing(self):
+        for text in ("只去武大，玩三天", "去武大，玩三天，不推荐其他景点"):
+            with self.subTest(text=text), patch.object(service, "LlmClient", return_value=FakeLlm([
+                    {"recommend_nearby": True, "keywords": ["武大"]}], True)):
+                result = await service.generate_guide_by_prompt(text)
+            self.assertFalse(result["parsedIntent"]["recommend_nearby"])
+            self.assertEqual([n["name"] for d in result["days"] for n in d["nodes"]], ["武汉大学（樱花大道）"])
+        result = await service.generate_guide_by_prompt("去黄鹤楼，武汉一天，推荐附近早餐")
+        self.assertEqual([n["name"] for n in result["days"][0]["nodes"] if n["nodeType"] == "SCENIC"], ["黄鹤楼公园"])
+
+    async def test_lodging_area_is_an_anchor_not_a_mandatory_visit(self):
+        with patch.object(service, "plan_multi_day_trip", wraps=service.plan_multi_day_trip) as planner:
+            await service.generate_guide_by_prompt("我住武大附近，在附近玩三天")
+        wuda = next(p for p in planner.call_args.args[0] if p["name"] == "武汉大学（樱花大道）")
+        self.assertTrue(wuda["optionalCandidate"])
+        self.assertFalse(wuda.get("requiredVisit", False))
+
+    async def test_nearby_radius_and_exclusions_do_not_expand_to_fill_empty_days(self):
+        result = await service.generate_guide_by_prompt("武大附近玩三天，半径500米")
+        self.assertEqual([n["name"] for d in result["days"] for n in d["nodes"]], ["武汉大学（樱花大道）"])
+        self.assertTrue(any("当前范围" in w for w in result["warnings"]))
+        result = await service.generate_guide_by_prompt("武大附近玩三天，不去省博")
+        self.assertNotIn("湖北省博物馆", [n["name"] for d in result["days"] for n in d["nodes"]])
+
+    async def test_ai_direct_gets_nearby_candidates_and_keeps_explicit_visit(self):
+        wuda = next(p for p in service.load_seed_pois() if p["name"] == "武汉大学（樱花大道）")
+        museum = next(p for p in service.load_seed_pois() if p["name"] == "湖北省博物馆")
+        plan = {"days": [{"dayIndex": 1, "nodes": [{"poiId": wuda["amap_poi_id"], "startTime": "09:00", "visitDurationMin": 120}]},
+                         {"dayIndex": 2, "nodes": [{"poiId": museum["amap_poi_id"], "startTime": "09:00", "visitDurationMin": 150}]}]}
+        with patch.object(service, "LlmClient", return_value=FakeLlm([{}, plan], True)):
+            result = await service.generate_guide_by_prompt("武大和附近玩两天", plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "ai_direct")
+        self.assertEqual(result["days"][1]["nodes"][0]["name"], "湖北省博物馆")
+
+    async def test_ai_nearby_empty_day_is_completed_with_the_same_candidates(self):
+        wuda = next(p for p in service.load_seed_pois() if p["name"] == "武汉大学（樱花大道）")
+        plan = {"days": [{"dayIndex": i, "nodes": [{"poiId": wuda["amap_poi_id"], "startTime": "09:00", "visitDurationMin": 120}] if i == 1 else []}
+                         for i in range(1, 4)]}
+        with patch.object(service, "LlmClient", return_value=FakeLlm([{}, plan], True)):
+            result = await service.generate_guide_by_prompt("武大和附近玩三天", plan_mode="ai_direct")
+        self.assertTrue(all(d["nodes"] for d in result["days"]))
+        self.assertEqual(result["planFallbackReason"], "AI_EMPTY_DAY")
+        self.assertEqual(result["effectivePlanMode"], "spatial_algo")
+
+    async def test_model_semantics_survive_missing_rule_and_form_remains_authoritative(self):
+        from app.agent_service.intent_service import parse_intent
+        prompt = "落地天河机场，玩四天，头一天叫车，余下公共交通，末日回汉口站"
+        parsed = {"days": 4, "origin_name": "天河机场", "return_location_name": "汉口站",
+                  "day_constraints": [{"dayIndex": i, "transportMode": "driving" if i == 1 else "transit"}
+                                      for i in range(1, 5)]}
+        intent, _, _ = await parse_intent(prompt, FakeLlm([parsed], True))
+        self.assertEqual((intent.origin_name, intent.destination_name), ("天河机场", "汉口站"))
+        self.assertEqual([intent.mode_for_day(i) for i in range(1, 5)], ["driving", "transit", "transit", "transit"])
+        intent, _, _ = await parse_intent(prompt, FakeLlm([parsed], True), transport_override="walking")
+        self.assertTrue(all(intent.mode_for_day(i) == "walking" for i in range(1, 5)))
+
+    async def test_lodging_area_is_not_promoted_to_an_exact_departure_point(self):
+        from app.agent_service.intent_service import parse_intent
+        intent, _, _ = await parse_intent("我住武大附近，在附近玩三天", FakeLlm([
+            {"origin_name": "武大附近", "keywords": ["武大"]}], True))
+        self.assertIsNone(intent.origin_name)
+        self.assertEqual(intent.keywords, ["武大"])
+
+    async def test_station_checklist_produces_sights_on_every_day_with_or_without_model_keyword(self):
+        client = SimpleNamespace(api_key="mock", get_route=AsyncMock(return_value=None),
+            search_poi=AsyncMock(side_effect=lambda name: [{"name": name, "cityname": "武汉市", "location": "114.4243,30.6069"}]))
+        cases = [
+            "我下午3点到武汉站，玩4天，一个人，第一天打车后面坐地铁，最后回武汉站",
+            "从武汉站出发玩四天，第一天打车，之后都坐公交，最后返回武汉站，两个人",
+            "12月20日从武昌站出发，玩三天，一个人，全程地铁，最后回武昌站",
+        ]
+        for prompt in cases:
+            for configured in (False, True):
+                keyword = "武昌站" if "武昌站" in prompt else "武汉站"
+                with self.subTest(prompt=prompt, model=configured), \
+                     patch.object(service, "LlmClient", return_value=FakeLlm([{"keywords": [keyword]}], configured)), \
+                     patch("app.agent_service.travel_tools.AmapClient", return_value=client):
+                    result = await service.generate_guide_by_prompt(prompt)
+                self.assertTrue(all(any(n["nodeType"] == "SCENIC" for n in d["nodes"]) for d in result["days"]))
+                self.assertFalse(any(n["name"] == keyword and n["nodeType"] == "SCENIC" for d in result["days"] for n in d["nodes"]))
+                self.assertEqual(result["days"][-1]["nodes"][-1]["nodeType"], "DESTINATION")
+                if "下午3点" in prompt:
+                    self.assertEqual(result["parsedIntent"]["origin"]["departureTime"], "15:00")
+                    self.assertTrue(all(n["startTime"] >= "15:00" for n in result["days"][0]["nodes"]))
+
     def setUp(self):
         no_map = patch("app.agent_service.travel_tools.AmapClient", return_value=SimpleNamespace(api_key=""))
         no_llm = patch.object(service, "LlmClient", return_value=FakeLlm())
