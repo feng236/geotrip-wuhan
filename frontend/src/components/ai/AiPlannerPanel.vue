@@ -376,7 +376,9 @@ async function onGenerateGuide() {
   if (submitting.value || tripStore.loading) return
   const cleanPrompt = prompt.value.trim()
   if (cleanPrompt.length < 2 || cleanPrompt.length > 1000) {
+    feedback.value = '请输入 2~1000 字的出行需求，例如「三天游武汉，想去黄鹤楼和省博」。'
     ElMessage.warning('请输入 2~1000 字的出行需求')
+    document.getElementById('guide-prompt')?.focus()
     return
   }
   submitting.value = true
@@ -409,11 +411,15 @@ async function onExtractXhs() {
   if (submitting.value || tripStore.loading) return
   const cleanText = xhsText.value.trim()
   if (cleanText.length < 4 || cleanText.length > 8000) {
+    feedback.value = '请粘贴 4~8000 字的游记或攻略正文后再整理。'
     ElMessage.warning('请粘贴 4~8000 字的游记文案')
+    document.getElementById('notes-text')?.focus()
     return
   }
   if (/^https?:\/\/\S+$/i.test(cleanText)) {
     feedback.value = '请复制游记正文。这里只能读取粘贴的文字，不会打开链接。'
+    ElMessage.warning('请粘贴游记文字正文，不要只放链接')
+    document.getElementById('notes-text')?.focus()
     return
   }
   submitting.value = true
@@ -501,6 +507,8 @@ async function onExtractXhs() {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  height: 42px;
+  line-height: 1.2;
   padding: 8px 10px;
   border: 2px solid var(--ink);
   border-radius: 10px;
@@ -570,6 +578,7 @@ async function onExtractXhs() {
 
 .origin-name-input {
   flex: 1 1 130px;
+  height: 34px !important;
   padding: 4px 8px !important;
 }
 
@@ -584,6 +593,7 @@ async function onExtractXhs() {
 
 .origin-time-label input {
   width: auto !important;
+  height: 34px !important;
   padding: 4px 6px !important;
   font-size: var(--text-input);
 }

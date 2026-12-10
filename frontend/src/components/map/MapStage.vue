@@ -141,7 +141,7 @@
       </div>
       <div class="detail-meta">
         <span v-if="!NON_TICKET_NODE_TYPES.includes(String(selectedNodeInfo.node.nodeType || '').toUpperCase())">门票：{{ ticketLabel(selectedNodeInfo.node, selectedFacts) }}</span>
-        <span>时长：{{ selectedNodeInfo.node.visitDurationMin || 90 }} 分钟</span>
+        <span v-if="selectedNodeInfo.node.nodeType !== 'DESTINATION' && (selectedNodeInfo.node.visitDurationMin ?? 90) > 0">时长：{{ selectedNodeInfo.node.visitDurationMin ?? 90 }} 分钟</span>
         <span v-if="selectedTransit" class="detail-transit-badge">
           🚇 {{ selectedTransit.linesText || '公交/地铁' }}<template v-if="selectedTransit.walkText"> · {{ selectedTransit.walkText }}</template><template v-if="selectedTransit.fareText"> · {{ selectedTransit.fareText }}</template>
         </span>
@@ -422,7 +422,7 @@ const selectedNodeInfo = computed(() => {
 const selectedTypeBadge = computed(() => {
   const node = selectedNodeInfo.value?.node
   const t = String(node?.nodeType || 'SCENIC').toUpperCase()
-  if (!['ORIGIN', 'TRANSIT', 'CUSTOM', 'HOTEL'].includes(t)) return null
+  if (!['ORIGIN', 'TRANSIT', 'DESTINATION', 'CUSTOM', 'HOTEL'].includes(t)) return null
   return getNodeTypeMeta(node)
 })
 const selectedFacts = computed(() => {
@@ -521,9 +521,12 @@ async function fetchNearbyPlaces(info, category = mapStore.nearbyCategory, force
 }
 
 function switchNearbyCategory(catKey) {
-  mapStore.nearbyCategory = catKey
   nearbyExpanded.value = true
-  if (selectedNodeInfo.value) {
+  if (mapStore.nearbyCategory !== catKey) {
+    mapStore.nearbyCategory = catKey
+    return
+  }
+  if (selectedNodeInfo.value && nearbyStatus.value === 'idle') {
     void fetchNearbyPlaces(selectedNodeInfo.value, catKey, false)
   }
 }
@@ -862,14 +865,14 @@ watch(
 }
 
 .stage-toolbar {
-  padding: 10px 14px;
+  padding: 7px 12px;
   border-bottom: 1px solid #c6d7cb;
   background: #f7faf5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   z-index: 10;
 }
 
@@ -880,9 +883,9 @@ watch(
 }
 
 .tool-pill {
-  padding: 5px 11px;
-  min-height: 34px;
-  font-size: var(--text-detail);
+  padding: 4px 10px;
+  min-height: 31px;
+  font-size: 13px;
   border: 1px solid #9bb5a8;
   border-radius: 9px;
 }
@@ -893,8 +896,8 @@ watch(
 .tool-pill:hover:not(:disabled) { transform: none; box-shadow: 0 2px 6px #214d432a; }
 
 .map-viewport-body {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 240px;
+  min-height: 240px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -917,19 +920,19 @@ watch(
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 7px 22px;
-  padding: 9px 15px;
+  gap: 5px 14px;
+  padding: 6px 12px;
   color: #24483e;
   background: #f7faf5;
   border-top: 1px solid #c6d7cb;
-  font-size: var(--text-detail);
+  font-size: 13px;
   font-weight: 650;
 }
-.atlas-caption, .atlas-route-key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
-.atlas-caption strong { font-size: 1rem; color: #173e35; }
+.atlas-caption, .atlas-route-key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.atlas-caption strong { font-size: 0.95rem; color: #173e35; }
 .atlas-caption span { font-weight: 400; }
-.atlas-stop-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; min-width: 0; }
-.atlas-stop-picker select { min-width: 0; max-width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid #91ae9d; border-radius: 8px; color: #173e35; background: #fff; font-size: 1rem; }
+.atlas-stop-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.atlas-stop-picker select { min-width: 0; max-width: 100%; min-height: 30px; padding: 3px 8px; border: 1px solid #91ae9d; border-radius: 8px; color: #173e35; background: #fff; font-size: 13px; }
 .place-sources { max-width: 100%; min-width: 0; }
 .place-sources summary { color: #245780; cursor: pointer; }
 .place-sources ul { margin: 6px 0 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
@@ -977,14 +980,15 @@ watch(
 
 .node-detail-float {
   position: relative;
-  margin: 0 14px 14px;
-  max-height: 46%;
+  flex: 0 1 auto;
+  margin: 6px 12px 10px;
+  max-height: 40%;
   overflow: auto;
   z-index: 20;
-  padding: 13px 16px;
+  padding: 10px 14px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .detail-head {

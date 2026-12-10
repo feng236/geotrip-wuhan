@@ -695,6 +695,7 @@ export function unprojectVectorPoint(svgX, svgY, trip, { focusDayIndex = null } 
 const SVG_TYPE_STYLE = {
   ORIGIN: { fill: '#2EB886', prefix: '起·' },
   TRANSIT: { fill: '#0EA5E9', prefix: '站·' },
+  DESTINATION: { fill: '#0EA5E9', prefix: '终·' },
   CUSTOM: { fill: '#F59E0B', prefix: '点·' },
   HOTEL: { fill: '#7C5CFC', prefix: '住·' },
 }

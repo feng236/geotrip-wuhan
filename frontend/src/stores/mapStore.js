@@ -260,10 +260,10 @@ export const useMapStore = defineStore('map', {
 
           const shortName = String(node.name || '未命名').split('（')[0].slice(0, 8)
           const nodeType = String(node.nodeType || 'SCENIC').toUpperCase()
-          const isSpecialType = ['ORIGIN', 'TRANSIT', 'CUSTOM', 'HOTEL'].includes(nodeType)
+          const isSpecialType = ['ORIGIN', 'TRANSIT', 'DESTINATION', 'CUSTOM', 'HOTEL'].includes(nodeType)
           const meta = getNodeTypeMeta(node)
           const badgeBg = isSpecialType ? meta.color : color
-          const badgeFg = isSpecialType && ['ORIGIN', 'TRANSIT', 'HOTEL'].includes(nodeType) ? '#FFFFFF' : '#10223F'
+          const badgeFg = isSpecialType && ['ORIGIN', 'TRANSIT', 'DESTINATION', 'HOTEL'].includes(nodeType) ? '#FFFFFF' : '#10223F'
           const label = document.createElement('div')
           label.style.cssText = `background:${badgeBg};color:${badgeFg};padding:3px 9px;border:2px solid #10223F;border-radius:9999px;font-size:12px;font-weight:700;white-space:nowrap;`
           label.textContent = isSpecialType

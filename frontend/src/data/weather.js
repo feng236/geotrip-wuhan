@@ -55,6 +55,23 @@ export function isPastIso(iso) {
   return date.getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
 }
 
+const WEEK_NAMES = {
+  '1': '周一',
+  '2': '周二',
+  '3': '周三',
+  '4': '周四',
+  '5': '周五',
+  '6': '周六',
+  '7': '周日',
+}
+
+/** 高德 weatherInfo 返回的 week 通常为 "1"~"7"，统一格式化为中文星期 */
+export function formatWeekLabel(week) {
+  const raw = String(week || '').trim()
+  if (!raw) return ''
+  return WEEK_NAMES[raw] || (raw.startsWith('周') || raw.startsWith('星期') ? raw : `周${raw}`)
+}
+
 export function weatherIcon(cast) {
   const text = `${cast?.dayWeather || ''}${cast?.nightWeather || ''}`
   if (/雪|冰雹/.test(text)) return '❄'
@@ -73,19 +90,23 @@ export function isRainyCast(cast) {
 
 /**
  * 取某一天的天气。同一日期 10 分钟内复用缓存（后端另有 10 分钟缓存，这里省一次往返）。
- * 失败时抛错，由调用方决定是否静默。
+ * 仅缓存有效预报（避免把未配 Key 或短暂故障的 fallback 结果锁死 10 分钟）。
  */
-export async function fetchDayWeather(isoDate) {
+export async function fetchDayWeather(isoDate, { force = false } = {}) {
   const key = isoDate || todayIso()
-  const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.data
+  if (!force) {
+    const hit = cache.get(key)
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.data
+  }
   const { default: http } = await import('../api/http')
   const data = await http.get('/spatial/weather', {
     params: { date: key },
     silentError: true,
     timeout: 12000,
   })
-  if (data) cache.set(key, { at: Date.now(), data })
+  if (data && data.today && data.source !== 'fallback') {
+    cache.set(key, { at: Date.now(), data })
+  }
   return data
 }
 

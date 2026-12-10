@@ -179,13 +179,40 @@
       </div>
     </div>
 
-    <!-- 雨天室内替补：内联展开，避免浮层被卡片容器裁剪 -->
+    <!-- 武汉天气预报与雨天室内替补：内联展开，避免浮层被卡片容器裁剪 -->
     <div v-if="rainPanelOpen" class="day-rain-panel">
       <div class="drp-head">
-        <strong>雨天室内替补</strong>
+        <strong>武汉天气 &amp; 室内替补</strong>
         <span class="drp-hint">{{ rainHint }}</span>
+        <button
+          type="button"
+          class="px-pill-btn px-pill-white drp-refresh"
+          :disabled="weatherLoading"
+          @click="refreshDayWeather"
+        >{{ weatherLoading ? '刷新中…' : '刷新天气' }}</button>
         <button type="button" class="drp-close" aria-label="关闭" @click="rainPanelOpen = false">×</button>
       </div>
+      <div v-if="forecastCasts.length" class="drp-forecast-strip" aria-label="武汉未来天气预报">
+        <div
+          v-for="cast in forecastCasts"
+          :key="cast.date"
+          class="drp-cast-card"
+          :class="{
+            'is-active': cast.date === activeDayIso,
+            'is-rainy': isRainyCast(cast),
+          }"
+        >
+          <span class="drp-cast-date">{{ cast.shortDate }} {{ cast.weekLabel }}</span>
+          <strong class="drp-cast-main">
+            <span aria-hidden="true">{{ cast.icon }}</span> {{ cast.dayWeather || '—' }}
+          </strong>
+          <span class="drp-cast-temp">{{ cast.tempText }}</span>
+          <span v-if="cast.windText" class="drp-cast-wind">{{ cast.windText }}</span>
+        </div>
+      </div>
+      <p v-else-if="dayWeatherChip?.unavailable" class="drp-empty drp-weather-warn">
+        {{ weatherError || '暂未获取到实时天气，请确认后端服务已启动并在根目录 .env 配置高德 Web 服务 Key。' }}
+      </p>
       <div v-if="indoorLoading" class="drp-empty">正在检索同片区室内景点…</div>
       <ul v-else-if="indoorItems.length" class="drp-list">
         <li v-for="it in indoorItems" :key="it.poiId">
@@ -193,7 +220,7 @@
             <strong>{{ it.name }}</strong>
             <span class="drp-meta">
               {{ it.distance }}m · 评分 {{ it.rating ?? '—' }} ·
-              {{ it.cost ? `¥${it.cost}` : '免费' }}
+              {{ it.cost == null ? '票价待核实' : Number(it.cost) === 0 ? '免费' : `约 ¥${it.cost}` }}
             </span>
           </div>
           <button type="button" class="px-pill-btn px-pill-yellow drp-add" @click="addIndoorItem(it)">
@@ -211,11 +238,14 @@
         {{ meal.startTime }} {{ meal.label }} · {{ meal.durationMin }} 分钟
       </span>
     </div>
-    <div v-if="activeDay.nodes?.length" class="day-time-summary">
-      <span>各站共停留 {{ dayTime.visit }} 分钟</span>
-      <span v-if="dayTime.missing && !dayTime.travel">交通耗时待计算</span>
-      <span v-else>交通约 {{ dayTime.travel }} 分钟<span v-if="dayTime.missing">（不含未算路段）</span></span>
-      <span v-if="dayTime.meals">另预留餐歇 {{ dayTime.meals }} 分钟</span>
+    <div v-if="activeDay.nodes?.length || dayAvailableWindow" class="day-time-summary">
+      <span v-if="dayAvailableWindow" class="day-window-chip">{{ dayAvailableWindow }}</span>
+      <template v-if="activeDay.nodes?.length">
+        <span>各站共停留 {{ dayTime.visit }} 分钟</span>
+        <span v-if="dayTime.missing && !dayTime.travel">交通耗时待计算</span>
+        <span v-else>交通约 {{ dayTime.travel }} 分钟<span v-if="dayTime.missing">（不含未算路段）</span></span>
+        <span v-if="dayTime.meals">另预留餐歇 {{ dayTime.meals }} 分钟</span>
+      </template>
       <button
         type="button"
         class="inline-add-point-btn"
@@ -316,7 +346,7 @@
               'is-dragging': draggingIdx === idx,
               'is-drop-target': dropTargetIdx === idx && draggingIdx !== null && draggingIdx !== idx,
               'type-origin': node.nodeType === 'ORIGIN',
-              'type-transit': node.nodeType === 'TRANSIT',
+              'type-transit': node.nodeType === 'TRANSIT' || node.nodeType === 'DESTINATION',
               'type-custom': node.nodeType === 'CUSTOM',
               'type-hotel': node.nodeType === 'HOTEL',
             }"
@@ -365,35 +395,37 @@
                   class="mini-chip fee"
                 >{{ cardFeeText(node) }}</span>
                 <span v-if="node.nodeType !== 'DESTINATION'" class="duration-chip">{{ node.visitDurationMin ?? 90 }} 分钟</span>
-                <button
-                  type="button"
-                  class="card-control edit-control"
-                  :aria-expanded="editingIdx === idx"
-                  :aria-label="`编辑 ${node.name}`"
-                  draggable="false"
-                  @click.stop="toggleEditNode(idx, node)"
-                >{{ editingIdx === idx ? '取消' : '编辑' }}</button>
-                <button
-                  type="button"
-                  class="card-control"
-                  :aria-expanded="isExpanded(idx)"
-                  :aria-label="`切换 ${node.name} 详情`"
-                  @click.stop="toggleDetails(idx)"
-                >{{ isExpanded(idx) ? '收起' : '详情' }}</button>
-                <button
-                  type="button"
-                  class="card-control remove-control"
-                  :aria-label="`移除 ${node.name}`"
-                  draggable="false"
-                  @click.stop="removeNodeAt(idx)"
-                >移除</button>
-                <span
-                  v-if="dropTargetIdx === idx && draggingIdx !== null && draggingIdx !== idx"
-                  class="swap-hint-pill"
-                >
-                  松手交换 ⇄
+                <span class="card-controls-group">
+                  <button
+                    type="button"
+                    class="card-control edit-control"
+                    :aria-expanded="editingIdx === idx"
+                    :aria-label="`编辑 ${node.name}`"
+                    draggable="false"
+                    @click.stop="toggleEditNode(idx, node)"
+                  >{{ editingIdx === idx ? '取消' : '编辑' }}</button>
+                  <button
+                    type="button"
+                    class="card-control"
+                    :aria-expanded="isExpanded(idx)"
+                    :aria-label="`切换 ${node.name} 详情`"
+                    @click.stop="toggleDetails(idx)"
+                  >{{ isExpanded(idx) ? '收起' : '详情' }}</button>
+                  <button
+                    type="button"
+                    class="card-control remove-control"
+                    :aria-label="`移除 ${node.name}`"
+                    draggable="false"
+                    @click.stop="removeNodeAt(idx)"
+                  >移除</button>
+                  <span
+                    v-if="dropTargetIdx === idx && draggingIdx !== null && draggingIdx !== idx"
+                    class="swap-hint-pill"
+                  >
+                    松手交换 ⇄
+                  </span>
+                  <span v-else class="drag-grip" title="按住左键拖动交换顺序">⋮⋮</span>
                 </span>
-                <span v-else class="drag-grip" title="按住左键拖动交换顺序">⋮⋮</span>
               </div>
             </div>
 
@@ -580,7 +612,7 @@ import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
 import http, { formatApiError } from '../../api/http'
-import { fetchDayWeather, isRainyCast, resolveDayIso, weatherIcon } from '../../data/weather'
+import { fetchDayWeather, formatWeekLabel, isRainyCast, resolveDayIso, weatherIcon } from '../../data/weather'
 import {
   formatDayDate,
   formatTransitRoute,
@@ -615,18 +647,58 @@ const activeDayDate = computed(() => dayDateInfo(activeDay.value?.dayIndex))
 
 /* ---------- 当天天气：日期与「出发」保持一致，未设置出发日期时默认当前 ---------- */
 const weatherState = ref(null)
+const weatherLoading = ref(false)
+const weatherError = ref('')
 const rainPanelOpen = ref(false)
 const indoorItems = ref([])
 const indoorLoading = ref(false)
 let weatherSeq = 0
 
 const activeDayIso = computed(() =>
-  resolveDayIso(tripStore.currentTrip.startDate, activeDay.value?.dayIndex || 1)
+  activeDayDate.value?.iso || resolveDayIso(tripStore.currentTrip.startDate, activeDay.value?.dayIndex || 1)
+)
+
+const forecastCasts = computed(() =>
+  (weatherState.value?.casts || []).map((cast) => {
+    const shortDate = String(cast.date || '').length >= 10 ? String(cast.date).slice(5).replace('-', '/') : (cast.date || '')
+    const weekLabel = formatWeekLabel(cast.week)
+    const tempText = cast.dayTemp && cast.nightTemp ? `${cast.nightTemp}~${cast.dayTemp}℃` : ''
+    const windText = cast.dayWind ? `${cast.dayWind}风${cast.dayPower ? ` ${cast.dayPower}级` : ''}` : ''
+    return {
+      ...cast,
+      shortDate,
+      weekLabel,
+      icon: weatherIcon(cast),
+      tempText,
+      windText,
+    }
+  })
 )
 
 const dayWeatherChip = computed(() => {
   const data = weatherState.value
-  if (!data || !data.today) return null
+  if (weatherLoading.value && !data?.today) {
+    return {
+      icon: '⏳',
+      text: '查天气…',
+      temp: '',
+      rainy: false,
+      stale: true,
+      unavailable: true,
+      tip: '正在通过后端 /api/spatial/weather 查询武汉天气预报',
+    }
+  }
+  if (!data || !data.today) {
+    return {
+      icon: '☁',
+      text: '天气暂不可用',
+      temp: '',
+      rainy: false,
+      stale: true,
+      unavailable: true,
+      tip: weatherError.value || '暂未获取到武汉实时天气，点击展开可重试或查看同片区室内替补',
+    }
+  }
   const requested = data.requestedDate || ''
   const matched = !requested || data.dateMatched !== false
   if (!matched) {
@@ -639,21 +711,25 @@ const dayWeatherChip = computed(() => {
       temp: '',
       rainy: false,
       stale: true,
+      unavailable: false,
       tip: first
-        ? `高德预报只覆盖 ${first.date} 起 ${casts.length} 天，${requested} 超出范围`
+        ? `高德预报只覆盖 ${first.date} 起 ${casts.length} 天，${requested} 超出范围 · 点击查看近几日趋势与室内替补`
         : '当前无法获取该日天气',
     }
   }
   const cast = data.today
   const temp =
     cast.dayTemp && cast.nightTemp ? `${cast.nightTemp}~${cast.dayTemp}℃` : ''
+  const weekText = formatWeekLabel(cast.week)
+  const windText = cast.dayWind ? ` · ${cast.dayWind}风${cast.dayPower ? `${cast.dayPower}级` : ''}` : ''
   return {
     icon: weatherIcon(cast),
     text: cast.dayWeather || '—',
     temp,
     rainy: Boolean(data.isRainy ?? isRainyCast(cast)),
     stale: false,
-    tip: `${cast.date}${cast.week ? ` ${cast.week}` : ''} ${cast.dayWeather}/${cast.nightWeather} ${temp} · 点击查看同片区室内替补`,
+    unavailable: false,
+    tip: `${cast.date}${weekText ? ` ${weekText}` : ''} ${cast.dayWeather}/${cast.nightWeather} ${temp}${windText} · 点击查看多日预报与室内替补`,
   }
 })
 
@@ -686,30 +762,51 @@ const rainHint = computed(() => {
   const anchor = activeRainAnchor.value
   const where = anchor ? `以「${anchor.name}」为锚点、同片区` : '同片区'
   const dateText = activeDayDate.value ? activeDayDate.value.short : '当日'
+  if (chip.unavailable) {
+    return `${dateText} 实时天气暂不可用，可点击「刷新天气」重试，或直接参考${where}室内景点：`
+  }
+  if (chip.stale) {
+    return `${chip.tip.split(' · ')[0]}；下方保留近几日武汉趋势及${where}室内备选：`
+  }
   if (chip.rainy) {
     return `${dateText} ${chip.text}，建议把户外行程换成室内。以下为${where}最近的室内景点：`
   }
-  return `${dateText} ${chip.text}，若天气转雨可一键替换为${where}室内景点：`
+  return `${dateText} ${chip.text} ${chip.temp}，若天气转雨可一键替换为${where}室内景点：`
 })
 
-async function loadDayWeather() {
+async function loadDayWeather({ force = false } = {}) {
   const iso = activeDayIso.value
   const seq = ++weatherSeq
+  weatherLoading.value = true
+  weatherError.value = ''
   try {
-    const data = await fetchDayWeather(iso)
-    if (seq === weatherSeq) weatherState.value = data || null
-  } catch {
-    if (seq === weatherSeq) weatherState.value = null
+    const data = await fetchDayWeather(iso, { force })
+    if (seq !== weatherSeq) return
+    weatherState.value = data || null
+    if (!data?.today) {
+      weatherError.value = data?.message === 'AMAP_WEATHER_UNAVAILABLE'
+        ? '后端未配置高德 Web 服务 Key（AMAP_WEB_KEY）或高德天气暂不可用。'
+        : '天气服务暂未返回预报数据，请稍后重试。'
+    }
+  } catch (err) {
+    if (seq !== weatherSeq) return
+    weatherState.value = null
+    weatherError.value = formatApiError(err, '未能连接后端天气接口（/api/spatial/weather），请确认后端服务已启动')
+  } finally {
+    if (seq === weatherSeq) weatherLoading.value = false
   }
 }
 
+function refreshDayWeather() {
+  void loadDayWeather({ force: true })
+}
+
 function toggleRainPanel() {
-  if (dayWeatherChip.value?.stale) {
-    ElMessage.info(dayWeatherChip.value.tip)
-    return
-  }
   rainPanelOpen.value = !rainPanelOpen.value
-  if (rainPanelOpen.value) void loadIndoorAlternatives()
+  if (rainPanelOpen.value) {
+    if (!weatherState.value?.today && !weatherLoading.value) void loadDayWeather({ force: true })
+    void loadIndoorAlternatives()
+  }
 }
 
 async function loadIndoorAlternatives() {
@@ -737,6 +834,14 @@ async function loadIndoorAlternatives() {
 
 function addIndoorItem(item) {
   const dayIndex = activeDay.value?.dayIndex || activeRainAnchor.value?.dayIndex || 1
+  const rawCost = item.cost != null && Number.isFinite(Number(item.cost)) && Number(item.cost) >= 0
+    ? Number(item.cost)
+    : null
+  const indoorFacts = rawCost === 0
+    ? { ticket: { status: 'free', amount: 0 } }
+    : rawCost != null
+      ? { ticket: { status: 'reference', amount: rawCost } }
+      : { ticket: { status: 'unknown' } }
   const res = tripStore.addPlaceToDay(dayIndex, {
     name: item.name,
     poiId: item.poiId,
@@ -745,8 +850,9 @@ function addIndoorItem(item) {
     address: item.address,
     rating: item.rating,
     visitDurationMin: 120,
-    ticketPrice: item.cost || 0,
-    estimatedCost: item.cost || 0,
+    ticketPrice: rawCost,
+    estimatedCost: rawCost,
+    poiFacts: indoorFacts,
   })
   if (res?.added) {
     ElMessage.success(`已把「${item.name}」加入 Day ${dayIndex}`)
@@ -822,24 +928,24 @@ function showStation(name, location) {
 
 function showFeeChip(node) {
   const t = String(node?.nodeType || '').toUpperCase()
-  if (['ORIGIN', 'TRANSIT'].includes(t)) return Number(node?.estimatedCost) > 0
+  if (['ORIGIN', 'TRANSIT', 'DESTINATION'].includes(t)) return Number(node?.estimatedCost) > 0
   if (NON_TICKET_NODE_TYPES.includes(t)) return Number(node?.estimatedCost) > 0
   return true
 }
 
 function cardFeeText(node) {
   const t = String(node?.nodeType || '').toUpperCase()
-  if (t === 'DESTINATION') return '返程终点'
-  if (['ORIGIN', 'TRANSIT'].includes(t) && Number(node?.estimatedCost) > 0) {
+  if (['ORIGIN', 'TRANSIT', 'DESTINATION'].includes(t) && Number(node?.estimatedCost) > 0) {
     return `衔接 ¥${node.estimatedCost}`
   }
+  if (t === 'DESTINATION') return '返程终点'
   if (NON_TICKET_NODE_TYPES.includes(t)) return `参考消费 ¥${node.estimatedCost}`
   return ticketLabel(node, node.poiFacts || tripStore.catalogEntry(node)?.poiFacts)
 }
 
 function costInputLabel(node) {
   const t = String(node?.nodeType || '').toUpperCase()
-  if (t === 'ORIGIN' || t === 'TRANSIT') return '交通衔接费（元，选填）'
+  if (['ORIGIN', 'TRANSIT', 'DESTINATION'].includes(t)) return '交通衔接费（元，选填）'
   if (t === 'CUSTOM') return '参考消费（元，选填）'
   if (isNonTicketNode(node)) return '参考消费（元，留空待核实）'
   return '门票（元，0免费，留空待核实）'
@@ -848,7 +954,7 @@ function costInputLabel(node) {
 function numBadgeBg(node) {
   const t = String(node?.nodeType || '').toUpperCase()
   if (t === 'ORIGIN') return '#2EB886'
-  if (t === 'TRANSIT') return '#0EA5E9'
+  if (t === 'TRANSIT' || t === 'DESTINATION') return '#0EA5E9'
   if (t === 'CUSTOM') return '#F59E0B'
   if (t === 'HOTEL') return '#7C5CFC'
   return activeDay.value.dayColor || DAY_PALETTE[currentSlot.value % DAY_PALETTE.length]
@@ -856,7 +962,7 @@ function numBadgeBg(node) {
 
 function numBadgeFg(node) {
   const t = String(node?.nodeType || '').toUpperCase()
-  return ['ORIGIN', 'TRANSIT', 'HOTEL'].includes(t) ? '#FFFFFF' : '#10223F'
+  return ['ORIGIN', 'TRANSIT', 'DESTINATION', 'HOTEL'].includes(t) ? '#FFFFFF' : '#10223F'
 }
 
 function openNearbyFromCard(dayIndex, order, node, category) {
@@ -978,6 +1084,15 @@ function defaultExpandedIndex(dayIndex) {
   }
   return 0
 }
+const dayAvailableWindow = computed(() => {
+  const from = activeDay.value?.availableFrom
+  const until = activeDay.value?.availableUntil
+  if (from && until) return `可用时段 ${from}~${until}`
+  if (from) return `${from} 后开始`
+  if (until) return `${until} 前结束`
+  return ''
+})
+
 const dayIssues = computed(() => activeDay.value.scheduleSummary?.issues || (activeDay.value.nodes || [])
   .filter((node) => !node.startTime || (node.requestedStartTime && node.startTime > node.requestedStartTime))
   .map((node) => ({ node: node.name, requestedStartTime: node.requestedStartTime,
@@ -1450,7 +1565,15 @@ watch(
   scroll-snap-type: x proximity;
   scrollbar-width: thin;
   padding: 2px 2px 5px;
-  gap: 7px;
+  gap: 5px;
+}
+
+@media (min-width: 961px) {
+  .day-pills-row {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding-bottom: 2px;
+  }
 }
 
 .day-tab-pill {
@@ -1459,25 +1582,25 @@ watch(
   white-space: nowrap;
   scroll-snap-align: start;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
+  gap: 4px;
+  padding: 4px 9px;
   background: #FFFFFF;
   color: var(--muted);
   border: 2px solid var(--ink);
   border-radius: 9999px;
-  font-size: var(--text-detail);
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
 }
 
 .day-tab-pill .day-number {
-  font-size: var(--text-detail);
+  font-size: 13px;
 }
 
 .tab-date {
-  font-size: var(--text-detail);
-  padding: 1px 6px;
+  font-size: 12px;
+  padding: 1px 5px;
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid rgba(16, 34, 63, 0.2);
@@ -1687,7 +1810,15 @@ watch(
   padding-left: 37px;
 }
 
-.duration-chip { font-size: var(--text-detail); color: var(--muted); margin-right: auto; }
+.duration-chip { font-size: var(--text-detail); color: var(--muted); }
+
+.card-controls-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
 
 .card-control {
   border: 1.5px solid var(--ink);
@@ -1723,7 +1854,18 @@ watch(
 .drp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .drp-head strong { font-size: 13px; }
 .drp-hint { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.drp-refresh { font-size: 11.5px; padding: 2px 9px; flex-shrink: 0; border-width: 1.5px; }
 .drp-close { border: none; background: transparent; font-size: 18px; line-height: 1; cursor: pointer; color: var(--ink); }
+.drp-forecast-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.drp-cast-card { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1.5px solid rgba(16, 34, 63, 0.28); border-radius: 10px; background: #fff; font-size: 11.5px; color: var(--ink); }
+.drp-cast-card.is-rainy { background: #E0F2FE; border-color: #0284C7; }
+.drp-cast-card.is-active { border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); background: #FFFBE6; }
+.drp-cast-card.is-active.is-rainy { background: #BAE6FD; }
+.drp-cast-date { font-size: 11px; color: var(--muted); font-weight: 700; }
+.drp-cast-main { font-size: 12.5px; font-weight: 800; }
+.drp-cast-temp { font-size: 11.5px; font-weight: 700; color: #334155; }
+.drp-cast-wind { font-size: 10.5px; color: var(--muted); }
+.drp-weather-warn { color: #9A3412; margin-bottom: 6px; }
 .drp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .drp-list li { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
 .drp-item-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -1733,7 +1875,15 @@ watch(
 .drp-empty { margin: 2px 0; font-size: 12px; color: var(--muted); }
 
 .meal-breaks { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
-.day-time-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 6px 3px; font-size: var(--text-detail); color: var(--muted); }
+.day-time-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 6px 3px; font-size: var(--text-detail); color: var(--muted); }
+.day-window-chip {
+  padding: 1px 8px;
+  border-radius: 9999px;
+  border: 1.5px solid #0284C7;
+  background: #E0F2FE;
+  color: #075985;
+  font-weight: 700;
+}
 .planning-notes { font-size: var(--text-detail); margin: 2px 0; }
 .planning-notes summary { cursor: pointer; font-weight: 700; }
 .planning-notes ul { margin: 4px 0; padding-left: 17px; max-height: 8em; overflow: auto; }
@@ -2132,6 +2282,7 @@ watch(
 
 .edit-grid input,
 .edit-grid textarea {
+  box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
   border: 1.5px solid var(--ink);
@@ -2140,6 +2291,11 @@ watch(
   color: var(--ink);
   font-family: inherit;
   font-size: var(--text-detail);
+}
+
+.edit-grid input {
+  height: 34px;
+  line-height: 1.2;
 }
 
 .edit-form-actions {

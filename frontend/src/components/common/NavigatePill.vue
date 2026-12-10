@@ -100,13 +100,19 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 .nav-pill-menu {
   position: absolute;
-  top: calc(100% + 12px);
+  top: calc(100% + 10px);
   left: 0;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  animation: navMenuDrop 0.36s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  min-width: 172px;
+  background: rgba(255, 255, 255, 0.98);
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 5px 0 rgba(16, 34, 63, 0.22);
+  animation: navMenuDrop 0.28s cubic-bezier(0.2, 1.2, 0.4, 1) both;
 }
 
 .nav-pill-opt {
@@ -114,15 +120,17 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   font-weight: 700;
   font-size: 16px;
   color: var(--ink);
-  padding: 8px 20px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 18px;
   background: var(--sun);
-  border: 3px solid var(--ink);
+  border: 2.5px solid var(--ink);
   border-radius: 9999px;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 3px 3px 0 rgba(16, 34, 63, 0.16);
+  box-shadow: 2px 2px 0 rgba(16, 34, 63, 0.16);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
-  animation: navOptIn 0.28s ease-out both;
+  animation: navOptIn 0.24s ease-out both;
 }
 .compact .nav-pill-opt,
 .nav-pill-menu.compact .nav-pill-opt {

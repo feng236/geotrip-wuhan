@@ -244,6 +244,7 @@ test('buildWuhanMapSvg shares identical projection padding across basemap, route
 import { initialVectorView, panVectorView, vectorViewBox, zoomVectorView } from '../src/data/vectorViewport.js'
 import { applyCatalogToPreset, ticketLabel } from '../src/data/poiFacts.js'
 import { mapLoadMessage, modelFallbackMessage } from '../src/data/serviceFailure.js'
+import { formatWeekLabel, isRainyCast, resolveDayIso, weatherIcon } from '../src/data/weather.js'
 
 test('service recovery labels distinguish known causes and do not echo SDK diagnostics', () => {
   assert.match(mapLoadMessage({}, false), /已离线/)
@@ -567,4 +568,31 @@ test('buildWuhanMapSvg renders svg-origin-node and origin-route-leg without addi
   assert.match(svg, /起点·武昌站/)
   assert.match(svg, /origin-route-leg/)
   assert.equal((svg.match(/<circle /g) || []).length, 2)
+})
+
+test('buildWuhanMapSvg styles DESTINATION node with terminal prefix and sky-blue marker without extra circles', () => {
+  const trip = {
+    days: [{
+      dayIndex: 1,
+      nodes: [
+        { name: '黄鹤楼公园', nodeType: 'SCENIC', location: { lng: 114.302556, lat: 30.544639 } },
+        { name: '汉口站', nodeType: 'DESTINATION', location: { lng: 114.254784, lat: 30.619555 } },
+      ],
+    }],
+  }
+  const svg = buildWuhanMapSvg(trip, { focusDayIndex: 1 })
+  assert.match(svg, /终·汉口站/)
+  assert.match(svg, /fill="#0EA5E9"/)
+  assert.equal((svg.match(/<circle /g) || []).length, 2)
+})
+
+test('weather helpers format Amap weekday numbers, icons, rain flag and day ISO offsets', () => {
+  assert.equal(formatWeekLabel('1'), '周一')
+  assert.equal(formatWeekLabel('7'), '周日')
+  assert.equal(formatWeekLabel('周四'), '周四')
+  assert.equal(resolveDayIso('2026-12-10', 3), '2026-12-12')
+  assert.equal(weatherIcon({ dayWeather: '小雨', nightWeather: '多云' }), '☂')
+  assert.equal(weatherIcon({ dayWeather: '晴', nightWeather: '晴' }), '☀')
+  assert.equal(isRainyCast({ dayWeather: '阴', nightWeather: '中雨' }), true)
+  assert.equal(isRainyCast({ dayWeather: '多云', nightWeather: '晴' }), false)
 })

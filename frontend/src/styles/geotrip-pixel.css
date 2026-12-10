@@ -202,6 +202,10 @@ button, input, select, textarea {
   box-shadow: none !important;
 }
 
+.el-message {
+  top: 68px !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

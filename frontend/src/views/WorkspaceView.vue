@@ -161,8 +161,10 @@
                 <article v-for="meal in mealsForDay(day)" :key="meal.sortOrder">
                   <strong>{{ meal.startTime }} · {{ meal.name }}</strong>
                   <p>{{ meal.specialtyDishes || meal.address || '暂无餐厅详情' }}</p>
-                  <span>{{ meal.estimatedCost == null ? '餐费待核实' : `参考 ¥${meal.estimatedCost}／人` }}</span>
-                  <a v-if="meal.navUri" :href="meal.navUri" target="_blank" rel="noopener">地图导航</a>
+                  <div class="meal-meta-row">
+                    <span>{{ meal.estimatedCost == null ? '餐费待核实' : `参考 ¥${meal.estimatedCost}／人` }}</span>
+                    <a v-if="meal.navUri" :href="meal.navUri" target="_blank" rel="noopener">地图导航</a>
+                  </div>
                 </article>
               </section>
             </template>
@@ -249,11 +251,6 @@ const titleInputRef = ref(null)
 const totalStopsCount = computed(() =>
   (tripStore.currentTrip.days || []).reduce((sum, day) => sum + (day.nodes?.length || 0), 0)
 )
-
-/* 生成行程后回到日程页（天气与雨天替补已随日程卡按天展示） */
-function onGuideGenerated() {
-  activeTab.value = 'schedule'
-}
 
 function startEditTitle() {
   titleDraft.value = tripStore.currentTrip.title || ''
@@ -520,14 +517,14 @@ function downloadLocalFile() {
 }
 
 .top-bar {
-  padding: 10px 18px;
+  padding: 8px 16px;
   border-bottom: 3px solid var(--ink);
   background: #FFFFFF;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   z-index: 60;
 }
 
@@ -535,7 +532,7 @@ function downloadLocalFile() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .brand-title {
@@ -627,12 +624,17 @@ function downloadLocalFile() {
 .preset-select {
   border: 2px solid var(--ink);
   border-radius: 9999px;
-  padding: 6px 12px;
+  padding: 5px 24px 5px 12px;
   font-size: var(--text-detail);
   font-weight: 700;
   color: var(--ink);
   background: #FFFFFF;
   max-width: 210px;
+  height: 34px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .save-btn,
@@ -759,6 +761,14 @@ function downloadLocalFile() {
 .lodging-night { border-top: 1px solid #ced9e5; margin-top: 18px; padding-top: 12px; }
 .lodging-night article { padding: 10px 0; overflow-wrap: anywhere; }
 .lodging-night article :is(a, button) { margin-right: 12px; }
+.meal-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.meal-meta-row a { margin-right: 0; }
 
 .right-map {
   flex: 1;
@@ -843,8 +853,8 @@ function downloadLocalFile() {
   .trip-title-txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
   .trip-title-input { width: 100%; }
   .user-chip { display: none; }
-  .actions-cluster { width: 100%; }
-  .preset-select { flex: 1 1 130px; min-width: 0; max-width: 100%; }
+  .actions-cluster { width: 100%; gap: 6px; }
+  .preset-select { flex: 1 1 130px; min-width: 0; max-width: 100%; padding: 5px 22px 5px 10px; }
   .right-map { min-height: 340px; height: 55svh; }
   .main-split { padding: 12px; }
   .mode-feature-card { gap: 7px; padding: 8px; }
