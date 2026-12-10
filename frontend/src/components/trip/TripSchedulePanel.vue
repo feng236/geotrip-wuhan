@@ -758,16 +758,6 @@ function addIndoorItem(item) {
   }
 }
 
-// 切换天数 / 改出发日期 / 换行程存档时，天气随日期刷新
-watch(
-  () => [activeDayIso.value, tripStore.currentTrip.id],
-  () => {
-    rainPanelOpen.value = false
-    void loadDayWeather()
-  },
-  { immediate: true }
-)
-
 const transitBadge = (nextRoute) => formatTransitRoute(nextRoute)
 const tripOrigin = computed(() => getTripOrigin(tripStore.currentTrip))
 const originNavUri = computed(() =>
@@ -963,6 +953,18 @@ let titleTimer = null
 
 const activeDay = computed(
   () => daysList.value[currentSlot.value] || daysList.value[0] || { dayIndex: 1, nodes: [] }
+)
+
+// 切换天数 / 改出发日期 / 换行程存档时，天气随日期刷新。
+// 必须放在 activeDay 之后：activeDayIso 依赖 activeDay，immediate 的 watch 在 setup 阶段同步执行，
+// 提前定义会在 activeDay 初始化前取值，抛 "Cannot access 'activeDay' before initialization" 导致整页空白。
+watch(
+  () => [activeDayIso.value, tripStore.currentTrip.id],
+  () => {
+    rainPanelOpen.value = false
+    void loadDayWeather()
+  },
+  { immediate: true }
 )
 
 function defaultExpandedIndex(dayIndex) {
