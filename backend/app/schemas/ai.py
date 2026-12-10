@@ -5,7 +5,7 @@ from datetime import date
 from pydantic import BaseModel, Field
 
 from app.schemas.spatial import RouteWeights
-from app.agent_service.intent_service import StartLocation
+from app.agent_service.intent_service import StartLocation, TripDestination, DayConstraint
 
 
 class GenerateGuideRequest(BaseModel):
@@ -18,6 +18,8 @@ class GenerateGuideRequest(BaseModel):
     people: int | None = Field(default=None, ge=1, le=30)
     startDate: date | None = None
     origin: StartLocation | None = None
+    destination: TripDestination | None = None
+    dayConstraints: list[DayConstraint] | None = None
     weights: RouteWeights = Field(default_factory=RouteWeights)
 
 
@@ -31,6 +33,8 @@ class XiaohongshuToMapRequest(BaseModel):
     people: int | None = Field(default=None, ge=1, le=30)
     startDate: date | None = None
     origin: StartLocation | None = None
+    destination: TripDestination | None = None
+    dayConstraints: list[DayConstraint] | None = None
 
 
 class ParsedIntent(BaseModel):

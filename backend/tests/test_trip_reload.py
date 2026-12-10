@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.routers.trips import _build_trip_payload
 from app.core.exporter import export_trip_to_text, export_trip_to_xlsx
-from app.schemas.trip import SaveNodeInput
+from app.schemas.trip import SaveNodeInput, TripBudgetSnapshot
 from app.core.planning_context import FirstStop, PlanningContext
 
 
@@ -40,6 +40,78 @@ def _node(idx, kind, cost, zone="WUCHANG", route=None):
 
 
 class TestSavedTripReload(unittest.TestCase):
+    def test_daily_settings_and_terminal_survive_reload_without_invalidating_day_one(self):
+        context = _planning_context()
+        context.update(transportMode="driving", destination={"name": "武汉站", "lng": 114.4, "lat": 30.6},
+            dayConstraints=[{"dayIndex": 1, "transportMode": "driving", "availableFrom": "15:00"},
+                            {"dayIndex": 2, "transportMode": "transit"}])
+        context["originRoute"]["mode"] = "driving"
+        context["firstStop"]["startTime"] = "15:30"
+        first = _node(1, "SCENIC", 0)
+        first.start_time = "15:30"
+        end = _node(2, "DESTINATION", 0)
+        end.name, end.day_index, end.visit_duration_min = "武汉站", 2, 0
+        trip = _trip(4, _transportMode="transit", _planningContext=context,
+                     _budgetSnapshot={"breakdown": {"transport": 4}, "people": 2})
+        trip.days_count = 2
+        result = _build_trip_payload(trip, [first, end])
+        self.assertEqual([d["transportMode"] for d in result["days"]], ["driving", "transit"])
+        self.assertEqual(result["days"][0]["availableFrom"], "15:00")
+        self.assertIsNotNone(result["days"][0]["originRoute"])
+        self.assertEqual(result["parsedIntent"]["destination"]["name"], "武汉站")
+        self.assertEqual(result["days"][1]["nodes"][-1]["visitDurationMin"], 0)
+
+    def test_per_day_settings_can_be_saved_without_planning_context(self):
+        trip = _trip(_dayConstraints=[{"dayIndex": 1, "transportMode": "walking"},
+                                     {"dayIndex": 2, "transportMode": "driving"}])
+        trip.days_count = 2
+        result = _build_trip_payload(trip, [])
+        self.assertEqual([d["transportMode"] for d in result["days"]], ["walking", "driving"])
+    def test_budget_metadata_is_optional_for_old_snapshots(self):
+        data = _build_trip_payload(_trip(0, _budgetSnapshot={"breakdown": {}, "people": 2}), [])
+        self.assertEqual(data["budgetSummary"]["people"], 2)
+        self.assertNotIn("budgetBasis", data["budgetSummary"])
+        self.assertNotIn("perPersonBudget", data["budgetSummary"])
+
+    def test_changed_total_or_people_does_not_restore_stale_per_person_label(self):
+        for total, people in [(1500, 2), (1600, 4)]:
+            with self.subTest(total=total, people=people):
+                trip = _trip(0, _budgetSnapshot={"breakdown": {}, "people": people,
+                    "budgetBasis": "per_person", "perPersonBudget": 800, "budgetProvided": True})
+                trip.total_budget = total
+                data = _build_trip_payload(trip, [])
+                self.assertEqual(data["budgetSummary"]["budgetBasis"], "total")
+                self.assertNotIn("perPersonBudget", data["budgetSummary"])
+                self.assertEqual(data["budgetSummary"]["totalBudget"], total)
+                self.assertEqual(data["budgetSummary"]["people"], people)
+
+    def test_per_person_budget_allows_zero_but_rejects_missing_or_invalid_amount(self):
+        for amount in (-1, float("inf"), float("nan"), None):
+            with self.subTest(amount=amount), self.assertRaises(ValidationError):
+                TripBudgetSnapshot(breakdown={}, budgetBasis="per_person", perPersonBudget=amount)
+        zero = TripBudgetSnapshot(breakdown={}, budgetBasis="per_person", perPersonBudget=0)
+        self.assertEqual(zero.perPersonBudget, 0)
+
+    def test_saved_zero_per_person_budget_is_not_mistaken_for_missing_metadata(self):
+        from openpyxl import load_workbook
+
+        trip = _trip(0, _budgetSnapshot={"breakdown": {}, "people": 2, "budgetBasis": "per_person",
+                                      "perPersonBudget": 0, "budgetProvided": True})
+        trip.total_budget = 0
+        data = _build_trip_payload(trip, [])
+        self.assertEqual(data["budgetSummary"]["budgetBasis"], "per_person")
+        self.assertEqual(data["budgetSummary"]["perPersonBudget"], 0)
+        txt = export_trip_to_text(data).getvalue().decode("utf-8")
+        self.assertIn("出行人数：2", txt)
+        self.assertIn("预算口径：按人均预算", txt)
+        self.assertIn("人均预算(元)：0", txt)
+        wb = load_workbook(export_trip_to_xlsx(data), read_only=True)
+        self.addCleanup(wb.close)
+        rows = dict(wb["预算与费用来源"].values)
+        self.assertEqual(rows["出行人数"], 2)
+        self.assertEqual(rows["预算口径"], "按人均预算")
+        self.assertEqual(rows["人均预算(元)"], 0)
+
     def test_saved_context_restores_date_origin_lines_and_group_budget(self):
         trip = _trip(4, _planningContext=_planning_context(), _transportMode="transit",
                      _budgetSnapshot={"breakdown": {"transport": 4}, "people": 2})
@@ -208,14 +280,19 @@ class TestPlanningSaveRoundTrip(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(service.LlmClient, "is_configured", return_value=False), \
              patch("app.agent_service.travel_tools.AmapClient", return_value=SimpleNamespace(api_key="")):
-            generated = await service.generate_guide_by_prompt("武汉一天，去黄鹤楼", people=4,
-                start_date="2026-12-12", origin={"lng": 114.3, "lat": 30.5, "name": "地图选点"})
+            generated = await service.generate_guide_by_prompt(
+                "武汉四天，两个人，人均预算800元，第一天打车，后面公交地铁，第一天下午三点到武汉", people=4,
+                start_date="2026-12-12", origin={"lng": 114.3, "lat": 30.5, "name": "地图选点"},
+                destination={"lng": 114.4243, "lat": 30.6069, "name": "武汉站"})
         budget = generated["budgetSummary"]
         # 使用当前前端已有的保存形状，地点 location 展平，元数据随 metrics 透传。
         payload = SaveTripRequest(title=generated["title"], daysCount=len(generated["days"]),
             planMode=generated["planMode"], transportMode=generated["transportMode"],
             totalBudget=budget["totalBudget"], estimatedCost=budget["estimatedTotalCost"],
-            budgetSnapshot=budget, metrics=generated["optimizationMetrics"],
+            budgetSnapshot={key: budget[key] for key in ("breakdown", "people", "hotelCostOutsideBudget",
+                "budgetBasis", "perPersonBudget", "budgetProvided")}, metrics=generated["optimizationMetrics"],
+            dayConstraints=[{"dayIndex": d["dayIndex"], "transportMode": d["transportMode"],
+                             "availableFrom": d["availableFrom"]} for d in generated["days"]],
             dayMealBreaks={d["dayIndex"]: d["mealBreaks"] for d in generated["days"]},
             nodes=[{**n, **n["location"], "dayIndex": d["dayIndex"], "nextRoute": n["nextRoute"] or {}}
                    for d in generated["days"] for n in d["nodes"]])
@@ -232,8 +309,17 @@ class TestPlanningSaveRoundTrip(unittest.IsolatedAsyncioTestCase):
         restored = _build_trip_payload(stored[0], stored[1:])
         self.assertEqual(restored["startDate"], generated["startDate"])
         self.assertEqual(restored["parsedIntent"]["origin"], generated["parsedIntent"]["origin"])
+        self.assertEqual(restored["parsedIntent"]["destination"]["name"], "武汉站")
+        self.assertEqual([d["transportMode"] for d in restored["days"]], ["driving", "transit", "transit", "transit"])
+        self.assertEqual(restored["days"][0]["availableFrom"], "15:00")
+        self.assertEqual(restored["days"][-1]["nodes"][-1]["name"], "武汉站")
+        self.assertEqual(restored["days"][-1]["nodes"][-1]["visitDurationMin"], 0)
         self.assertEqual(restored["days"][0]["originRoute"], generated["days"][0]["originRoute"])
         self.assertEqual(restored["budgetSummary"]["people"], 4)
+        self.assertEqual(restored["budgetSummary"]["totalBudget"], 3200)
+        self.assertEqual(restored["budgetSummary"]["budgetBasis"], "per_person")
+        self.assertEqual(restored["budgetSummary"]["perPersonBudget"], 800)
+        self.assertTrue(restored["budgetSummary"]["budgetProvided"])
         self.assertEqual(restored["budgetSummary"]["breakdown"], budget["breakdown"])
         self.assertEqual(restored["budgetSummary"]["estimatedTotalCost"], budget["estimatedTotalCost"])
         self.assertEqual(restored["budgetSummary"]["isCostComplete"], budget["isCostComplete"])

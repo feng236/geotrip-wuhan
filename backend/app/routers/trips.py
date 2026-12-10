@@ -24,6 +24,7 @@ from app.spatial_engine.recommender import DAY_COLORS
 from app.spatial_engine.wuhan_geo import build_zone_summary
 from db.seed_helper import load_seed_pois
 from db.poi_review import poi_facts
+from app.agent_service.intent_service import DayConstraint
 
 router = APIRouter(prefix="/api/trips", tags=["行程保存与多格式导出"])
 
@@ -64,7 +65,13 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
     recorded_people = None
     try:
         if raw_budget is not None:
-            budget = TripBudgetSnapshot.model_validate(raw_budget).model_dump()
+            budget = TripBudgetSnapshot.model_validate(raw_budget).model_dump(exclude_none=True)
+            # 用户另改总预算或人数后，不能恢复与当前金额矛盾的旧人均标签。
+            if budget.get("budgetBasis") == "per_person" and not isclose(
+                    budget["perPersonBudget"] * budget["people"], float(trip.total_budget),
+                    rel_tol=0, abs_tol=0.02):
+                budget["budgetBasis"] = "total"
+                budget.pop("perPersonBudget", None)
             proposed = budget.pop("breakdown")
             if isclose(sum(proposed.values()), total_cost, rel_tol=0, abs_tol=0.02):
                 recorded_breakdown = proposed
@@ -101,6 +108,8 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
                 missing.add("ticket")
             if not _nonnegative_money(cost):
                 missing.add("cost")
+        if n.node_type.upper() == "DESTINATION":
+            missing.clear()
         if missing:
             unknown_places.append(n.name)
 
@@ -122,7 +131,8 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
                 "ticketCostStatus": "unknown" if "ticket" in missing else "recorded" if historical else None,
                 "estimatedCost": None if "cost" in missing else cost,
                 "poiFacts": poi_facts(poi_catalog[n.poi_id], today=start_date + timedelta(days=n.day_index - 1)
-                                      if start_date else None) if n.poi_id in poi_catalog else None,
+                                      if start_date else None) if n.poi_id in poi_catalog else
+                            poi_facts({"nodeType": n.node_type}) if n.node_type.upper() == "DESTINATION" else None,
                 "guideText": n.guide_text,
                 "navUri": n.nav_uri or build_amap_marker_uri(float(n.lng), float(n.lat), n.name),
                 "bookingLinks": n.booking_links_json or build_ota_booking_links(n.name, n.node_type),
@@ -132,9 +142,14 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
 
     meal_breaks = metrics.pop("_dayMealBreaks", {})
     transport_mode = metrics.pop("_transportMode", "transit")
+    saved_settings = metrics.pop("_dayConstraints", None)
+    constraints = [DayConstraint.model_validate(c) for c in saved_settings] if saved_settings is not None else context.dayConstraints if context else []
+    day_settings = {c.dayIndex: c.model_dump(exclude_none=True) for c in constraints}
+    first_mode = day_settings.get(1, {}).get("transportMode", transport_mode)
     origin_route = None
     warnings = []
     if context:
+        context.dayConstraints = constraints
         first_nodes = day_map.get(1, [])
         if context.origin and first_nodes:
             try:
@@ -142,10 +157,10 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
             except ValidationError:
                 first_stop = None
             unchanged = (first_stop is not None and context.firstStop == first_stop
-                         and context.transportMode == transport_mode
+                         and context.transportMode == first_mode
                          and context.people == (recorded_people or context.people)
                          and context.startDate == start_date)
-            if unchanged and context.originRoute and context.originRoute.mode == transport_mode:
+            if unchanged and context.originRoute and context.originRoute.mode == first_mode:
                 origin_route = context.originRoute.model_dump(mode="json")
                 breakdown["transport"] += _nonnegative_money(origin_route.get("estimatedCost"))
                 if origin_route.get("estimatedCost") is None:
@@ -175,6 +190,9 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
         {
             "dayIndex": day_idx,
             "date": (start_date + timedelta(days=day_idx - 1)).isoformat() if start_date else None,
+            "transportMode": day_settings.get(day_idx, {}).get("transportMode", transport_mode),
+            "availableFrom": day_settings.get(day_idx, {}).get("availableFrom"),
+            "availableUntil": day_settings.get(day_idx, {}).get("availableUntil"),
             "originRoute": origin_route if day_idx == 1 else None,
             "zoneSummary": build_zone_summary(day_map[day_idx]) if day_map.get(day_idx) else "暂无已确认地点",
             "dayColor": DAY_COLORS[(day_idx - 1) % len(DAY_COLORS)],
@@ -195,6 +213,8 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
         "startDate": start_date.isoformat() if start_date else None,
         "parsedIntent": {"start_date": start_date.isoformat() if start_date else None,
                          "origin": context.origin.model_dump() if context and context.origin else None,
+                         "destination": context.destination.model_dump() if context and context.destination else None,
+                         "day_constraints": list(day_settings.values()),
                          "people": recorded_people or (context.people if context else None),
                          "transport_mode": transport_mode},
         "warnings": warnings,
@@ -261,7 +281,9 @@ async def save_trip(
         metrics_json={
             **payload.metrics,
             "_transportMode": payload.transportMode,
-            "_budgetSnapshot": payload.budgetSnapshot.model_dump() if payload.budgetSnapshot else None,
+            "_dayConstraints": [c.model_dump(exclude_none=True) for c in payload.dayConstraints]
+                               if payload.dayConstraints else (payload.metrics.get("_planningContext") or {}).get("dayConstraints", []),
+            "_budgetSnapshot": payload.budgetSnapshot.model_dump(exclude_none=True) if payload.budgetSnapshot else None,
             "_legacyBudgetOrigin": payload.legacyBudgetOrigin.model_dump() if payload.legacyBudgetOrigin else None,
             "_unknownNodeCosts": {
                 f"{node.dayIndex}:{node.sortOrder}": [

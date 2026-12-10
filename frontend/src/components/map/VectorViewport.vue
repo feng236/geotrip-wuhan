@@ -5,7 +5,7 @@
       class="vector-surface svg-holder"
       :class="{ pannable: !picking && view.zoom > 1, dragging, picking }"
       tabindex="0"
-      aria-label="矢量地图，可使用加减号缩放，方向键平移，Home 复位"
+      aria-label="行程图，滚轮或双指缩放，方向键平移，Home 复位"
       v-html="renderedSvg"
       @wheel.prevent="onWheel"
       @pointerdown="onPointerDown"
@@ -13,12 +13,14 @@
       @pointerup="finishPointer"
       @pointercancel="finishPointer"
       @lostpointercapture="finishPointer"
+      @touchstart.passive="onPinchStart"
+      @touchmove.passive="onPinchMove"
+      @touchend.passive="onPinchEnd"
+      @touchcancel.passive="onPinchEnd"
       @click="onClick"
       @keydown="onKeyDown"
     ></div>
     <div class="vector-controls" role="group" aria-label="内置地图视野设置">
-      <button type="button" class="vector-btn" aria-label="放大内置地图" :disabled="view.zoom >= MAX_VECTOR_ZOOM" @click="zoomBy(1.35)">+</button>
-      <button type="button" class="vector-btn" aria-label="缩小内置地图" :disabled="view.zoom <= MIN_VECTOR_ZOOM" @click="zoomBy(1 / 1.35)">−</button>
       <button type="button" class="vector-btn vector-reset" @click="resetView">复位</button>
     </div>
   </section>
@@ -27,7 +29,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import {
-  initialVectorView, MAX_VECTOR_ZOOM, MIN_VECTOR_ZOOM, panVectorView, vectorViewBox, zoomVectorView,
+  initialVectorView, MIN_VECTOR_ZOOM, panVectorView, vectorViewBox, zoomVectorView,
 } from '../../data/vectorViewport'
 
 const props = defineProps({
@@ -40,6 +42,7 @@ const surface = ref(null)
 const view = ref(initialVectorView())
 const dragging = ref(false)
 let pointer = null
+let pinchDistance = 0
 let suppressClick = false
 
 // Keep the original SVG and its event targets intact while panning or zooming.
@@ -53,6 +56,7 @@ watch(() => props.scopeRevision, resetView)
 function resetView() {
   if (pointer) finishPointer({ pointerId: pointer.id })
   view.value = initialVectorView()
+  pinchDistance = 0
 }
 
 function cursorPoint(event) {
@@ -74,9 +78,35 @@ function onWheel(event) {
   zoomBy(event.deltaY < 0 ? 1.2 : 1 / 1.2, x, y)
 }
 
+function touchDistance(a, b) {
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+}
+
+function onPinchStart(event) {
+  if (props.picking || event.touches.length !== 2) return
+  if (pointer) finishPointer({ pointerId: pointer.id })
+  pinchDistance = touchDistance(...event.touches)
+  suppressClick = true
+}
+
+function onPinchMove(event) {
+  if (!pinchDistance || props.picking || event.touches.length !== 2) return
+  const [a, b] = event.touches
+  const distance = touchDistance(a, b)
+  if (!distance) return
+  const [x, y] = cursorPoint({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 })
+  zoomBy(distance / pinchDistance, x, y)
+  pinchDistance = distance
+}
+
+function onPinchEnd(event) {
+  if (event.touches.length < 2) pinchDistance = 0
+}
+
 function onPointerDown(event) {
+  if (!event.isPrimary || pinchDistance) return
   suppressClick = false
-  if (pointer || event.button !== 0 || view.value.zoom <= MIN_VECTOR_ZOOM) return
+  if (props.picking || pointer || event.button !== 0 || view.value.zoom <= MIN_VECTOR_ZOOM) return
   const matrix = surface.value?.querySelector('svg')?.getScreenCTM()
   if (!matrix?.a || !matrix?.d) return
   pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, sx: matrix.a, sy: matrix.d, start: view.value }
@@ -142,7 +172,7 @@ function onKeyDown(event) {
 .vector-surface.picking, .vector-surface.picking :deep(svg *) { cursor: crosshair !important; }
 .vector-surface.dragging, .vector-surface.dragging :deep(svg *) { cursor: grabbing !important; }
 .vector-controls { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 6px; }
-.vector-btn { min-width: 36px; height: 36px; border: 2px solid var(--ink); border-radius: 9px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; }
+.vector-btn { min-width: 44px; height: 44px; border: 1px solid #447166; border-radius: 11px; background: #fff; color: #173e35; box-shadow: 0 2px 8px #173e3520; font-size: 1rem; font-weight: 700; cursor: pointer; }
 .vector-btn:disabled { opacity: .5; cursor: default; }
 .vector-reset { padding: 0 10px; }
 </style>

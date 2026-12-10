@@ -18,6 +18,24 @@ class StartLocation(BaseModel):
     departureTime: str = Field(default="08:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 
+class TripDestination(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    lng: float = Field(ge=113.7, le=115.1, allow_inf_nan=False)
+    lat: float = Field(ge=29.9, le=31.4, allow_inf_nan=False)
+    arriveBy: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+
+class DayConstraint(BaseModel):
+    dayIndex: int = Field(ge=1, le=7)
+    transportMode: Literal["transit", "driving", "walking"] | None = None
+    availableFrom: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    availableUntil: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+
+class TravelConstraintError(ValueError):
+    """输入中明确的旅行条件无法落地时，返回具体原因。"""
+
+
 # 常见无“市”后缀的城市名用于离线识别；其余显式“目的地/城市”及“X市”也校验。
 _CITY_NAMES = ("北京 天津 上海 重庆 南京 苏州 杭州 宁波 合肥 福州 厦门 南昌 济南 青岛 "
                "郑州 长沙 广州 深圳 珠海 南宁 海口 三亚 成都 昆明 贵阳 拉萨 西安 兰州 "
@@ -94,6 +112,10 @@ class TravelIntent(BaseModel):
     budget_includes_hotel: bool = True
     start_date: Optional[date] = None
     origin: Optional[StartLocation] = None
+    origin_name: str | None = None
+    destination_name: str | None = None
+    destination: TripDestination | None = None
+    day_constraints: list[DayConstraint] = Field(default_factory=list)
     needs_breakfast: bool = False
     preferences: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
@@ -103,14 +125,59 @@ class TravelIntent(BaseModel):
     def total_budget(self) -> float:
         return round(self.budget_amount * (self.people if self.budget_basis == "per_person" else 1), 2)
 
+    def mode_for_day(self, day_index: int) -> str:
+        constraint = next((c for c in self.day_constraints if c.dayIndex == day_index), None)
+        return constraint.transportMode if constraint and constraint.transportMode else self.transport_mode
+
+
+def explicit_trip_constraints(prompt: str, days: int) -> dict:
+    result = {}
+    origin = re.search(r"从([^，,。；;\s]{1,40}?)(?:出发|启程)", prompt)
+    destination = re.search(r"(?:回到|返回)([^，,。；;\s]{1,40})", prompt)
+    if origin and (origin[1] not in _CITY_NAMES or origin[1] == "武汉"):
+        result["origin_name"] = origin[1]
+    if destination:
+        result["destination_name"] = origin[1] if destination[1] in {"起点", "出发点", "原地"} and origin else destination[1]
+    constraints = {}
+    mode_pattern = r"步行|徒步|打车|出租车|网约车|自驾|开车|公交|地铁|公共交通"
+    day_pattern = r"第([一二两三四五六七\d]+)天|首日|第一天|最后一天|后面|后几天|其余几天|之后几天"
+    matches = list(re.finditer(day_pattern, prompt))
+    for index, match in enumerate(matches):
+        clause = prompt[match.end():matches[index + 1].start() if index + 1 < len(matches) else len(prompt)]
+        mode = re.search(mode_pattern, re.split(r"[，,。；;]", clause)[0])
+        if not mode:
+            continue
+        selected = (range(2, days + 1) if match[0] in {"后面", "后几天", "其余几天", "之后几天"}
+                    else [days if match[0] == "最后一天" else number(match[1]) if match[1] else 1])
+        value = "walking" if mode[0] in {"步行", "徒步"} else "driving" if mode[0] in {
+            "打车", "出租车", "网约车", "自驾", "开车"} else "transit"
+        for day in selected:
+            constraints.setdefault(day, {"dayIndex": day})["transportMode"] = value
+    # 抵达时间只来自原文，不将“下午三点到站”当成景点的游览时刻。
+    arrival = re.search(r"(?:(上午|下午|晚上|中午|凌晨))?([零一二两三四五六七八九十\d]+)"
+        r"(?:[:：]([0-5]\d)|点(?:(半)|([零一二两三四五六七八九十\d]+)分?)?)"
+        r"(?:左右)?(?:到达|抵达|到)(?:武汉|汉口|武昌|站|机场)", prompt)
+    if arrival and not re.search(r"第[二两三四五六七2-7]天[^，,。；;]*$", prompt[:arrival.start()]):
+        hour = number(arrival[2])
+        if arrival[1] in {"下午", "晚上"} and hour < 12:
+            hour += 12
+        elif arrival[1] == "中午" and hour < 11:
+            hour += 12
+        minute = int(arrival[3]) if arrival[3] else 30 if arrival[4] else number(arrival[5]) if arrival[5] else 0
+        constraints.setdefault(1, {"dayIndex": 1})["availableFrom"] = f"{hour:02d}:{minute:02d}"
+    if constraints:
+        result["day_constraints"] = list(constraints.values())
+    return result
+
 
 def explicit_intent(prompt: str) -> dict:
     result = {}
     result["needs_breakfast"] = bool(re.search(r"过早|早餐|早饭", prompt)) and not bool(
         re.search(r"不(?:用|要|需要|安排|吃)?(?:过早|早餐|早饭)", prompt))
     numeral = r"(\d+|[一二两三四五六七八九十]+)"
-    match = re.search(numeral + r"\s*(?:天|日游(?!玩|览))", prompt)
-    if match and (match.start() == 0 or prompt[match.start()-1] != "月"):
+    match = next((m for m in re.finditer(numeral + r"\s*(?:天|日游(?!玩|览))", prompt)
+                  if m.start() == 0 or prompt[m.start()-1] not in {"月", "第"}), None)
+    if match:
         result["days"] = number(match[1])
     match = re.search(numeral + r"\s*(?:个)?人", prompt)
     if match:
@@ -131,7 +198,7 @@ def explicit_intent(prompt: str) -> dict:
                           budget_provided=True)
     if re.search(r"步行|徒步", prompt) and not re.search(r"不(?:想|要)?步行", prompt):
         result["transport_mode"] = "walking"
-    elif re.search(r"自驾|开车", prompt):
+    elif re.search(r"自驾|开车|打车|出租车|网约车", prompt):
         result["transport_mode"] = "driving"
     elif re.search(r"公共交通|地铁|公交", prompt):
         result["transport_mode"] = "transit"
@@ -170,11 +237,13 @@ def explicit_intent(prompt: str) -> dict:
         relative = re.search(r"大后天|后天|明天|今天", prompt)
         if relative:
             result["start_date"] = china_today() + timedelta(days={"今天": 0, "明天": 1, "后天": 2, "大后天": 3}[relative[0]])
+    result.update(explicit_trip_constraints(prompt, result.get("days", 3)))
     return result
 
 
 async def parse_intent(prompt, llm, transport_mode="transit", *,
-                       total_budget=None, transport_override=None, start_date=None, origin=None, people=None):
+                       total_budget=None, transport_override=None, start_date=None, origin=None, people=None,
+                       destination=None, day_constraints=None):
     validate_destination(prompt)
     explicit = explicit_intent(prompt)
     if people is not None:
@@ -203,6 +272,11 @@ async def parse_intent(prompt, llm, transport_mode="transit", *,
     # 日期、起点和硬约束只来自原文或前端确认字段，不能由模型猜测。
     data["start_date"] = start_date or explicit.get("start_date") or china_today()
     data["origin"] = origin
+    for field in ("origin_name", "destination_name", "day_constraints"):
+        data[field] = explicit.get(field, [] if field == "day_constraints" else None)
+    data["destination"] = destination
+    if day_constraints is not None:
+        data["day_constraints"] = day_constraints
     # 每日时长只接受原文中的明确上限，模型猜测不能变成算法硬约束。
     data["max_daily_visit_min"] = explicit.get("max_daily_visit_min")
     if total_budget is not None:
@@ -212,4 +286,7 @@ async def parse_intent(prompt, llm, transport_mode="transit", *,
         warnings.append("未设置预算，暂按系统默认总预算2000元筛选，可在需求中修改。")
     if transport_override is not None:
         data["transport_mode"] = transport_override
+        if day_constraints is None:
+            data["day_constraints"] = [{**c, "transportMode": transport_override}
+                                       for c in data["day_constraints"]]
     return TravelIntent.model_validate(data), warnings, failure_reason

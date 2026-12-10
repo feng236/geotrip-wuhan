@@ -85,7 +85,8 @@ export function rescheduleEditedDay(day, nodes, anchorStart = '09:00') {
   const scheduled = nodes.map((node, i) => {
     const route = nodes[i - 1]?.nextRoute
     const commute = i ? Math.max(0, Number(route?.durationMin ?? 15) || 0) : 0
-    const duration = Math.max(1, Number(node.visitDurationMin) || 90)
+    const duration = ['ORIGIN', 'TRANSIT', 'DESTINATION'].includes(node.nodeType)
+      ? 0 : Math.max(1, Number(node.visitDurationMin) || 90)
     const requested = node.requestedStartTime
     const desired = requested ? parseMinutes(requested) : 0
     if (needsLunch && !lunchAttempted && i && Math.max(desired, cursor + commute) + duration > 12 * 60 + 30) {
@@ -148,7 +149,7 @@ export function computeBudgetSummary(days, previous = {}) {
     }
     nodes.forEach((n, i) => {
       const nodeType = String(n?.nodeType || 'SCENIC').toUpperCase()
-      const isWaypoint = ['ORIGIN', 'TRANSIT', 'CUSTOM'].includes(nodeType)
+      const isWaypoint = ['ORIGIN', 'TRANSIT', 'CUSTOM', 'DESTINATION'].includes(nodeType)
       if (!isWaypoint && (n?.estimatedCost == null || (n?.ticketPrice == null && n?.poiFacts?.ticket?.status !== 'not_applicable'))) {
         unknownCostPlaces.add(n.name)
       }
@@ -171,6 +172,10 @@ export function computeBudgetSummary(days, previous = {}) {
       }
       breakdown.transport += Number(n?.nextRoute?.estimatedCost || 0) || 0
     })
+    for (const lodging of d.lodgings || []) {
+      if (lodging.estimatedCost == null) unknownCostPlaces.add(lodging.name)
+      if (!prev.hotelCostOutsideBudget) breakdown.hotel += (Number(lodging.estimatedCost) || 0) * Math.ceil(people / 2)
+    }
   })
 
   const round2 = (v) => Math.round(v * 100) / 100
@@ -352,6 +357,12 @@ export function getTripOrigin(trip) {
   )
 }
 
+export function dayTransportMode(trip, dayIndex) {
+  const day = (trip?.days || []).find((item) => item.dayIndex === dayIndex)
+  const setting = trip?.optimizationMetrics?._planningContext?.dayConstraints?.find((item) => item.dayIndex === dayIndex)
+  return day?.transportMode || setting?.transportMode || trip?.transportMode || 'transit'
+}
+
 export function preservePlanningMetrics(metrics) {
   if (!metrics || typeof metrics !== 'object') return {}
   const preserved = {}
@@ -426,7 +437,7 @@ export function syncPlanningContextOriginRoute(trip) {
   const metrics = trip.optimizationMetrics
   const ctx = metrics && typeof metrics === 'object' ? metrics._planningContext : null
   const origin = getTripOrigin(trip)
-  const mode = trip.transportMode || 'transit'
+  const mode = dayTransportMode(trip, 1)
 
   if (!origin) {
     if (day1?.originRoute) day1.originRoute = null

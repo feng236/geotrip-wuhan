@@ -294,6 +294,78 @@ def _enrich_zones(pois: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return enriched
 
 
+def _anchor_order(nodes, origin=None, destination=None):
+    """在既有地理分组内比较带固定端点的顺序，不把车站当游览点。"""
+    if not nodes:
+        return []
+    def distance(a, b):
+        return haversine_km(float(a["lng"]), float(a["lat"]), float(b["lng"]), float(b["lat"]))
+    def cost(route):
+        return (sum(distance(a, b) for a, b in zip(route, route[1:]))
+                + (distance(origin, route[0]) if origin else 0)
+                + (distance(route[-1], destination) if destination else 0))
+    if len(nodes) <= 7:
+        return list(min(itertools.permutations(nodes), key=cost))
+    route = list(nodes)
+    for _ in range(3):
+        for i in range(len(route) - 1):
+            for j in range(i + 2, len(route) + 1):
+                candidate = route[:i] + list(reversed(route[i:j])) + route[j:]
+                if cost(candidate) < cost(route):
+                    route = candidate
+    return route
+
+
+def _constrain_days(ordered, days, constraints, origin, destination, transport_mode, visit_limit):
+    groups = [list(day) for day in ordered]
+    def proximity(day, anchor):
+        return min(haversine_km(float(anchor["lng"]), float(anchor["lat"]),
+                               float(n["lng"]), float(n["lat"])) for n in day)
+    if origin and groups:
+        first = min(range(len(groups)), key=lambda i: proximity(groups[i], origin))
+        groups.insert(0, groups.pop(first))
+    groups.extend([] for _ in range(days - len(groups)))
+    candidates = [i for i in range(1, len(groups)) if groups[i]]
+    if destination and candidates:
+        last = min(candidates, key=lambda i: proximity(groups[i], destination))
+        groups.append(groups.pop(last))
+    settings = {c["dayIndex"]: c for c in constraints or []}
+    def minutes(value):
+        hour, minute = map(int, value.split(":"))
+        return hour * 60 + minute
+    carry, result = [], []
+    for index, group in enumerate(groups):
+        setting = settings.get(index + 1, {})
+        mode = setting.get("transportMode") or transport_mode
+        speed = {"walking": 4.5, "transit": 24, "driving": 32}[mode]
+        start = minutes(setting.get("availableFrom") or (origin.get("departureTime", "09:00")
+                        if index == 0 and origin else "09:00"))
+        finish = minutes(setting.get("availableUntil") or "18:00")
+        end = destination if index == days - 1 else None
+        if end and end.get("arriveBy"):
+            finish = min(finish, minutes(end["arriveBy"]))
+        previous = origin if index == 0 else None
+        route = _anchor_order(carry + group, previous, end)
+        carry, kept, visit = [], [], 0
+        cursor = start
+        def travel(a, b):
+            return math.ceil(haversine_km(float(a["lng"]), float(a["lat"]),
+                float(b["lng"]), float(b["lat"])) * 1.35 / speed * 60) if a and b else 0
+        for node in route:
+            duration = _visit_minutes(node)
+            arrival = cursor + travel(previous, node)
+            # 午餐与 B 的自理餐歇一致，避免半天容量仍按全天塞点。
+            if cursor < 12 * 60 + 30 and arrival + duration > 12 * 60 + 30 and start < 11 * 60 + 45:
+                arrival = max(cursor, 11 * 60 + 45) + 35 + travel(previous, node)
+            if arrival + duration + travel(node, end) <= finish and visit + duration <= visit_limit:
+                kept.append(node)
+                cursor, previous, visit = arrival + duration, node, visit + duration
+            else:
+                carry.append(node)
+        result.append(kept)
+    return result, carry
+
+
 def plan_multi_day_trip(
     pois: List[Dict[str, Any]],
     days: int,
@@ -305,6 +377,9 @@ def plan_multi_day_trip(
     transport_mode: str = "transit",
     people: int = 1,
     include_hotel_in_budget: bool = True,
+    day_constraints: Optional[List[Dict[str, Any]]] = None,
+    origin: Optional[Dict[str, Any]] = None,
+    destination: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """多目标规划：四维打分 + 单日时间/总预算约束选点 + 聚类分天 + 单日 TSP.
 
@@ -330,12 +405,12 @@ def plan_multi_day_trip(
     kept, ticket_used, ticket_budget = _select_within_budget(
         enriched_pool, days, day_cap, max_budget, breakfast_pool, food_pool, hotel_pool,
         people=people, transport_mode=transport_mode, include_hotel=include_hotel_in_budget,
-        mount_meals=mount_meals,
+        mount_meals=mount_meals, day_constraints=day_constraints,
     )
     if not kept:
         kept = enriched_pool[: max(days, 1)]
         ticket_used = sum(_ticket_price(p) for p in kept)
-    days = max(1, min(days, len(kept)))
+    days = days if day_constraints or origin or destination else max(1, min(days, len(kept)))
 
     # 3. 距离矩阵与聚类分天
     min_keep = max(days, 1)
@@ -357,9 +432,14 @@ def plan_multi_day_trip(
             ordered.append([selected[i] for i in solve_day_tsp(cluster, penalty_matrix)])
         ordered = [d for d in ordered if d]
         ordered.sort(key=lambda nodes: (nodes[0].get("riverBank", ""), nodes[0]["lng"]))
+        omitted = []
+        if day_constraints or origin or destination:
+            ordered, omitted = _constrain_days(ordered, days, day_constraints, origin, destination,
+                                               transport_mode, max_daily_visit_min)
 
         meals_est = _estimate_fixed_cost(len(ordered), breakfast_pool, food_pool, None,
-                                         people=people, transport_mode=transport_mode, mount_meals=mount_meals)
+                                         people=people, transport_mode=transport_mode, mount_meals=mount_meals,
+                                         day_constraints=day_constraints)
         hotel_pick = _pick_hotel(
             hotel_pool,
             ordered,
@@ -383,8 +463,9 @@ def plan_multi_day_trip(
             "days": mounted,
             "ordered_days": ordered,
             "hotel": hotel_pick,
+            "omitted": omitted,
             "cost": _trip_cost(mounted, transport_mode=transport_mode, people=people,
-                               include_hotel=include_hotel_in_budget),
+                               include_hotel=include_hotel_in_budget, day_constraints=day_constraints),
         }
 
     # 4. 预算修复循环：超标则淘汰「分数低且开销高」的景点，直到达标或只剩每天一个点
@@ -408,6 +489,8 @@ def plan_multi_day_trip(
 
     with_extras = built["days"]
     ordered_days = built["ordered_days"]
+    scheduled_names = {node["name"] for day in ordered_days for node in day}
+    kept = [node for node in kept if node["name"] in scheduled_names]
     hotel = built["hotel"]
     cost = built["cost"]
 
@@ -421,7 +504,7 @@ def plan_multi_day_trip(
 
     fixed = _estimate_fixed_cost(len(ordered_days), breakfast_pool, food_pool, hotel,
                                  people=people, transport_mode=transport_mode, mount_meals=mount_meals,
-                                 include_hotel=include_hotel_in_budget)
+                                 include_hotel=include_hotel_in_budget, day_constraints=day_constraints)
     estimated_total = cost["total"]
     over = round(max(0.0, estimated_total - float(max_budget)), 2)
 
@@ -447,6 +530,8 @@ def plan_multi_day_trip(
                 else f"已知费用超预算约 {over:.2f} 元。可减少收费景点、调整出行方式或提高预算。"
             ),
             "hotel": (hotel or {}).get("name", ""),
+            "unscheduledPlaces": [{"name": n["name"], "reason": "到达、返程或每日可用时段内无法安排"}
+                                  for n in built["omitted"]],
             "mealNodeCount": cost["mealNodeCount"],
         },
     }
@@ -559,12 +644,13 @@ def _select_within_budget(
     hotels: List[Dict[str, Any]],
     *, people: int = 1, transport_mode: str = "transit", include_hotel: bool = True,
     mount_meals: bool = True,
+    day_constraints: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict[str, Any]], float, float]:
     """预算与配额双重裁剪：先按天数×每日配额截断，再按「预算-刚性开销」保留门票可承受的点."""
     quota = max(days * day_cap, days)
     fixed = _estimate_fixed_cost(days, breakfasts, foods, _pick_hotel(hotels, [], days),
                                  people=people, transport_mode=transport_mode, include_hotel=include_hotel,
-                                 mount_meals=mount_meals)
+                                 mount_meals=mount_meals, day_constraints=day_constraints)
     ticket_budget = max(float(max_budget) - fixed["mealTotal"] - fixed["hotelTotal"]
                         - fixed["transportTotal"], 0.0)
 
@@ -628,6 +714,7 @@ def _estimate_fixed_cost(
     hotel: Optional[Dict[str, Any]],
     *, people: int = 1, transport_mode: str = "transit", include_hotel: bool = True,
     mount_meals: bool = True,
+    day_constraints: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, float]:
     """门票之外的刚性开销估算：每天两餐 + 住宿(按夜) + 市内交通."""
     breakfast_unit = _median([_node_cost(b) for b in breakfasts], DEFAULT_BREAKFAST_COST)
@@ -635,13 +722,15 @@ def _estimate_fixed_cost(
     meal_per_day = (breakfast_unit + lunch_unit) * people if mount_meals else 0
     hotel_unit = _node_cost(hotel) if hotel else DEFAULT_HOTEL_COST
     nights = max(days - 1, 0)
+    modes = {c["dayIndex"]: c.get("transportMode") or transport_mode for c in day_constraints or []}
     return {
         "mealPerDay": round(meal_per_day, 2),
         "mealTotal": round(meal_per_day * days, 2),
         "hotelPerNight": round(hotel_unit, 2),
         "hotelNights": nights,
         "hotelTotal": round(hotel_unit * nights * math.ceil(people / 2), 2) if include_hotel else 0,
-        "transportTotal": _estimated_daily_transport(transport_mode, days, people),
+        "transportTotal": round(sum(_estimated_daily_transport(modes.get(i, transport_mode), 1, people)
+                                    for i in range(1, days + 1)), 2),
     }
 
 
@@ -656,12 +745,14 @@ def _trip_cost(
     days: List[List[Dict[str, Any]]],
     road_factor: float = 1.35,
     *, transport_mode: str = "transit", people: int = 1, include_hotel: bool = True,
+    day_constraints: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """按与组装层一致的口径核算行程成本：门票 + 餐饮 + 住宿 + 市内交通."""
     breakdown = {"scenic": 0.0, "food": 0.0, "hotel": 0.0, "transport": 0.0}
     meal_nodes = 0
     charged_hotels = set()
-    for day in days:
+    day_modes = {c["dayIndex"]: c.get("transportMode") or transport_mode for c in day_constraints or []}
+    for day_index, day in enumerate(days, 1):
         for idx, node in enumerate(day):
             kind = _kind(node)
             ticket = _ticket_price(node)
@@ -683,7 +774,7 @@ def _trip_cost(
                     float(nxt["lng"]), float(nxt["lat"]),
                 ) * road_factor
                 breakdown["transport"] += estimate_transport_cost(
-                    transport_mode, dist * 1000, people
+                    day_modes.get(day_index, transport_mode), dist * 1000, people
                 )["estimatedCost"]
     return {
         "breakdown": {k: round(v, 2) for k, v in breakdown.items()},

@@ -11,9 +11,15 @@ def _budget_lines(trip_data: Dict[str, Any]) -> list[tuple[str, Any]]:
     labels = {"scenic": "游览（门票与点位参考消费）", "food": "餐饮", "hotel": "住宿", "transport": "交通"}
     rows = [("预算上限(元)", budget.get("totalBudget", "")),
             ("存档估算总额(元)", budget.get("estimatedTotalCost", ""))]
+    legacy = budget.get("legacyBudgetOrigin")
+    if budget.get("people") is not None and not (legacy or {}).get("peopleUnknown"):
+        rows.append(("出行人数", budget["people"]))
+    if budget.get("budgetBasis") == "per_person" and budget.get("perPersonBudget") is not None:
+        rows.extend([("预算口径", "按人均预算"), ("人均预算(元)", budget["perPersonBudget"])])
+    elif budget.get("budgetBasis") == "total":
+        rows.append(("预算口径", "按总预算"))
     rows.extend((f"{label}已知分项(元)", budget.get("breakdown", {}).get(key, ""))
                 for key, label in labels.items())
-    legacy = budget.get("legacyBudgetOrigin")
     if legacy:
         rows.extend([
             ("原存档总额(元)", legacy["recordedTotal"]),
@@ -44,6 +50,8 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
     ]
     ws.append(headers)
     ws.freeze_panes = "A2"
+    lodgings = []
+    references = []
 
     header_fill = PatternFill(start_color="E6F7FF", end_color="E6F7FF", fill_type="solid")
     header_font = Font(bold=True, color="003A8C")
@@ -62,6 +70,14 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
                        route["estimatedCost"] if route.get("estimatedCost") is not None else "待核实",
                        route.get("costNote", ""), day.get("date") or ""])
         for node in day.get("nodes", []):
+            if str(node.get("nodeType", "")).upper() == "TRANSIT":
+                references.append([day_idx, node.get("name", ""), node.get("guideText", "")])
+                continue
+            if str(node.get("nodeType", "")).upper() == "HOTEL":
+                lodgings.append([day_idx, day.get("date") or "", node.get("name", ""), node.get("address", ""),
+                                 node.get("estimatedCost") if node.get("estimatedCost") is not None else "待核实",
+                                 node.get("navUri", "")])
+                continue
             nxt = node.get("nextRoute") or {}
             ws.append([
                 f"Day {day_idx}",
@@ -70,6 +86,7 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
                 node.get("nodeType", "SCENIC"),
                 node.get("name", ""),
                 node.get("zoneCode", ""),
+                "无门票项" if node.get("nodeType") == "DESTINATION" else
                 node.get("ticketPrice") if node.get("ticketPrice") is not None else "待核实",
                 node.get("visitDurationMin", 90),
                 node.get("estimatedCost") if node.get("estimatedCost") is not None else "待核实",
@@ -88,6 +105,16 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
     wb.create_sheet("预算与费用来源")
     for label, value in _budget_lines(trip_data):
         wb["预算与费用来源"].append([label, value])
+    if lodgings:
+        lodging_sheet = wb.create_sheet("住宿安排")
+        lodging_sheet.append(["晚次", "日期", "酒店", "地址", "参考房价(元/间夜)", "地图导航"])
+        for entry in lodgings:
+            lodging_sheet.append(entry)
+    if references:
+        reference_sheet = wb.create_sheet("交通参考站")
+        reference_sheet.append(["日次", "站点", "备注"])
+        for entry in references:
+            reference_sheet.append(entry)
 
     buf = BytesIO()
     wb.save(buf)
@@ -106,6 +133,10 @@ def _route_text(route: Dict[str, Any]) -> str:
     modes = {"transit": "公交/地铁", "driving": "驾车/打车", "walking": "步行"}
     transit = route.get("transit") or {}
     line = transit.get("lineSummary") or "、".join(transit.get("lineNames") or [])
+    rides = [f"{ride['board']}上车 → {ride.get('line', '')} → {ride['alight']}下车"
+             for ride in transit.get("rides", []) if isinstance(ride, dict) and ride.get("board") and ride.get("alight")]
+    if rides:
+        line = "；换乘：".join(rides)
     cost = "待核实" if route.get("estimatedCost") is None else f"{route['estimatedCost']}元"
     duration = f"{route['durationMin']}分钟" if route.get("durationMin") is not None else "耗时待确认"
     source = "估算" if route.get("source") in {"estimate", "fallback"} else "高德算路" if route.get("source") == "amap" else "已记录"
@@ -135,14 +166,19 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
 
     for day in trip_data.get("days", []):
         lines.append(f"\n--- Day {day.get('dayIndex')} {day.get('date') or ''} ({day.get('zoneSummary', '')}) ---")
+        if day.get("transportMode"):
+            lines.append("当天交通：" + {"walking": "步行", "driving": "驾车/打车", "transit": "公交/地铁"}[day["transportMode"]])
         origin = (trip_data.get("parsedIntent") or {}).get("origin") if day.get("dayIndex") == 1 else None
         if origin:
             lines.append(f"起点：{origin.get('name', '出发点')}，{origin.get('departureTime', '')}出发；" +
                          _route_text(day.get("originRoute") or {}))
         for node in day.get("nodes", []):
+            if str(node.get("nodeType", "")).upper() in {"HOTEL", "TRANSIT"}:
+                continue
             lines.append(
                 f"{node.get('sortOrder')}. [{node.get('startTime')}] {node.get('name')} "
-                f"| 门票: {_ticket_text(node)} | 时长: {node.get('visitDurationMin', 90)}分钟"
+                + ("| 返程终点" if node.get("nodeType") == "DESTINATION" else
+                   f"| 门票: {_ticket_text(node)} | 时长: {node.get('visitDurationMin', 90)}分钟")
             )
             if node.get("guideText"):
                 lines.append(f"   攻略建议：{node['guideText']}")
@@ -150,6 +186,21 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
                 lines.append(f"   高德直连：{node['navUri']}")
             if node.get("nextRoute"):
                 lines.append("   前往下一站：" + _route_text(node["nextRoute"]))
+
+    lodgings = [(day, node) for day in trip_data.get("days", []) for node in day.get("nodes", [])
+                if str(node.get("nodeType", "")).upper() == "HOTEL"]
+    if lodgings:
+        lines.append("\n【住宿安排】")
+        for day, node in lodgings:
+            cost = node.get("estimatedCost")
+            price = f"参考 {cost} 元/间夜" if cost is not None else "房价待核实"
+            lines.append(f"第 {day.get('dayIndex')} 晚 {day.get('date') or ''} · {node.get('name')} · {price}")
+    references = [(day, node) for day in trip_data.get("days", []) for node in day.get("nodes", [])
+                  if str(node.get("nodeType", "")).upper() == "TRANSIT"]
+    if references:
+        lines.append("\n【交通参考站】")
+        for day, node in references:
+            lines.append(f"第 {day.get('dayIndex')} 天 · {node.get('name')} · {node.get('guideText', '')}")
 
     buf = BytesIO("\n".join(lines).encode("utf-8"))
     buf.seek(0)

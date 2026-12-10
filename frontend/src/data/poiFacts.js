@@ -2,6 +2,7 @@ export function ticketLabel(node, facts = node?.poiFacts) {
   const nodeType = String(node?.nodeType || '').toUpperCase()
   if (nodeType === 'ORIGIN') return '出发点'
   if (nodeType === 'TRANSIT') return '交通站'
+  if (nodeType === 'DESTINATION') return '返程终点'
   if (nodeType === 'CUSTOM') return node?.estimatedCost > 0 ? `约 ¥${node.estimatedCost}` : '无门票项'
   const ticket = facts?.ticket
   if (ticket?.status === 'not_applicable' || ['FOOD', 'BREAKFAST', 'HOTEL'].includes(nodeType)) return '无门票项'

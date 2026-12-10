@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.agent_service.intent_service import StartLocation
+from app.agent_service.intent_service import StartLocation, TripDestination, DayConstraint
 
 
 class FirstStop(BaseModel):
@@ -39,6 +39,8 @@ class PlanningContext(BaseModel):
     people: int = Field(ge=1, le=30)
     firstStop: FirstStop | None = None
     originRoute: OriginRoute | None = None
+    destination: TripDestination | None = None
+    dayConstraints: list[DayConstraint] = Field(default_factory=list)
 
 
 def read_context(metrics: dict[str, Any]) -> PlanningContext | None:

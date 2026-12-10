@@ -1,6 +1,7 @@
 """高德 Web 服务 API 异步代理客户端（含令牌桶限流与二级 LRU 缓存，成员 A 负责）."""
 
 import asyncio
+import re
 import time
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
@@ -176,6 +177,7 @@ def parse_route_response(data: Optional[Dict[str, Any]], mode: str) -> Optional[
         best = min(transits, key=lambda t: _to_int(t.get("duration"), 10**9))
         points: List[str] = []
         line_names: List[str] = []
+        rides = []
         segments = best.get("segments") or []
         for segment in segments:
             if not isinstance(segment, dict):
@@ -186,6 +188,21 @@ def parse_route_response(data: Optional[Dict[str, Any]], mode: str) -> Optional[
             bus = segment.get("bus")
             if isinstance(bus, dict):
                 _collect_bus_points(bus, points)
+                lines = bus.get("buslines") or []
+                line = next((entry for entry in lines if isinstance(entry, dict)), None)
+                if line:
+                    boarding = line.get("departure_stop") or {}
+                    alighting = line.get("arrival_stop") or {}
+                    name = _as_text(line.get("name"))
+                    direction_parts = re.match(r"^(.*?)\s*[（(]([^()（）]+?)(?:--+|→|至)([^()（）]+)[）)]$", name)
+                    rides.append({
+                        "line": direction_parts[1] if direction_parts else name,
+                        "board": str(boarding.get("name") or "") if isinstance(boarding, dict) else "",
+                        "alight": str(alighting.get("name") or "") if isinstance(alighting, dict) else "",
+                        "direction": direction_parts[3].strip() if direction_parts else _as_text(line.get("direction")),
+                        "boardLocation": _as_text(boarding.get("location")) if isinstance(boarding, dict) else "",
+                        "alightLocation": _as_text(alighting.get("location")) if isinstance(alighting, dict) else "",
+                    })
             railway = segment.get("railway")
             if isinstance(railway, dict):
                 _collect_railway_points(railway, points)
@@ -207,6 +224,7 @@ def parse_route_response(data: Optional[Dict[str, Any]], mode: str) -> Optional[
                 "walkingDistanceMeters": _to_int(best.get("walking_distance")),
                 "segmentCount": len(segments),
                 "lineNames": line_names,
+                "rides": rides,
                 "lineSummary": " → ".join(line_names) or "步行",
                 "alternativeCount": len(transits),
             },
