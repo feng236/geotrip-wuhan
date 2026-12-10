@@ -1,8 +1,8 @@
 <template>
-  <div class="add-place-popover px-card px-scroll" role="dialog" aria-label="加入用户点位与交通站点">
+  <div class="add-place-popover px-card px-scroll" role="dialog" aria-label="添加地点或车站">
     <div class="pop-header">
       <div class="pop-title">
-        <strong>+ 加入点位到 Day {{ activeDayIndex }}</strong>
+        <strong>添加到第 {{ activeDayIndex }} 天</strong>
       </div>
       <div class="pop-header-actions">
         <div class="pos-toggle" role="group" aria-label="插入位置切换">
@@ -11,7 +11,7 @@
             class="pos-btn"
             :class="{ active: insertPos === 'start' }"
             @click="insertPos = 'start'"
-          >设为起点</button>
+          >加为首站</button>
           <button
             type="button"
             class="pos-btn"
@@ -23,31 +23,28 @@
       </div>
     </div>
 
-    <div class="pop-tabs" role="tablist">
+    <div class="pop-tabs" role="group" aria-label="添加地点的方式">
       <button
         type="button"
-        role="tab"
-        :aria-selected="activeTab === 'hub'"
+        :aria-pressed="activeTab === 'hub'"
         class="pop-tab-btn"
         :class="{ active: activeTab === 'hub' }"
         @click="activeTab = 'hub'"
-      >🚇 武汉交通枢纽</button>
+      >快速选车站</button>
       <button
         type="button"
-        role="tab"
-        :aria-selected="activeTab === 'pick'"
+        :aria-pressed="activeTab === 'pick'"
         class="pop-tab-btn"
         :class="{ active: activeTab === 'pick' }"
         @click="activeTab = 'pick'"
-      >📌 我的位置 / 选点</button>
+      >定位或地图选点</button>
       <button
         type="button"
-        role="tab"
-        :aria-selected="activeTab === 'search'"
+        :aria-pressed="activeTab === 'search'"
         class="pop-tab-btn"
         :class="{ active: activeTab === 'search' }"
         @click="activeTab = 'search'"
-      >🔍 搜索地点</button>
+      >搜索地点</button>
     </div>
 
     <!-- Tab 1: 武汉交通枢纽 -->
@@ -63,7 +60,7 @@
         >{{ cat.label }}</button>
       </div>
       <p class="pop-hint">
-        点击任意车站或码头，将按「{{ insertPos === 'start' ? '设为当天第 1 站' : '加到当天末尾' }}」插入日程（离线可用）
+        选择车站或码头，{{ insertPos === 'start' ? '加为当天第一站' : '加到当天最后一站之后' }}。离线也能使用。
       </p>
       <div class="hub-grid">
         <button
@@ -78,7 +75,7 @@
             <span class="hub-tag">{{ hub.hubTag }}</span>
           </div>
           <div class="hub-lines">{{ hub.lines }}</div>
-          <div class="hub-add-cta">{{ insertPos === 'start' ? '+ 设为起点' : '+ 加到末尾' }}</div>
+          <div class="hub-add-cta">{{ insertPos === 'start' ? '+ 加为首站' : '+ 加到末尾' }}</div>
         </button>
       </div>
     </div>
@@ -104,7 +101,7 @@
       </div>
 
       <p class="pop-hint">
-        无论高德在线地图还是内置行程图，均支持点击任意武汉位置落点；落点后可设为起点或交通衔接站。
+        两种地图都可以选点。选好后确认地点名称和类型，再加入当天行程。
       </p>
 
       <div v-if="locateError" class="pick-alert">
@@ -115,7 +112,7 @@
       <div v-if="mapStore.pendingPick" class="pending-pick-card">
         <div class="pending-pick-head">
           <strong>当前已选位置</strong>
-          <span class="coord-badge px-mono">
+          <span class="coord-badge">
             {{ mapStore.pendingPick.lng.toFixed(5) }}, {{ mapStore.pendingPick.lat.toFixed(5) }}
           </span>
         </div>
@@ -551,7 +548,7 @@ function addSearchedItem(item, position) {
   border: 0;
   background: transparent;
   padding: 3px 9px;
-  font-size: 12px;
+  font-size: var(--text-detail);
   font-weight: 700;
   color: var(--muted);
   cursor: pointer;
@@ -568,7 +565,7 @@ function addSearchedItem(item, position) {
   background: var(--bg);
   color: var(--ink);
   padding: 3px 10px;
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   font-weight: 700;
   cursor: pointer;
 }
@@ -584,7 +581,7 @@ function addSearchedItem(item, position) {
   border-radius: 10px;
   background: #F4F9FF;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   font-weight: 800;
   padding: 6px 6px;
   cursor: pointer;
@@ -604,7 +601,7 @@ function addSearchedItem(item, position) {
 
 .pop-hint {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   line-height: 1.45;
   color: var(--muted);
 }
@@ -620,7 +617,7 @@ function addSearchedItem(item, position) {
   border-radius: 9999px;
   background: #FFFFFF;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-detail);
   font-weight: 700;
   padding: 2px 10px;
   cursor: pointer;
@@ -667,7 +664,7 @@ function addSearchedItem(item, position) {
 }
 
 .hub-name {
-  font-size: 13px;
+  font-size: var(--text-detail);
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -676,7 +673,7 @@ function addSearchedItem(item, position) {
 
 .hub-tag {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--text-detail);
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 9999px;
@@ -686,7 +683,7 @@ function addSearchedItem(item, position) {
 }
 
 .hub-lines {
-  font-size: 11.5px;
+  font-size: var(--text-detail);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -694,7 +691,7 @@ function addSearchedItem(item, position) {
 }
 
 .hub-add-cta {
-  font-size: 11.5px;
+  font-size: var(--text-detail);
   font-weight: 800;
   color: #0284C7;
 }
@@ -707,7 +704,7 @@ function addSearchedItem(item, position) {
 
 .pick-trigger-btn {
   padding: 6px 13px;
-  font-size: 13px;
+  font-size: var(--text-detail);
   border-width: 2px;
 }
 
@@ -717,7 +714,7 @@ function addSearchedItem(item, position) {
   background: #FFF1EC;
   border: 1.5px solid #D45B47;
   color: #B43222;
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   line-height: 1.45;
   font-weight: 600;
 }
@@ -737,11 +734,11 @@ function addSearchedItem(item, position) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: var(--text-detail);
 }
 
 .coord-badge {
-  font-size: 11px;
+  font-size: var(--text-detail);
   padding: 2px 7px;
   border-radius: 9999px;
   background: #FFFFFF;
@@ -758,7 +755,7 @@ function addSearchedItem(item, position) {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--text-detail);
   font-weight: 700;
   color: var(--ink);
 }
@@ -778,7 +775,7 @@ function addSearchedItem(item, position) {
   background: #FFFFFF;
   color: var(--ink);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--text-detail);
 }
 
 .pending-pick-footer {
@@ -795,12 +792,12 @@ function addSearchedItem(item, position) {
 
 .small-btn {
   padding: 4px 11px;
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   border-width: 2px;
 }
 
 .manual-coord-box {
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   color: var(--muted);
 }
 
@@ -822,7 +819,7 @@ function addSearchedItem(item, position) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 11.5px;
+  font-size: var(--text-detail);
   font-weight: 700;
 }
 
@@ -845,7 +842,7 @@ function addSearchedItem(item, position) {
   border-radius: 8px;
   background: #FFFBE6;
   border: 1px solid #D99B26;
-  font-size: 12px;
+  font-size: var(--text-detail);
   color: #7A4B00;
 }
 
@@ -883,7 +880,7 @@ function addSearchedItem(item, position) {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--text-detail);
 }
 
 .search-item-title strong {
@@ -894,7 +891,7 @@ function addSearchedItem(item, position) {
 
 .type-mini-badge {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--text-detail);
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 9999px;
@@ -902,7 +899,7 @@ function addSearchedItem(item, position) {
 }
 
 .search-item-addr {
-  font-size: 12px;
+  font-size: var(--text-detail);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -921,7 +918,7 @@ function addSearchedItem(item, position) {
   border-radius: 9999px;
   background: var(--sun);
   color: var(--ink);
-  font-size: 11.5px;
+  font-size: var(--text-detail);
   font-weight: 800;
   padding: 3px 8px;
   cursor: pointer;

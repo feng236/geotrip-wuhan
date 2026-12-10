@@ -3,7 +3,7 @@
     <!-- 顶部 Ren Halloway 风格导航条 -->
     <header class="top-bar">
       <div class="brand-cluster">
-        <NavigatePill label="navigate" :items="navItems" compact @select="onNavAction" />
+        <NavigatePill label="菜单" :items="navItems" compact @select="onNavAction" />
 
         <div class="brand-title">
           <strong>智迹·武汉</strong>
@@ -27,7 +27,7 @@
             v-else
             type="button"
             class="trip-title-btn"
-            title="点击修改行程标题"
+            :title="tripStore.currentTrip.title || '点击修改行程标题'"
             @click="startEditTitle"
           >
             <span class="trip-title-txt">{{ tripStore.currentTrip.title || '智迹·武汉定制行程' }}</span>
@@ -35,12 +35,6 @@
           </button>
         </div>
 
-        <span
-          v-if="tripStore.currentTrip.optimizationMetrics?.distanceReductionPct > 0"
-          class="metric-pill"
-        >
-          里程优化 -{{ tripStore.currentTrip.optimizationMetrics.distanceReductionPct }}%
-        </span>
       </div>
 
       <div class="actions-cluster">
@@ -82,21 +76,20 @@
           {{ saving ? '保存中...' : (tripStore.isDirty ? '保存行程 *' : '保存行程') }}
         </button>
 
-        <span class="user-chip px-mono">{{ authStore.username }}</span>
+        <span class="user-chip">{{ authStore.username }}</span>
       </div>
     </header>
 
     <!-- 左控右图工作台主体 -->
     <main class="main-split">
-      <aside class="left-panel">
+      <aside class="left-panel" :class="{ 'is-planning': activeTab === 'ai' }">
         <!-- 左侧正上方双核心功能卡片切换栏 -->
-        <div class="left-mode-switcher" role="tablist" aria-label="核心功能切换">
+        <nav class="left-mode-switcher" aria-label="工作台视图">
           <button
             type="button"
-            role="tab"
-            :aria-selected="activeTab === 'schedule'"
+            :aria-pressed="activeTab !== 'ai'"
             class="mode-feature-card"
-            :class="{ 'is-active is-sky': activeTab === 'schedule' }"
+            :class="{ 'is-active is-sky': activeTab !== 'ai' }"
             @click="activeTab = 'schedule'"
           >
             <span class="mode-icon-box" aria-hidden="true">
@@ -108,15 +101,14 @@
               </svg>
             </span>
             <span class="mode-card-text">
-              <strong>每日日程</strong>
+              <strong>查看行程</strong>
               <small>{{ tripStore.currentTrip.days?.length || 0 }} 天 · {{ totalStopsCount }} 站</small>
             </span>
           </button>
 
           <button
             type="button"
-            role="tab"
-            :aria-selected="activeTab === 'ai'"
+            :aria-pressed="activeTab === 'ai'"
             class="mode-feature-card"
             :class="{ 'is-active is-orange': activeTab === 'ai' }"
             @click="activeTab = 'ai'"
@@ -128,20 +120,58 @@
               </svg>
             </span>
             <span class="mode-card-text">
-              <strong>AI 与小红书</strong>
-              <small>智能生成 · 游记成图</small>
+              <strong>规划行程</strong>
+              <small>描述需求或粘贴游记</small>
             </span>
           </button>
-        </div>
+        </nav>
+
+        <nav v-if="activeTab !== 'ai'" class="trip-sections" aria-label="行程内容">
+          <button v-for="section in tripSections" :key="section.key" type="button"
+            :aria-pressed="activeTab === section.key" @click="activeTab = section.key">{{ section.label }}</button>
+        </nav>
 
         <div class="left-panel-body">
           <TripSchedulePanel v-show="activeTab === 'schedule'" />
-          <AiPlannerPanel v-show="activeTab === 'ai'" @generated="activeTab = 'schedule'" />
+          <AiPlannerPanel v-show="activeTab === 'ai'" :confirm-replace="() => confirmDiscardEdits(true)" @generated="showGeneratedSchedule" @pick-origin="showMapForPick" />
+          <section v-if="activeTab === 'lodging'" class="lodging-view px-card-sm px-scroll">
+            <header class="section-toolbar"><h2>住宿安排</h2><button type="button" class="section-back" @click="returnToSchedule">← 返回日程</button></header>
+            <p>按晚查看酒店。住宿不占用游览时间；房价以实际预订为准。</p>
+            <p v-if="!tripStore.currentTrip.days?.some(day => day.lodgings?.length)">还没有住宿。从地图上的景点详情打开周边酒店，再选择「加入住宿」。</p>
+            <template v-for="day in tripStore.currentTrip.days" :key="day.dayIndex">
+              <section v-if="day.lodgings?.length" :id="`lodging-night-${day.dayIndex}`" tabindex="-1" class="lodging-night">
+                <h3>第 {{ day.dayIndex }} 晚 <small>{{ day.date || '' }}</small></h3>
+                <article v-for="(hotel, index) in day.lodgings" :key="hotel.poiId || hotel.name">
+                  <strong>{{ hotel.name }}</strong>
+                  <p>{{ hotel.address || '地址待确认' }} · {{ hotel.estimatedCost == null ? '房价待核实' : `参考 ¥${hotel.estimatedCost}／间夜` }}</p>
+                  <a v-if="hotel.navUri" :href="hotel.navUri" target="_blank" rel="noopener">地图导航</a>
+                  <a v-for="link in hotel.bookingLinks" :key="link.url" :href="link.url" target="_blank" rel="noopener">{{ link.platform }}</a>
+                  <button type="button" @click="tripStore.removeLodging(day.dayIndex, index)">移除住宿</button>
+                </article>
+              </section>
+            </template>
+          </section>
+          <section v-if="activeTab === 'meals'" class="lodging-view px-card-sm px-scroll">
+            <header class="section-toolbar"><h2>餐饮安排</h2><button type="button" class="section-back" @click="returnToSchedule">← 返回日程</button></header>
+            <p>餐厅是用餐安排，不是景点。到店时间也会显示在当天日程。</p>
+            <p v-if="!tripStore.currentTrip.days?.some(day => mealsForDay(day).length)">还没有加入餐厅。从景点详情的周边美食选择一家店即可加入。</p>
+            <template v-for="day in tripStore.currentTrip.days" :key="day.dayIndex">
+              <section v-if="mealsForDay(day).length" class="lodging-night">
+                <h3>第 {{ day.dayIndex }} 天 <small>{{ day.date || '' }}</small></h3>
+                <article v-for="meal in mealsForDay(day)" :key="meal.sortOrder">
+                  <strong>{{ meal.startTime }} · {{ meal.name }}</strong>
+                  <p>{{ meal.specialtyDishes || meal.address || '暂无餐厅详情' }}</p>
+                  <span>{{ meal.estimatedCost == null ? '餐费待核实' : `参考 ¥${meal.estimatedCost}／人` }}</span>
+                  <a v-if="meal.navUri" :href="meal.navUri" target="_blank" rel="noopener">地图导航</a>
+                </article>
+              </section>
+            </template>
+          </section>
         </div>
       </aside>
 
-      <section class="right-map">
-        <MapStage />
+      <section ref="mapRegion" class="right-map" aria-label="行程地图">
+        <MapStage @show-lodging="showLodging" />
       </section>
     </main>
 
@@ -181,6 +211,35 @@ const authStore = useAuthStore()
 
 // 进入主工作台默认直接展示每日日程
 const activeTab = ref('schedule')
+const tripSections = [{ key: 'schedule', label: '日程' }, { key: 'lodging', label: '住宿' }, { key: 'meals', label: '餐饮' }]
+async function returnToSchedule() {
+  activeTab.value = 'schedule'
+  await nextTick()
+  const button = document.querySelector('.trip-sections button')
+  button?.scrollIntoView({ block: 'nearest' })
+  button?.focus({ preventScroll: true })
+}
+async function showLodging(dayIndex) {
+  activeTab.value = 'lodging'
+  await nextTick()
+  const night = document.getElementById(`lodging-night-${dayIndex}`)
+  night?.scrollIntoView({ block: 'nearest' })
+  night?.focus({ preventScroll: true })
+}
+const mealsForDay = (day) => (day.nodes || []).filter(node => ['FOOD', 'BREAKFAST'].includes(node.nodeType))
+const mapRegion = ref(null)
+function showMapForPick() {
+  if (window.matchMedia('(max-width: 960px)').matches) {
+    mapRegion.value?.scrollIntoView({ block: 'start' })
+  }
+}
+async function showGeneratedSchedule() {
+  activeTab.value = 'schedule'
+  if (window.matchMedia('(max-width: 960px)').matches) {
+    await nextTick()
+    window.scrollTo({ top: 0 })
+  }
+}
 const saving = ref(false)
 const deleting = ref(false)
 const editingTitle = ref(false)
@@ -216,11 +275,14 @@ const saveStateText = computed(() => {
   return '未保存行程'
 })
 
-async function confirmDiscardEdits() {
+async function confirmDiscardEdits(replaceAfterSuccess = false) {
   if (!tripStore.isDirty) return true
   try {
-    await ElMessageBox.confirm('当前修改尚未保存。继续后将保留原存档，放弃这次修改。', '放弃未保存修改？', {
-      confirmButtonText: '放弃修改', cancelButtonText: '继续编辑', type: 'warning',
+    const message = replaceAfterSuccess
+      ? '新行程生成后会替换当前未保存的内容。如果没有生成，现有行程不会改动。'
+      : '当前修改尚未保存。继续后将保留原存档，放弃这次修改。'
+    await ElMessageBox.confirm(message, replaceAfterSuccess ? '生成新行程？' : '放弃未保存修改？', {
+      confirmButtonText: replaceAfterSuccess ? '继续生成' : '放弃修改', cancelButtonText: '继续编辑', type: 'warning',
     })
     return true
   } catch {
@@ -518,7 +580,7 @@ function downloadLocalFile() {
 }
 
 .edit-icon {
-  font-size: 13px;
+  font-size: var(--text-detail);
   color: var(--muted);
   flex-shrink: 0;
 }
@@ -535,16 +597,6 @@ function downloadLocalFile() {
   background: #FFFBE6;
 }
 
-.metric-pill {
-  font-size: 13px;
-  font-weight: 700;
-  padding: 5px 12px;
-  border-radius: 9999px;
-  border: 2px solid var(--ink);
-  background: #ECFAF3;
-  color: #166534;
-}
-
 .actions-cluster {
   display: flex;
   flex-wrap: wrap;
@@ -558,7 +610,7 @@ function downloadLocalFile() {
   border-radius: 10px;
   color: var(--muted);
   background: #fff;
-  font-size: 13px;
+  font-size: var(--text-detail);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -569,7 +621,7 @@ function downloadLocalFile() {
   border: 2px solid var(--ink);
   border-radius: 9999px;
   padding: 6px 12px;
-  font-size: 13.5px;
+  font-size: var(--text-detail);
   font-weight: 700;
   color: var(--ink);
   background: #FFFFFF;
@@ -579,12 +631,12 @@ function downloadLocalFile() {
 .save-btn,
 .delete-btn {
   padding: 6px 14px;
-  font-size: 13.5px;
+  font-size: var(--text-detail);
   border-width: 2.5px;
 }
 
 .user-chip {
-  font-size: 12px;
+  font-size: var(--text-detail);
   padding: 5px 11px;
   border: 2px solid var(--ink);
   border-radius: 9999px;
@@ -600,8 +652,8 @@ function downloadLocalFile() {
 }
 
 .left-panel {
-  width: clamp(500px, 39vw, 600px);
-  max-width: 49vw;
+  width: clamp(500px, 49vw, 820px);
+  max-width: 53%;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -611,8 +663,8 @@ function downloadLocalFile() {
 
 .left-mode-switcher {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -621,34 +673,34 @@ function downloadLocalFile() {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border: 2.5px solid var(--ink);
+  border: 1px solid #b4c6d8;
   border-radius: 16px;
   background: #FFFFFF;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
-  box-shadow: 2px 2px 0 rgba(16, 34, 63, 0.2);
+  box-shadow: none;
   transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
 .mode-feature-card:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--ink);
+  border-color: #6b8aa7;
 }
 
 .mode-feature-card.is-active {
-  transform: translate(-2px, -2px);
-  box-shadow: 4px 4px 0 var(--ink);
+  border-color: #477b9b;
+  box-shadow: 0 3px 10px #19394d16;
 }
 
 .mode-feature-card.is-active.is-sky {
-  background: var(--sky);
-  color: #FFFFFF;
+  background: #D8EAFF;
+  color: var(--ink);
 }
 
 .mode-feature-card.is-active.is-orange {
-  background: var(--accent);
+  background: #fff2dc;
   color: #0B1830;
+  border-color: #be8950;
 }
 
 .mode-icon-box {
@@ -672,16 +724,14 @@ function downloadLocalFile() {
 }
 
 .mode-card-text strong {
-  font-size: 16px;
+  font-size: 1.125rem;
   line-height: 1.2;
 }
 
 .mode-card-text small {
-  font-size: 12.5px;
-  opacity: 0.85;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--text-detail);
+  color: #273D5B;
+  line-height: 1.35;
 }
 
 .left-panel-body {
@@ -690,6 +740,18 @@ function downloadLocalFile() {
   display: flex;
   flex-direction: column;
 }
+.lodging-view { padding: 20px; overflow: auto; background: #fff; }
+.lodging-view h2, .lodging-view h3 { margin: 0 0 8px; }
+.section-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.section-toolbar h2 { margin: 0; }
+.section-back { border: 1px solid #adc3d6; border-radius: 8px; background: #f4f8fc; color: #214566; padding: 7px 12px; font-size: var(--text-detail); font-weight: 700; cursor: pointer; }
+.trip-sections { display: flex; border-bottom: 1px solid #bdccd9; gap: 12px; }
+.trip-sections button { min-height: 44px; flex: 1; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-size: var(--text-body); cursor: pointer; }
+.trip-sections button[aria-pressed="true"] { border-color: #295f84; color: var(--ink); font-weight: 700; }
+.lodging-view p { margin: 6px 0; color: var(--muted); }
+.lodging-night { border-top: 1px solid #ced9e5; margin-top: 18px; padding-top: 12px; }
+.lodging-night article { padding: 10px 0; overflow-wrap: anywhere; }
+.lodging-night article :is(a, button) { margin-right: 12px; }
 
 .right-map {
   flex: 1;
@@ -733,7 +795,7 @@ function downloadLocalFile() {
 
 .m-btn {
   padding: 5px 12px;
-  font-size: 12px;
+  font-size: var(--text-detail);
   border-width: 2px;
 }
 
@@ -741,7 +803,7 @@ function downloadLocalFile() {
   margin: 0;
   padding: 14px;
   overflow: auto;
-  font-size: 12px;
+  font-size: var(--text-detail);
   line-height: 1.6;
   white-space: pre-wrap;
 }
@@ -758,8 +820,9 @@ function downloadLocalFile() {
   .left-panel {
     width: 100%;
     max-width: 100%;
-    height: 620px;
+    height: auto;
   }
+  .left-panel.is-planning { height: auto; }
   .right-map {
     height: 520px;
   }
@@ -767,8 +830,23 @@ function downloadLocalFile() {
 
 @media (max-width: 520px) {
   .top-bar { padding: 8px 10px; gap: 6px; }
+  .brand-cluster { display: grid; grid-template-columns: auto minmax(0, 1fr); width: 100%; gap: 6px 10px; }
+  .trip-title-edit { grid-column: 1 / -1; width: 100%; }
+  .trip-title-btn { max-width: 100%; text-align: left; border-style: solid; border-color: #a4b9d0; border-radius: 10px; }
+  .trip-title-txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  .trip-title-input { width: 100%; }
+  .user-chip { display: none; }
   .actions-cluster { width: 100%; }
   .preset-select { flex: 1 1 130px; min-width: 0; max-width: 100%; }
   .right-map { min-height: 340px; height: 55svh; }
+  .main-split { padding: 12px; }
+  .mode-feature-card { gap: 7px; padding: 8px; }
+  .mode-icon-box { width: 29px; height: 29px; }
+  .mode-icon-box svg { width: 16px; height: 16px; }
+  .mode-card-text small { font-size: var(--text-detail); }
+  .left-mode-switcher { gap: 6px; }
+  .left-mode-switcher .mode-feature-card { justify-content: center; min-height: 44px; padding: 5px 2px; white-space: nowrap; }
+  .left-mode-switcher .mode-icon-box, .left-mode-switcher .mode-card-text small { display: none; }
+  .left-mode-switcher .mode-card-text strong { font-size: var(--text-detail); }
 }
 </style>

@@ -433,6 +433,18 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(museum["ticketPrice"], 0)
         self.assertNotIn("80", museum["guideText"])
 
+    async def test_explicit_must_visit_clocks_survive_tight_budget(self):
+        result = await service.generate_guide_by_prompt(
+            "四人武汉一日游，总预算50元。上午09:00必须去黄鹤楼公园，下午14:00必须去江汉路步行街。"
+            "尽量少跨江，给午餐留时间。",
+            total_budget=50, people=4, avoid_cross_river=True,
+        )
+        day = result["days"][0]
+        self.assertEqual([node["name"] for node in day["nodes"]], ["黄鹤楼公园", "江汉路步行街"])
+        self.assertEqual([node["requestedStartTime"] for node in day["nodes"]], ["09:00", "14:00"])
+        self.assertTrue(any(meal["mealSlot"] == "LUNCH" for meal in day["mealBreaks"]))
+        self.assertTrue(result["budgetSummary"]["isOverBudget"])
+
     async def test_group_budget_and_walking_cost(self):
         result = await service.generate_guide_by_prompt("武汉两日游，2个人，人均预算800元，全程步行，去黄鹤楼、湖北省博物馆")
         self.assertEqual(result["budgetSummary"]["totalBudget"], 1600)

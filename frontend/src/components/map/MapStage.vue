@@ -28,7 +28,7 @@
           :class="mapStore.addPlacePanelOpen ? 'px-pill-sky' : 'px-pill-white'"
           @click="mapStore.openAddPlacePanel(!mapStore.addPlacePanelOpen)"
         >
-          + 点位/车站
+          添加地点或车站
         </button>
         <button
           type="button"
@@ -36,7 +36,7 @@
           :class="mapStore.pickMode ? 'px-pill-orange' : 'px-pill-white'"
           @click="togglePickMode"
         >
-          🎯 地图选点
+          在地图上加点
         </button>
         <button
           type="button"
@@ -44,20 +44,20 @@
           :class="mapStore.onlyActiveDay ? 'px-pill-sky' : 'px-pill-white'"
           @click="toggleFocusDay"
         >
-          {{ mapStore.onlyActiveDay ? '全程路线' : `Day ${tripStore.activeDayIndex}` }}
+          {{ mapStore.onlyActiveDay ? '查看全程' : `只看第 ${tripStore.activeDayIndex} 天` }}
         </button>
         <button
           type="button"
           class="px-pill-btn px-pill-yellow tool-pill"
           @click="downloadSvg"
         >
-          导出 SVG
+          下载行程图
         </button>
       </div>
     </div>
 
-    <div v-if="mapStore.pickMode" class="pick-mode-banner">
-      <span>{{ mapStore.pickTarget === 'ai_origin' ? '🎯 选点模式：请点击地图选取 AI 规划的首日出发起点' : '🎯 选点模式：请点击地图任意位置落点（自动限定武汉范围）' }}</span>
+    <div v-if="mapStore.pickMode" class="pick-mode-banner" role="status">
+      <span>{{ mapStore.pickTarget === 'ai_origin' ? '在地图上点一下，设为第一天的出发地点。' : '在武汉范围内点一下，添加要去的地点。' }}</span>
       <button type="button" class="pick-cancel-btn" @click="mapStore.setPickMode(false)">取消选点</button>
     </div>
 
@@ -102,9 +102,18 @@
       </div>
     </div>
     <div v-if="mapStore.mapMode === 'vector' || !canLoadAmap || amapError" class="atlas-legend">
-      <span>离线示意 · 不作街道导航</span>
-      <span><i aria-hidden="true"></i>高德算路</span>
-      <span><i class="atlas-dashed" aria-hidden="true"></i>估算连线</span>
+      <div class="atlas-caption"><strong>武汉行程示意图</strong><span>仅供查看行程，不用于导航</span></div>
+      <div class="atlas-route-key">
+        <span><i aria-hidden="true"></i>高德路线</span>
+        <span><i class="atlas-dashed" aria-hidden="true"></i>估算连线</span>
+      </div>
+      <label v-if="atlasStops.length" class="atlas-stop-picker">
+        <span>在图上找站点</span>
+        <select :value="tripStore.selectedKey || ''" @change="selectAtlasStop($event.target.value)">
+          <option value="">选择站点</option>
+          <option v-for="stop in atlasStops" :key="stop.key" :value="stop.key">{{ stop.label }}</option>
+        </select>
+      </label>
     </div>
 
     <!-- 底部选中景点像素详情浮窗（含高德 1km 周边酒店） -->
@@ -112,7 +121,7 @@
       <div class="detail-head">
         <div class="detail-title-row">
           <span
-            class="px-mono detail-day-tag"
+            class="detail-day-tag"
             :style="{ backgroundColor: selectedNodeInfo.dayColor }"
           >
             D{{ selectedNodeInfo.dayIndex }}-{{ selectedNodeInfo.order }}
@@ -131,8 +140,7 @@
         <button type="button" class="close-x" @click="tripStore.selectedKey = ''">收起</button>
       </div>
       <div class="detail-meta">
-        <span>坐标：{{ selectedNodeInfo.position ? `${selectedNodeInfo.position[0]}, ${selectedNodeInfo.position[1]}` : '待补充' }}</span>
-        <span>{{ ['ORIGIN', 'TRANSIT'].includes(String(selectedNodeInfo.node.nodeType || '').toUpperCase()) ? '类型' : '门票' }}：{{ ticketLabel(selectedNodeInfo.node, selectedFacts) }}</span>
+        <span v-if="!NON_TICKET_NODE_TYPES.includes(String(selectedNodeInfo.node.nodeType || '').toUpperCase())">门票：{{ ticketLabel(selectedNodeInfo.node, selectedFacts) }}</span>
         <span>时长：{{ selectedNodeInfo.node.visitDurationMin || 90 }} 分钟</span>
         <span v-if="selectedTransit" class="detail-transit-badge">
           🚇 {{ selectedTransit.linesText || '公交/地铁' }}<template v-if="selectedTransit.walkText"> · {{ selectedTransit.walkText }}</template><template v-if="selectedTransit.fareText"> · {{ selectedTransit.fareText }}</template>
@@ -143,14 +151,20 @@
       </div>
       <div v-if="selectedFacts" class="detail-meta">
         <span v-if="selectedFacts.access">
-          建议入口：{{ selectedFacts.access.label }}（{{ selectedFacts.access.source }}，{{ selectedFacts.access.checkedOn }}核对）
+          建议入口：{{ selectedFacts.access.label }}
         </span>
         <span v-if="selectedNodeInfo.node.nodeType === 'SCENIC'">{{ reservationLabel(selectedFacts.reservation) }}</span>
         <span v-if="selectedFacts.ticket?.note">{{ selectedFacts.ticket.note }}</span>
         <span v-if="selectedFacts.reservation?.note">{{ selectedFacts.reservation.note }}</span>
-        <a v-for="source in selectedSources" :key="source.url" :href="source.url" target="_blank" rel="noopener">
-          {{ source.title }}（{{ source.checkedOn }}核对）
-        </a>
+        <details v-if="selectedSources.length" class="place-sources">
+          <summary>查看信息来源</summary>
+          <ul>
+            <li v-for="source in selectedSources" :key="source.url">
+              <a :href="source.url" target="_blank" rel="noopener">{{ source.title }}</a>
+              <small v-if="source.checkedOn">{{ source.checkedOn }} 核对</small>
+            </li>
+          </ul>
+        </details>
       </div>
       <p v-if="selectedNodeInfo.node.guideText" class="detail-guide">{{ selectedNodeInfo.node.guideText }}</p>
       <div class="detail-links">
@@ -234,7 +248,7 @@
 
         <div v-if="nearbyExpanded" class="nearby-body">
           <div v-if="nearbyLoading" class="nearby-state-msg">
-            正在通过高德 API 检索周围 1km {{ activeCategoryMeta.label }}…
+            正在查找 1 公里内的{{ activeCategoryMeta.label }}…
           </div>
           <div v-else-if="nearbyStatus === 'ok' && nearbyItems.length" class="hotel-grid">
             <div
@@ -328,6 +342,8 @@ import { useMapStore } from '../../stores/mapStore'
 import { useTripStore } from '../../stores/tripStore'
 import { buildWuhanMapSvg, DAY_PALETTE, inWuhanBounds, nodePosition, unprojectVectorPoint } from '../../data/wuhanScenicCards'
 import { formatTransitRoute, getTripOrigin } from '../../data/tripEdits'
+
+const emit = defineEmits(['show-lodging'])
 import {
   NEARBY_CATEGORIES,
   buildAmapNearbySearchUri,
@@ -338,6 +354,7 @@ import { findNearestBuiltinTransit, getNodeTypeMeta } from '../../data/wuhanPlac
 import AddPlacePopover from './AddPlacePopover.vue'
 import VectorViewport from './VectorViewport.vue'
 import { entranceNavUri, evidenceLink, reservationLabel, ticketLabel } from '../../data/poiFacts'
+import { NON_TICKET_NODE_TYPES } from '../../data/wuhanPlaces'
 import { mapLoadMessage } from '../../data/serviceFailure'
 
 const amapRef = ref(null)
@@ -350,7 +367,7 @@ const securityCode = configValue(import.meta.env.VITE_AMAP_SECURITY_CODE)
 const canLoadAmap = Boolean(jsKey && securityCode)
 const amapReady = ref(false)
 const amapError = ref('')
-const amapNotice = computed(() => amapError.value || (!jsKey ? '缺少高德 JS API Key' : '缺少高德 JS API 安全密钥'))
+const amapNotice = computed(() => amapError.value || '高德地图暂不可用')
 let initPending = false
 let disposed = false
 let loadTimer
@@ -359,16 +376,29 @@ let pendingSdkScript = null
 
 const focusDayParam = computed(() => (mapStore.onlyActiveDay ? tripStore.activeDayIndex : null))
 const viewRevision = ref(0)
-watch([focusDayParam, () => tripStore.currentTrip], () => { viewRevision.value++ })
+watch([focusDayParam, () => tripStore.currentTrip, () => mapStore.focusedStation], () => { viewRevision.value++ })
 
 const previewSvg = computed(() =>
   buildWuhanMapSvg(tripStore.currentTrip, {
+    showMapKey: false,
     mode: 'vector',
     focusDayIndex: focusDayParam.value,
     selectedKey: tripStore.selectedKey,
-    pendingPick: mapStore.pendingPick,
+    pendingPick: mapStore.pendingPick || mapStore.focusedStation,
   })
 )
+const atlasStops = computed(() => (tripStore.currentTrip.days || [])
+  .filter((day) => !mapStore.onlyActiveDay || day.dayIndex === tripStore.activeDayIndex)
+  .flatMap((day) => (day.nodes || []).flatMap((node, index) => nodePosition(node) ? [{
+    key: `${day.dayIndex}-${index + 1}`,
+    label: `第 ${day.dayIndex} 天 · 第 ${index + 1} 站 · ${node.name}`,
+  }] : [])))
+
+function selectAtlasStop(key) {
+  if (!key) { tripStore.selectedKey = ''; return }
+  const [day, stop] = key.split('-').map(Number)
+  tripStore.selectNode(day, stop)
+}
 
 const selectedNodeInfo = computed(() => {
   if (!tripStore.selectedKey) return null
@@ -463,7 +493,7 @@ async function fetchNearbyPlaces(info, category = mapStore.nearbyCategory, force
   if (!info?.position) {
     nearbyLoading.value = false
     nearbyStatus.value = 'invalid'
-    nearbyMessage.value = `当前地点缺少有效坐标，无法检索周边${meta.label}`
+    nearbyMessage.value = `暂时找不到这个地点的位置，无法查看周边${meta.label}`
     nearbyItems.value = []
     mapStore.clearNearbyHotelsOnAmap()
     return
@@ -510,9 +540,10 @@ function handleAddNearbyItem(item) {
   if (cat === 'hotel') {
     const res = tripStore.addHotelToDay(dayIdx, item)
     if (res?.duplicate) {
-      ElMessage.info(`「${item.name}」已在 Day ${dayIdx} 住宿清单中`)
+      ElMessage.info(`「${item.name}」已在第 ${dayIdx} 晚的住宿安排中`)
+      emit('show-lodging', dayIdx)
     } else if (res?.added) {
-      ElMessage.success(`已将「${item.name}」加入 Day ${dayIdx} 住宿并重算费用`)
+      emit('show-lodging', dayIdx)
     }
     return
   }
@@ -520,6 +551,8 @@ function handleAddNearbyItem(item) {
   const res = tripStore.addPlaceToDay(dayIdx, { ...item, nodeType }, { position: 'end' })
   if (res?.duplicate) {
     ElMessage.info(`「${item.name}」已在 Day ${dayIdx} 行程中`)
+  } else if (res?.reference) {
+    ElMessage.success(`已将「${item.name}」记为交通参考，不占游览时间`)
   } else if (res?.added) {
     ElMessage.success(`已将「${item.name}」加入 Day ${dayIdx} 行程`)
   }
@@ -829,9 +862,9 @@ watch(
 }
 
 .stage-toolbar {
-  padding: 8px 12px;
-  border-bottom: 2.5px solid var(--ink);
-  background: #FFFFFF;
+  padding: 10px 14px;
+  border-bottom: 1px solid #c6d7cb;
+  background: #f7faf5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -847,10 +880,17 @@ watch(
 }
 
 .tool-pill {
-  padding: 4px 10px;
-  font-size: 12.5px;
-  border-width: 2px;
+  padding: 5px 11px;
+  min-height: 34px;
+  font-size: var(--text-detail);
+  border: 1px solid #9bb5a8;
+  border-radius: 9px;
 }
+
+.tool-pill.px-pill-ink { background: #214d43; border-color: #214d43; }
+.tool-pill.px-pill-sky { background: #e1eee4; border-color: #91ae9d; }
+.tool-pill.px-pill-yellow { background: #f8e6bf; border-color: #d7b67a; }
+.tool-pill:hover:not(:disabled) { transform: none; box-shadow: 0 2px 6px #214d432a; }
 
 .map-viewport-body {
   flex: 1;
@@ -875,13 +915,28 @@ watch(
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  padding: 6px 12px;
-  color: #31534c;
-  background: #fbfaf4;
-  border-top: 1px solid #ccdad2;
-  font-size: 12.5px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 7px 22px;
+  padding: 9px 15px;
+  color: #24483e;
+  background: #f7faf5;
+  border-top: 1px solid #c6d7cb;
+  font-size: var(--text-detail);
   font-weight: 650;
+}
+.atlas-caption, .atlas-route-key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.atlas-caption strong { font-size: 1rem; color: #173e35; }
+.atlas-caption span { font-weight: 400; }
+.atlas-stop-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; min-width: 0; }
+.atlas-stop-picker select { min-width: 0; max-width: 100%; min-height: 36px; padding: 4px 8px; border: 1px solid #91ae9d; border-radius: 8px; color: #173e35; background: #fff; font-size: 1rem; }
+.place-sources { max-width: 100%; min-width: 0; }
+.place-sources summary { color: #245780; cursor: pointer; }
+.place-sources ul { margin: 6px 0 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
+.place-sources small { display: block; color: var(--muted); }
+@media (max-width: 620px) {
+  .atlas-stop-picker { width: 100%; }
+  .atlas-stop-picker select { flex: 1 1 150px; }
 }
 .atlas-legend span { display: inline-flex; gap: 4px; align-items: center; }
 .atlas-legend i { width: 15px; border-top: 2px solid #467fb3; }
@@ -904,7 +959,7 @@ watch(
   border: 2px solid var(--ink);
   border-radius: 9999px;
   padding: 4px 10px;
-  font-size: 11px;
+  font-size: var(--text-detail);
   font-weight: 600;
   color: var(--ink);
 }
@@ -914,7 +969,7 @@ watch(
   border-radius: 9999px;
   background: var(--sun);
   color: var(--ink);
-  font-size: 11px;
+  font-size: var(--text-detail);
   font-weight: 700;
   padding: 2px 9px;
   cursor: pointer;
@@ -947,7 +1002,7 @@ watch(
 }
 
 .detail-day-tag {
-  font-size: 11.5px;
+  font-size: var(--text-detail);
   padding: 3px 9px;
   border-radius: 9999px;
   border: 2px solid var(--ink);
@@ -959,7 +1014,7 @@ watch(
   border: 2px solid var(--ink);
   border-radius: 9999px;
   padding: 3px 12px;
-  font-size: 13px;
+  font-size: var(--text-detail);
   font-weight: 700;
   cursor: pointer;
 }
@@ -968,7 +1023,7 @@ watch(
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  font-size: 13.5px;
+  font-size: var(--text-detail);
   color: var(--muted);
 }
 
@@ -987,7 +1042,7 @@ watch(
   background: #FFF2E8;
   border: 1.5px solid #FF8A3D;
   color: #8F3300;
-  font-size: 13px;
+  font-size: var(--text-detail);
   font-weight: 700;
 }
 
@@ -997,7 +1052,7 @@ watch(
   background: #FFFBE6;
   border: 1.5px solid var(--ink);
   border-radius: 10px;
-  font-size: 13.5px;
+  font-size: var(--text-detail);
   line-height: 1.5;
 }
 
@@ -1009,7 +1064,7 @@ watch(
 
 .mini-link-btn {
   padding: 5px 13px;
-  font-size: 13px;
+  font-size: var(--text-detail);
   border-width: 2px;
   text-decoration: none;
 }
@@ -1043,7 +1098,7 @@ watch(
 }
 
 .nearby-count-badge {
-  font-size: 12px;
+  font-size: var(--text-detail);
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 9999px;
@@ -1061,7 +1116,7 @@ watch(
 
 .nearby-action-link {
   color: #2E7EE6;
-  font-size: 13px;
+  font-size: var(--text-detail);
   font-weight: 700;
   text-decoration: none;
 }
@@ -1075,7 +1130,7 @@ watch(
   border-radius: 9999px;
   background: #FFFFFF;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   font-weight: 700;
   padding: 3px 10px;
   cursor: pointer;
@@ -1087,7 +1142,7 @@ watch(
 }
 
 .nearby-state-msg {
-  font-size: 13px;
+  font-size: var(--text-detail);
   color: var(--muted);
   display: flex;
   flex-wrap: wrap;
@@ -1135,7 +1190,7 @@ watch(
 
 .hotel-dist-pill {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--text-detail);
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 9999px;
@@ -1148,7 +1203,7 @@ watch(
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   color: var(--muted);
 }
 
@@ -1163,7 +1218,7 @@ watch(
 }
 
 .hotel-addr {
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1176,7 +1231,7 @@ watch(
   align-items: center;
   gap: 8px;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: var(--text-detail);
 }
 
 .hotel-add-btn {
@@ -1184,7 +1239,7 @@ watch(
   border-radius: 9999px;
   background: var(--sun);
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-detail);
   font-weight: 700;
   padding: 2px 9px;
   cursor: pointer;
@@ -1210,7 +1265,7 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-detail);
   font-weight: 800;
   color: #8F3300;
 }
@@ -1220,14 +1275,14 @@ watch(
   border-radius: 9999px;
   background: #FFFFFF;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-detail);
   font-weight: 800;
   padding: 2px 10px;
   cursor: pointer;
 }
 
 .detail-type-pill {
-  font-size: 11.5px;
+  font-size: var(--text-detail);
   font-weight: 800;
   padding: 2px 8px;
   border-radius: 9999px;
@@ -1246,7 +1301,7 @@ watch(
   border-radius: 9999px;
   background: #FFFFFF;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   font-weight: 800;
   padding: 3px 11px;
   cursor: pointer;
@@ -1272,7 +1327,7 @@ watch(
 }
 
 .builtin-ref-title {
-  font-size: 12.5px;
+  font-size: var(--text-detail);
   font-weight: 800;
   color: #0C4A6E;
 }
@@ -1284,7 +1339,7 @@ watch(
 
 .builtin-tag {
   flex-shrink: 0;
-  font-size: 10.5px;
+  font-size: var(--text-detail);
   font-weight: 800;
   padding: 1px 6px;
   border-radius: 9999px;

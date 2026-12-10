@@ -123,7 +123,7 @@ export const PRESET_TRIPS = [
             guideText: '武汉过早顶流，招牌油饼包烧麦配红油热干面，建议 8 点前到店避开长队。',
             navUri: 'https://uri.amap.com/marker?position=114.310654,30.547120&name=%E8%B5%B5%E5%B8%88%E5%82%85%E7%83%AD%E5%B9%B2%E9%9D%A2',
             bookingLinks: [{ platform: '美团', url: 'https://www.meituan.com/s/%E6%AD%A6%E6%B1%89%20%E8%B5%B5%E5%B8%88%E5%82%85' }],
-            nextRoute: { durationMin: 13 },
+            nextRoute: null,
           },
           {
             sortOrder: 2,
@@ -139,7 +139,7 @@ export const PRESET_TRIPS = [
             guideText: '西门进园最省力，主楼配无障碍电梯适合带长辈登高，俯瞰长江大桥全景。',
             navUri: 'https://uri.amap.com/marker?position=114.302556,30.544639&name=%E9%BB%84%E9%B9%A4%E6%A5%BC%E5%85%AC%E5%9B%AD',
             bookingLinks: [{ platform: '携程', url: 'https://you.ctrip.com/globalsearch/?keyword=%E9%BB%84%E9%B9%A4%E6%A5%BC' }],
-            nextRoute: { durationMin: 24 },
+            nextRoute: null,
           },
           {
             sortOrder: 3,
@@ -179,7 +179,7 @@ export const PRESET_TRIPS = [
             guideText: '融合哥特与东南亚雕塑的圆通宝殿极具辨识度，上午顺光出片。',
             navUri: 'https://uri.amap.com/marker?position=114.294312,30.618450&name=%E5%8F%A4%E5%BE%B7%E5%AF%BA',
             bookingLinks: [],
-            nextRoute: { durationMin: 16 },
+            nextRoute: null,
           },
           {
             sortOrder: 2,
@@ -195,7 +195,7 @@ export const PRESET_TRIPS = [
             guideText: '在巴公房子红砖前打卡拍照，沿街老洋房咖啡馆适合午后小憩。',
             navUri: 'https://uri.amap.com/marker?position=114.299500,30.592000&name=%E9%BB%8E%E9%BB%84%E9%99%82%E8%B7%AF',
             bookingLinks: [],
-            nextRoute: { durationMin: 11 },
+            nextRoute: null,
           },
           {
             sortOrder: 3,
@@ -235,7 +235,7 @@ export const PRESET_TRIPS = [
             guideText: '沿 108 级台阶登上樱顶，古朴民国建筑群俯瞰东湖一角。',
             navUri: 'https://uri.amap.com/marker?position=114.364500,30.536300&name=%E6%AD%A6%E6%B1%89%E5%A4%A7%E5%AD%A6',
             bookingLinks: [],
-            nextRoute: { durationMin: 18 },
+            nextRoute: null,
           },
           {
             sortOrder: 2,
@@ -248,7 +248,7 @@ export const PRESET_TRIPS = [
             estimatedCost: 20,
             guideText: '梨园广场租赁观光单车，沿最美湖中绿道吹风漫游。',
             bookingLinks: [],
-            nextRoute: { durationMin: 16 },
+            nextRoute: null,
           },
           {
             sortOrder: 3,
@@ -311,7 +311,7 @@ export const PRESET_TRIPS = [
             guideText: '建议赶早进校拍无人樱顶台阶，阳光从琉璃瓦一侧洒下。',
             navUri: 'https://uri.amap.com/marker?position=114.364500,30.536300&name=%E6%AD%A6%E6%B1%89%E5%A4%A7%E5%AD%A6',
             bookingLinks: [],
-            nextRoute: { durationMin: 18 },
+            nextRoute: null,
           },
           {
             sortOrder: 2,
@@ -324,7 +324,7 @@ export const PRESET_TRIPS = [
             estimatedCost: 20,
             guideText: '沿湖骑行直达磨山北门，避开鲁磨路春季堵车高峰。',
             bookingLinks: [],
-            nextRoute: { durationMin: 15 },
+            nextRoute: null,
           },
           {
             sortOrder: 3,
@@ -364,7 +364,7 @@ export const PRESET_TRIPS = [
             guideText: '打卡巴公房子三角形街角，沿街老洋房独立书店与咖啡店林立。',
             navUri: 'https://uri.amap.com/marker?position=114.299500,30.592000&name=%E9%BB%8E%E9%BB%84%E9%99%82%E8%B7%AF',
             bookingLinks: [],
-            nextRoute: { durationMin: 12 },
+            nextRoute: null,
           },
           {
             sortOrder: 2,
@@ -427,7 +427,7 @@ export const PRESET_TRIPS = [
             guideText: '免费刷身份证入园，铁门关下可拍黄鹤楼、长江大桥与江水同框。',
             navUri: 'https://uri.amap.com/marker?position=114.281200,30.556200&name=%E6%99%B4%E5%B7%9D%E9%98%81',
             bookingLinks: [],
-            nextRoute: { durationMin: 16 },
+            nextRoute: null,
           },
           {
             sortOrder: 2,
@@ -443,7 +443,7 @@ export const PRESET_TRIPS = [
             guideText: '逛水塔美食街与百年老街，顺路打卡江汉关钟楼。',
             navUri: 'https://uri.amap.com/marker?position=114.292500,30.579800&name=%E6%B1%9F%E6%B1%89%E5%85%B3',
             bookingLinks: [],
-            nextRoute: { durationMin: 10 },
+            nextRoute: null,
           },
           {
             sortOrder: 3,
@@ -483,7 +483,7 @@ export const PRESET_TRIPS = [
             guideText: '过早后北行 5 分钟即进入昙华林历史老街。',
             navUri: 'https://uri.amap.com/marker?position=114.310654,30.547120&name=%E8%B5%B5%E5%B8%88%E5%82%85',
             bookingLinks: [],
-            nextRoute: { durationMin: 8 },
+            nextRoute: null,
           },
           {
             sortOrder: 2,
@@ -499,7 +499,7 @@ export const PRESET_TRIPS = [
             guideText: '登上山顶城墙观景台可远眺黄鹤楼飞檐。',
             navUri: 'https://uri.amap.com/marker?position=114.312800,30.552200&name=%E6%98%99%E5%8D%8E%E6%9E%97',
             bookingLinks: [],
-            nextRoute: { durationMin: 22 },
+            nextRoute: null,
           },
           {
             sortOrder: 3,
@@ -702,7 +702,7 @@ const SVG_TYPE_STYLE = {
 /**
  * 武汉行程离线示意图。路线来自行程，水系与片区是简化图形，不提供路网导航。
  */
-export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '', pendingPick = null } = {}) {
+export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '', pendingPick = null, showMapKey = true } = {}) {
   const w = VECTOR_MAP_WIDTH
   const h = VECTOR_MAP_HEIGHT
   const mapPad = VECTOR_MAP_PAD
@@ -735,7 +735,8 @@ export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '',
   const [br1x, br1y] = proj(114.281, 30.551, bounds, w, h, mapPad)
   const [br2x, br2y] = proj(114.294, 30.546, bounds, w, h, mapPad)
   parts.push(`<line x1="${br1x}" y1="${br1y}" x2="${br2x}" y2="${br2y}" stroke="#10223F" stroke-width="3" opacity=".45"/>`)
-  parts.push('<g aria-hidden="true"><rect x="18" y="18" width="207" height="49" rx="9" fill="#fbfaf4" stroke="#dbe6dd"/><text x="32" y="40" font-size="18" font-weight="750" fill="#214c45">武汉行程示意图</text><text x="32" y="56" font-size="11" fill="#536e64">简化水系与片区 · 非导航底图</text><path d="M858 55 870 29 882 55 870 49Z" fill="#426a65"/><text x="870" y="23" text-anchor="middle" font-size="12" fill="#426a65">北</text></g>')
+  if (showMapKey) parts.push('<g aria-hidden="true"><rect x="18" y="18" width="260" height="56" rx="12" fill="#fffdf7" stroke="#c9dbd0"/><text x="32" y="41" font-size="19" font-weight="750" fill="#173e35">武汉行程示意图</text><text x="32" y="62" font-size="14" fill="#34584e">仅供查看行程，不用于导航</text></g>')
+  parts.push('<g aria-hidden="true"><path d="M858 55 870 29 882 55 870 49Z" fill="#426a65"/><text x="870" y="23" text-anchor="middle" font-size="15" fill="#34584e">北</text></g>')
 
   const markers = []
   const usedLabels = [{ x: 120, y: 53, w: 208 }, { x: 138, y: 529, w: 241 }]
@@ -776,7 +777,8 @@ export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '',
         usedLabels.every((l) => Math.abs(y - l.y) >= 24 || Math.abs(x - l.x) >= (tagW + l.w) / 2 + 5)
       ) || choices[0]
       usedLabels.push({ x: tagX, y: labelY, w: tagW })
-      markers.push(`<g class="svg-node" data-day="${day.dayIndex}" data-order="${nIdx + 1}" tabindex="0" role="button" style="cursor:pointer">`)
+      const accessibleName = esc(`第 ${day.dayIndex} 天，第 ${nIdx + 1} 站，${node.name || '未命名地点'}`)
+      markers.push(`<g class="svg-node" data-day="${day.dayIndex}" data-order="${nIdx + 1}" tabindex="0" role="button" aria-label="${accessibleName}" style="cursor:pointer">`)
       markers.push(`<line x1="${cx}" y1="${cy}" x2="${tagX}" y2="${labelY}" stroke="#64748B" stroke-width="1"/>`)
       if (active) {
         markers.push(`<rect x="${cx - 16}" y="${cy - 16}" width="32" height="32" rx="8" fill="none" stroke="#FF8A3D" stroke-width="3"/>`)
@@ -837,7 +839,7 @@ export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '',
   }
 
   parts.push(...markers)
-  parts.push('<g aria-hidden="true"><rect x="18" y="527" width="242" height="24" rx="6" fill="#fbfaf4" stroke="#dbe6dd"/><path d="M29 539h18m90 0h18" stroke="#427ca3" stroke-width="2"/><path d="M137 539h18" stroke="#fbfaf4" stroke-width="3"/><path d="M137 539h18" stroke="#427ca3" stroke-width="2" stroke-dasharray="4 3"/><text x="54" y="543" font-size="11" fill="#395750">高德路线</text><text x="161" y="543" font-size="11" fill="#395750">估算连线</text></g>')
+  if (showMapKey) parts.push('<g aria-hidden="true"><rect x="18" y="518" width="242" height="33" rx="8" fill="#fffdf7" stroke="#c9dbd0"/><path d="M30 534h21" stroke="#427ca3" stroke-width="3"/><path d="M139 534h21" stroke="#427ca3" stroke-width="3" stroke-dasharray="4 3"/><text x="58" y="539" font-size="14" fill="#23483e">高德路线</text><text x="167" y="539" font-size="14" fill="#23483e">估算连线</text></g>')
   if (!hasStops) {
     parts.push(`<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="20" fill="#253549">当前没有可落图的行程节点</text>`)
   }

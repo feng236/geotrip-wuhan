@@ -2,7 +2,7 @@
   <div class="login-page dot-grid">
     <!-- 左上角 Ren 标志性橙色 navigate 胶囊 -->
     <div class="login-nav-anchor">
-      <NavigatePill label="navigate" :items="navItems" @select="onNavSelect" />
+      <NavigatePill label="菜单" :items="navItems" @select="onNavSelect" />
     </div>
 
     <div class="login-split">
@@ -10,7 +10,7 @@
       <section class="login-left">
         <div class="brand-wrap">
           <DottedBrandCanvas top-text="GEOTRIP" bottom-text="WUHAN" />
-          <p class="brand-tagline">智迹·武汉 — 空间感知与智能旅游规划平台</p>
+          <p class="brand-tagline">智迹·武汉 · 把想去的地方，排成每天的行程。</p>
         </div>
 
         <div class="auth-box px-card">
@@ -34,12 +34,12 @@
           </div>
 
           <el-form :model="form" label-position="top" size="default" @submit.prevent="handleSubmit">
-            <el-form-item label="冒险者账号">
-              <el-input v-model="form.username" placeholder="请输入用户名（默认 whu_student）" />
+            <el-form-item label="用户名">
+              <el-input v-model="form.username" placeholder="请输入用户名" autocomplete="username" />
             </el-form-item>
 
-            <el-form-item label="通行密码">
-              <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
+            <el-form-item label="密码">
+              <el-input v-model="form.password" type="password" placeholder="请输入密码" :autocomplete="authMode === 'login' ? 'current-password' : 'new-password'" show-password />
             </el-form-item>
 
             <el-form-item v-if="authMode === 'register'" label="显示昵称">
@@ -56,9 +56,9 @@
           </el-form>
 
           <div class="auth-footer">
-            <span class="api-tag px-mono">{{ authMode === 'login' ? 'POST /api/auth/login' : 'POST /api/auth/register' }}</span>
+            <span class="guest-hint">不登录也能规划，登录后可保存到账号。</span>
             <button type="button" class="guest-link" @click="enterAsGuest">
-              免密体验工作台
+              以游客身份继续
             </button>
           </div>
         </div>
@@ -173,9 +173,9 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from '../stores/authStore'
 import { formatApiError } from '../api/http'
 import { WUHAN_SCENIC_CARDS } from '../data/wuhanScenicCards'
-import DottedBrandCanvas from '../components/common/DottedBrandCanvas.vue'
 import PixelLoader from '../components/common/PixelLoader.vue'
 import NavigatePill from '../components/common/NavigatePill.vue'
+import DottedBrandCanvas from '../components/common/DottedBrandCanvas.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -185,7 +185,7 @@ const authMode = ref('login')
 const submitting = ref(false)
 const showLoader = ref(false)
 const form = reactive({
-  username: localStorage.getItem('geotrip_last_username') || 'whu_student',
+  username: localStorage.getItem('geotrip_last_username') || '',
   password: '',
   nickname: '',
 })
@@ -258,7 +258,7 @@ function enterAsGuest() {
   if (submitting.value || showLoader.value) return
   submitting.value = true
   authStore.loginAsGuest()
-  proceedToWorkspace('以游客身份进入工作台')
+  proceedToWorkspace()
 }
 
 // ======================== 右侧 3D 武汉美景卡片栈 ========================
@@ -306,7 +306,7 @@ const cardStates = scenicCards.map((_, i) => {
 function computeTargetPose(depth, hovered, resting) {
   const hoverLift = hovered && depth > 0 && resting ? -25 : 0
   return {
-    y: -60 * depth + hoverLift,
+    y: -34 * depth + hoverLift,
     z: -40 * depth,
     scale: 1 - 0.035 * depth,
     rx: -5 * depth,
@@ -501,13 +501,8 @@ function jumpToCard(idx) {
 }
 
 function updateScale() {
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  if (vw < 900) {
-    stackScale.value = Math.max(0.48, Math.min(0.95, (vw - 64) / 480))
-  } else {
-    stackScale.value = Math.max(0.55, Math.min(1, (vw * 0.5 - 60) / 480, vh / 860))
-  }
+  const width = rightStageRef.value?.clientWidth || window.innerWidth
+  stackScale.value = Math.max(0.40, Math.min(1.12, (width - 46) / 480))
 }
 
 function playStackIntro() {
@@ -595,15 +590,18 @@ onBeforeUnmount(() => {
 
 .login-split {
   min-height: 100vh;
-  display: flex;
-  flex-direction: row;
+  width: min(100%, 1320px);
+  margin: 0 auto;
+  padding: 82px 28px 40px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: clamp(58px, 8vw, 118px);
 }
 
 /* 左侧品牌点阵 + 登录表单 */
 .login-left {
-  width: 50%;
-  min-height: 100vh;
-  padding: 78px clamp(20px, 4vw, 60px) 32px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -621,8 +619,8 @@ onBeforeUnmount(() => {
 
 .brand-tagline {
   margin: 6px 0 0;
-  font-size: 14.5px;
-  font-weight: 700;
+  font-size: var(--text-body);
+  font-weight: 400;
   color: var(--muted);
   letter-spacing: 0.04em;
   text-align: center;
@@ -630,8 +628,8 @@ onBeforeUnmount(() => {
 
 .auth-box {
   width: 100%;
-  max-width: 400px;
-  padding: 22px 24px 18px;
+  max-width: 500px;
+  padding: clamp(18px, 3vw, 32px);
 }
 
 .auth-mode-tabs {
@@ -643,14 +641,18 @@ onBeforeUnmount(() => {
 
 .tab-pill {
   padding: 8px 12px;
-  font-size: 14.5px;
+  min-height: 42px;
+  font-size: 1rem;
+  border-width: 1px;
 }
 
 .submit-btn {
   width: 100%;
   padding: 11px 18px;
-  font-size: 15px;
+  font-size: var(--text-input);
   margin-top: 6px;
+  min-height: 48px;
+  border-width: 1px;
 }
 
 .auth-footer {
@@ -659,29 +661,35 @@ onBeforeUnmount(() => {
   border-top: 2px dashed rgba(16, 34, 63, 0.16);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
 }
 
-.api-tag {
-  font-size: 11px;
+.guest-hint {
+  font-size: var(--text-detail);
   color: var(--muted);
 }
+
+.auth-box :deep(.el-form-item__label) { font-size: var(--text-body); color: var(--ink); }
+.auth-box :deep(.el-input__inner) { font-size: var(--text-input); }
+.auth-box :deep(.el-input__wrapper) { min-height: 46px; border: 1px solid #8196ad !important; }
+.auth-box :deep(.el-form-item) { margin-bottom: 18px; }
 
 .guest-link {
   background: none;
   border: 0;
   color: var(--ink);
   font-weight: 700;
-  font-size: 13px;
+  font-size: var(--text-body);
+  padding: 3px 0;
   cursor: pointer;
   text-decoration: underline;
 }
 
 /* 右侧 3D 武汉美景堆叠栈 */
 .login-right {
-  width: 50%;
-  height: 100vh;
+  width: 100%;
+  height: clamp(540px, 69vh, 680px);
   position: relative;
   perspective: 1000px;
   transform-style: preserve-3d;
@@ -723,7 +731,7 @@ onBeforeUnmount(() => {
 .scenic-sub {
   margin: 8px auto 0;
   max-width: 440px;
-  font-size: 13px;
+  font-size: var(--text-detail);
   color: var(--muted);
   font-weight: 500;
 }
@@ -737,8 +745,8 @@ onBeforeUnmount(() => {
 
 .stack-wrapper {
   width: 540px;
-  height: 580px;
-  margin-top: 72px;
+  height: 485px;
+  margin-top: 48px;
   padding-bottom: 36px;
   display: flex;
   align-items: flex-end;
@@ -990,7 +998,10 @@ onBeforeUnmount(() => {
     overflow-y: auto;
   }
   .login-split {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 560px;
+    gap: 18px;
+    padding: 78px clamp(14px, 4vw, 24px) 20px;
   }
   .login-left,
   .login-right {
@@ -998,12 +1009,9 @@ onBeforeUnmount(() => {
     min-height: auto;
     height: auto;
   }
-  .login-left {
-    padding-top: 76px;
-  }
   .login-right {
-    min-height: 460px;
-    padding-bottom: 32px;
+    min-height: 390px;
+    padding-bottom: 16px;
   }
   .stack-wrapper {
     height: 380px;

@@ -171,6 +171,10 @@ export function computeBudgetSummary(days, previous = {}) {
       }
       breakdown.transport += Number(n?.nextRoute?.estimatedCost || 0) || 0
     })
+    for (const lodging of d.lodgings || []) {
+      if (lodging.estimatedCost == null) unknownCostPlaces.add(lodging.name)
+      if (!prev.hotelCostOutsideBudget) breakdown.hotel += (Number(lodging.estimatedCost) || 0) * Math.ceil(people / 2)
+    }
   })
 
   const round2 = (v) => Math.round(v * 100) / 100

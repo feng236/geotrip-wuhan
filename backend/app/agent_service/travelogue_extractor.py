@@ -76,12 +76,14 @@ _CLOCK = re.compile(
     r"(?:[:：]([0-5]\d)(?!\d)|[点時时](?:\s*(半|[0-5]?\d\s*分))?)"
 )
 
+_REQUIRED_VISIT = r"(?:必须|务必|一定要|必去)"
+
 
 def _nearby_clock(before):
     # A clock attaches to the immediately following stop, not to every stop on the same line.
     tail = re.split(r"[，,。；;！？!?\n]|然后|再去|随后|接着|最后", before)[-1]
     for m in reversed(list(_CLOCK.finditer(tail))):
-        if not re.fullmatch(r"\s*(?:(?:左右|前后|之前|前|集合)\s*)?(?:[：:]\s*)?(?:(?:去|到|在|逛|参观|游览|打卡|抵达|前往|进入|吃|看)\s*)?", tail[m.end():]):
+        if not re.fullmatch(r"\s*(?:(?:左右|前后|之前|前|集合)\s*)?(?:[：:]\s*)?(?:" + _REQUIRED_VISIT + r"\s*)?(?:(?:去|到|在|逛|参观|游览|打卡|抵达|前往|进入|吃|看)\s*)?", tail[m.end():]):
             continue
         period, raw_hour, mm, suffix = m.groups()
         hour = number(raw_hour)

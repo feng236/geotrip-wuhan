@@ -1,15 +1,35 @@
 <template>
   <div class="ai-panel px-scroll">
+    <div class="plan-intro">
+      <h2>你想怎么安排行程？</h2>
+      <div class="plan-methods" role="group" aria-label="规划方式">
+        <button type="button" class="plan-method" :aria-pressed="method === 'guide'" :disabled="submitting" @click="chooseMethod('guide')">
+          <strong>按需求规划</strong>
+          <span>从零开始，告诉我们你想怎么玩</span>
+        </button>
+        <button type="button" class="plan-method" :aria-pressed="method === 'notes'" :disabled="submitting" @click="chooseMethod('notes')">
+          <strong>从游记整理</strong>
+          <span>已有攻略或笔记，把地点排成日程</span>
+        </button>
+      </div>
+    </div>
+
     <p v-if="feedback" class="planner-feedback" role="status">{{ feedback }}</p>
-    <div class="px-card-sm trip-settings">
+    <details ref="settingsRef" class="planner-settings">
+      <summary>
+        <strong>出行设置</strong>
+        <span>日期、人数、预算、交通方式和起点</span>
+        <span v-if="settingsSummary" class="settings-summary">{{ settingsSummary }}</span>
+      </summary>
+      <div class="trip-settings">
       <label for="trip-budget">
         <span>行程总预算（元）</span>
-        <input id="trip-budget" v-model.number="totalBudget" type="number" min="0" max="99999999.99" step="0.01" placeholder="留空按文案或默认预算" />
+        <input id="trip-budget" v-model.number="totalBudget" type="number" min="0" max="99999999.99" step="0.01" placeholder="可不填" />
       </label>
       <label for="trip-transport">
         <span>出行方式</span>
         <select id="trip-transport" v-model="transportMode">
-          <option value="">按文案（默认公交/地铁）</option>
+          <option value="">自动选择</option>
           <option value="transit">公交/地铁</option>
           <option value="driving">驾车/打车</option>
           <option value="walking">步行</option>
@@ -21,7 +41,7 @@
       </label>
       <label for="trip-people">
         <span>出行人数</span>
-        <input id="trip-people" v-model.number="people" type="number" min="1" max="30" step="1" placeholder="留空按文案（默认1人）" />
+        <input id="trip-people" v-model.number="people" type="number" min="1" max="30" step="1" placeholder="可不填" />
       </label>
 
       <div class="origin-setting-block">
@@ -29,10 +49,10 @@
           <span>首日出发起点（选填）</span>
           <div class="origin-quick-btns">
             <button type="button" class="origin-mini-btn" :disabled="locatingOrigin" @click="locateOrigin">
-              {{ locatingOrigin ? '定位中...' : '📍 我的位置' }}
+              {{ locatingOrigin ? '正在定位…' : '用当前位置' }}
             </button>
             <button type="button" class="origin-mini-btn pick" @click="pickOriginOnMap">
-              🎯 地图选点
+              在地图上选
             </button>
           </div>
         </div>
@@ -71,22 +91,30 @@
             <span>出发</span>
             <input v-model="originForm.departureTime" type="time" aria-label="首日出发时间" />
           </label>
-          <span class="origin-coord px-mono">{{ Number(originForm.lng).toFixed(4) }},{{ Number(originForm.lat).toFixed(4) }}</span>
-          <button type="button" class="origin-clear-btn" @click="clearOriginSelection">清除</button>
+          <span class="origin-coord">经纬度 {{ Number(originForm.lng).toFixed(4) }}, {{ Number(originForm.lat).toFixed(4) }}</span>
+          <button type="button" class="origin-clear-btn" @click="clearOriginSelection">清除起点</button>
         </div>
       </div>
 
-      <small>预算、日期、人数与起点均可选填；留空时优先按文案语义解析（日期默认当天）。</small>
-    </div>
-    <!-- 卡片 1：一句话生成攻略（天空蓝顶标） -->
-    <div class="px-card-sm panel-box">
+      <small>这些选项可以不填。这里选好的条件会用于规划，也可以直接在下方写出你的偏好。</small>
+      </div>
+    </details>
+    <section v-if="method === 'guide'" key="guide" class="px-card-sm panel-box">
       <div class="box-header sky-bar">
-        <strong>1. AI 一句话生成武汉攻略</strong>
-        <span class="mini-tag">智能体 · 路径规划</span>
+        <label for="guide-prompt">你想在武汉怎么玩？</label>
       </div>
 
       <div class="box-body">
-        <div class="preset-row">
+        <p class="field-help">写下想去的地方、游玩天数或同行的人，不必按固定格式填写。</p>
+        <el-input
+          id="guide-prompt"
+          v-model="prompt"
+          type="textarea"
+          :rows="3"
+          maxlength="1000"
+          placeholder="例如：和父母在武汉玩三天，想去黄鹤楼，行程别太赶。"
+        />
+        <div class="preset-row" aria-label="出行需求示例">
           <button
             v-for="p in presets"
             :key="p.label"
@@ -98,59 +126,54 @@
           </button>
         </div>
 
-        <el-input
-          v-model="prompt"
-          type="textarea"
-          :rows="2"
-          placeholder="如：武汉3天、带父母、预算2000、想吃地道过早"
-        />
-
         <button
           type="button"
           class="px-pill-btn px-pill-orange action-btn"
-          :disabled="tripStore.loading"
+          :disabled="submitting || tripStore.loading"
           @click="onGenerateGuide"
         >
-          {{ tripStore.loading ? '正在排线生成中...' : '生成武汉攻略与每日日程 →' }}
+          {{ tripStore.loading ? '正在安排行程…' : '生成行程' }}
         </button>
       </div>
-    </div>
+    </section>
 
-    <!-- 卡片 2：小红书文案成图（蜜桃顶标） -->
-    <div class="px-card-sm panel-box">
+    <section v-else key="notes" class="px-card-sm panel-box">
       <div class="box-header peach-bar">
-        <strong>2. 小红书游记文案成图</strong>
-        <span class="mini-tag">地名抽取 · 矢量成图</span>
+        <label for="notes-text">粘贴游记或攻略正文</label>
       </div>
 
       <div class="box-body">
+        <p class="field-help">自己的笔记或网上的攻略都可以。请粘贴文字，不要只放链接。</p>
         <el-input
+          id="notes-text"
           v-model="xhsText"
           type="textarea"
-          :rows="3"
-          placeholder="粘贴小红书攻略文案（支持省博、武大、赵师傅等口语简称）"
+          :rows="4"
+          maxlength="8000"
+          placeholder="例如：第一天上午去黄鹤楼，下午去省博。第二天逛东湖。"
         />
+        <button type="button" class="example-link" @click="xhsText = notesExample">填入游记示例</button>
         <div class="xhs-actions">
           <div class="days-picker">
-            <span class="days-label">行程天数</span>
-            <el-input-number v-model="xhsDays" :min="1" :max="7" size="small" />
+            <label for="notes-days" class="days-label">行程天数</label>
+            <el-input-number id="notes-days" v-model="xhsDays" :min="1" :max="7" :step-strictly="true" />
           </div>
           <button
             type="button"
             class="px-pill-btn px-pill-yellow xhs-btn"
-            :disabled="tripStore.loading"
+            :disabled="submitting || tripStore.loading"
             @click="onExtractXhs"
           >
-            {{ tripStore.loading ? '正在提取成图中...' : '提取地名并成图' }}
+            {{ tripStore.loading ? '正在整理游记…' : '整理成行程' }}
           </button>
         </div>
       </div>
-    </div>
+    </section>
   </div>
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
@@ -158,19 +181,28 @@ import { formatApiError } from '../../api/http'
 import { HHMM_RE, getTripOrigin } from '../../data/tripEdits'
 import { WUHAN_TRANSIT_HUBS, getUserBrowserPosition } from '../../data/wuhanPlaces'
 
-const emit = defineEmits(['generated'])
+const emit = defineEmits(['generated', 'pick-origin'])
+const props = defineProps({ confirmReplace: { type: Function, required: true } })
 
 const tripStore = useTripStore()
 const mapStore = useMapStore()
 const feedback = ref('')
+const method = ref('guide')
+const settingsRef = ref(null)
+const submitting = ref(false)
+
+function chooseMethod(value) {
+  method.value = value
+  feedback.value = ''
+}
 
 const presets = [
-  { label: '3日带父母过早', text: '武汉3天、带父母、预算2000、想吃地道过早' },
-  { label: '2日武大东湖赏樱', text: '武汉2天、武大东湖赏樱、喜欢咖啡老洋房' },
-  { label: '2日三镇特种兵', text: '武汉2天、特种兵打卡晴川阁、江汉关与湖北省博物馆' },
+  { label: '带父母慢游', text: '武汉玩三天，带父母，预算2000元，想去黄鹤楼，吃武汉早餐，行程别太赶。' },
+  { label: '两天逛东湖', text: '武汉玩两天，想去东湖绿道和湖北省博物馆，喜欢散步。' },
+  { label: '经典景点', text: '武汉玩两天，想去晴川阁、江汉关和湖北省博物馆。' },
 ]
 
-const prompt = ref('武汉3天、带父母、预算2000、想吃地道过早')
+const prompt = ref('')
 const totalBudget = ref('')
 const transportMode = ref('')
 const startDate = ref(tripStore.currentTrip.startDate || '')
@@ -184,6 +216,13 @@ const originForm = reactive({
   lat: null,
   departureTime: '08:00',
 })
+const settingsSummary = computed(() => [
+  startDate.value,
+  people.value === '' ? '' : `${people.value} 人`,
+  totalBudget.value === '' ? '' : `总预算 ${totalBudget.value} 元`,
+  { transit: '公交／地铁', walking: '步行', driving: '驾车／打车' }[transportMode.value],
+  originForm.lng == null ? '' : `起点：${originForm.name || '地图选点'}`,
+].filter(Boolean).join(' · '))
 const originHubsByCat = computed(() => ({
   hub: WUHAN_TRANSIT_HUBS.filter((h) => h.category === 'hub'),
   metro: WUHAN_TRANSIT_HUBS.filter((h) => h.category === 'metro'),
@@ -223,8 +262,10 @@ watch(() => tripStore.currentTrip.parsedIntent?.people, (val) => {
 watch(() => getTripOrigin(tripStore.currentTrip), (origin) => {
   if (origin) applyOriginToForm(origin)
 }, { immediate: true })
-watch(() => mapStore.aiOriginDraft, (draft) => {
+watch(() => mapStore.aiOriginDraft, async (draft) => {
   if (!draft) return
+  const pickedNewPosition = originForm.lng !== draft.lng || originForm.lat !== draft.lat
+  if (settingsRef.value) settingsRef.value.open = true
   applyOriginToForm(
     {
       name: draft.name,
@@ -234,6 +275,11 @@ watch(() => mapStore.aiOriginDraft, (draft) => {
     },
     '__custom__'
   )
+  if (pickedNewPosition && window.matchMedia('(max-width: 960px)').matches) {
+    await nextTick()
+    const nameInput = settingsRef.value?.querySelector('.origin-name-input')
+    nameInput?.scrollIntoView({ block: 'center' })
+  }
 })
 
 function onSelectOriginHub(val) {
@@ -278,7 +324,7 @@ async function locateOrigin() {
 
 function pickOriginOnMap() {
   mapStore.setPickMode(true, 'ai_origin')
-  ElMessage.info('请在右侧地图上点击选择首日出发起点（Esc 可取消）')
+  emit('pick-origin')
 }
 
 function clearOriginSelection() {
@@ -286,7 +332,8 @@ function clearOriginSelection() {
   applyOriginToForm(null)
 }
 
-const xhsText = ref('周末武汉游玩！早起冲粮道街赵师傅吃热干面，上午爬黄鹤楼，下午去省博和东湖绿道，第二天逛古德寺和汉口江滩。')
+const notesExample = '第一天上午去黄鹤楼，下午去省博和东湖绿道。第二天逛古德寺和汉口江滩。'
+const xhsText = ref('')
 const xhsDays = ref(2)
 
 function tripOptions() {
@@ -326,56 +373,78 @@ function tripOptions() {
 }
 
 async function onGenerateGuide() {
+  if (submitting.value || tripStore.loading) return
   const cleanPrompt = prompt.value.trim()
   if (cleanPrompt.length < 2 || cleanPrompt.length > 1000) {
     ElMessage.warning('请输入 2~1000 字的出行需求')
     return
   }
+  submitting.value = true
   try {
+    const options = tripOptions()
+    if (!(await props.confirmReplace())) return
     feedback.value = ''
     const res = await tripStore.generateByAi({
       prompt: cleanPrompt,
       planMode: 'spatial_algo',
-      ...tripOptions(),
+      ...options,
       avoidCrossRiver: false,
       weights: { distance: 0.35, time: 0.25, cost: 0.2, preference: 0.2 },
     })
-    if (res?.offlineDemo) ElMessage.info('已按离线示例生成日程')
-    else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的行程点，请检查输入')
+    if (res?.noStops) {
+      feedback.value = res.message || '没找到能安排的地点。试着加一个明确的武汉地名或调整预算。原行程没有改动。'
+      return
+    }
+    if (res?.offlineDemo) ElMessage.info('在线规划暂不可用，正在展示离线示例')
     else ElMessage.success('攻略与路线已生成')
     emit('generated')
   } catch (error) {
     feedback.value = formatApiError(error, '攻略生成失败')
     ElMessage.error(feedback.value)
+  } finally {
+    submitting.value = false
   }
 }
 
 async function onExtractXhs() {
+  if (submitting.value || tripStore.loading) return
   const cleanText = xhsText.value.trim()
   if (cleanText.length < 4 || cleanText.length > 8000) {
     ElMessage.warning('请粘贴 4~8000 字的游记文案')
     return
   }
+  if (/^https?:\/\/\S+$/i.test(cleanText)) {
+    feedback.value = '请复制游记正文。这里只能读取粘贴的文字，不会打开链接。'
+    return
+  }
+  submitting.value = true
   try {
+    const options = tripOptions()
+    if (!(await props.confirmReplace())) return
     feedback.value = ''
     const res = await tripStore.generateFromXiaohongshu({
       rawText: cleanText,
       daysCount: xhsDays.value,
-      ...tripOptions(),
+      ...options,
     })
-    if (res?.offlineDemo) ElMessage.info('当前显示离线演示成图')
-    else if (!tripStore.currentTrip.days?.some((d) => d.nodes?.length)) ElMessage.warning('没有可确认的地点，请补充地名')
-    else ElMessage.success('已从文案抽取地点并成图')
+    if (res?.noStops) {
+      feedback.value = res.message || '没找到可以安排的武汉地点。请补充具体地名。原行程没有改动。'
+      return
+    }
+    if (res?.offlineDemo) ElMessage.info('在线整理暂不可用，正在展示离线示例')
+    else ElMessage.success('已将游记整理成行程')
     emit('generated')
   } catch (error) {
-    feedback.value = formatApiError(error, '文案成图失败')
+    feedback.value = formatApiError(error, '游记整理失败')
     ElMessage.error(feedback.value)
+  } finally {
+    submitting.value = false
   }
 }
 </script>
 
 <style scoped>
-.planner-feedback { margin: 0; padding: 10px 12px; border: 1.5px solid #af7130; border-radius: 10px; color: #633904; background: #fff4dc; font-size: 13.5px; }
+.planner-feedback { margin: 0; padding: 10px 12px; border: 1.5px solid #af7130; border-radius: 10px; color: #633904; background: #fff4dc; font-size: var(--text-body); }
 .ai-panel {
   height: 100%;
   overflow-y: auto;
@@ -384,6 +453,35 @@ async function onExtractXhs() {
   gap: 14px;
   padding-right: 4px;
 }
+
+.ai-panel > * { flex-shrink: 0; }
+.plan-intro h2 { margin: 0 0 10px; font-size: 1.25rem; line-height: 1.35; }
+.plan-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.plan-method {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid #8299b9;
+  border-radius: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.plan-method[aria-pressed="true"] { background: #fff8e5; border-color: var(--ink); box-shadow: inset 0 -3px #f6bf62; }
+.plan-method:disabled { cursor: wait; }
+.plan-method strong { font-size: 1rem; }
+.plan-method span, .field-help { font-size: var(--text-detail); color: var(--muted); line-height: 1.55; }
+.field-help { margin: 0; }
+
+.planner-settings { background: #f8fbff; border: 1.5px solid #8299b9; border-radius: 12px; }
+.planner-settings summary { padding: 8px 12px; color: var(--ink); cursor: pointer; }
+.planner-settings summary strong { font-size: var(--text-body); margin-right: 8px; }
+.planner-settings summary span { font-size: var(--text-detail); color: var(--muted); }
+.planner-settings .settings-summary { display: block; margin: 4px 0 0 1em; color: var(--ink); overflow-wrap: anywhere; }
+.planner-settings[open] summary { border-bottom: 1px solid #cbd8e9; }
 
 .trip-settings {
   display: grid;
@@ -396,7 +494,7 @@ async function onExtractXhs() {
   display: grid;
   gap: 5px;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 700;
 }
 
@@ -409,10 +507,10 @@ async function onExtractXhs() {
   border-radius: 10px;
   background: #fff;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-input);
 }
 
-.trip-settings small { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+.trip-settings small { grid-column: 1 / -1; font-size: var(--text-detail); color: var(--muted); }
 
 .origin-setting-block {
   grid-column: 1 / -1;
@@ -429,13 +527,14 @@ async function onExtractXhs() {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: var(--text-body);
   font-weight: 700;
   color: var(--ink);
 }
 
 .origin-quick-btns {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 5px;
 }
 
@@ -444,9 +543,9 @@ async function onExtractXhs() {
   border-radius: 9999px;
   background: #F4F9FF;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-detail);
   font-weight: 700;
-  padding: 2px 9px;
+  padding: 5px 9px;
   cursor: pointer;
 }
 
@@ -473,7 +572,6 @@ async function onExtractXhs() {
 .origin-name-input {
   flex: 1 1 130px;
   padding: 4px 8px !important;
-  font-size: 13px !important;
 }
 
 .origin-time-label {
@@ -481,18 +579,19 @@ async function onExtractXhs() {
   flex-direction: row;
   align-items: center;
   gap: 4px !important;
-  font-size: 12.5px !important;
+  font-size: var(--text-detail);
   font-weight: 700;
 }
 
 .origin-time-label input {
   width: auto !important;
   padding: 4px 6px !important;
-  font-size: 12.5px !important;
+  font-size: var(--text-input);
 }
 
 .origin-coord {
-  font-size: 10.5px;
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
   color: #0F5132;
 }
 
@@ -501,9 +600,9 @@ async function onExtractXhs() {
   border-radius: 9999px;
   background: #FFFFFF;
   color: var(--ink);
-  font-size: 11.5px;
+  font-size: var(--text-detail);
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 4px 8px;
   cursor: pointer;
 }
 
@@ -517,7 +616,8 @@ async function onExtractXhs() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 15.5px;
+  font-size: 1.0625rem;
+  font-weight: 700;
 }
 
 .sky-bar {
@@ -528,12 +628,6 @@ async function onExtractXhs() {
   background: #FFE5CE;
 }
 
-.mini-tag {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--muted);
-}
-
 .box-body {
   padding: 14px;
   display: flex;
@@ -542,7 +636,7 @@ async function onExtractXhs() {
 }
 
 .box-body :deep(.el-textarea__inner) {
-  font-size: 14px;
+  font-size: var(--text-input);
   line-height: 1.5;
 }
 
@@ -554,14 +648,14 @@ async function onExtractXhs() {
 
 .preset-chip {
   padding: 5px 12px;
-  font-size: 13.5px;
+  font-size: var(--text-detail);
   border-width: 2px;
 }
 
 .action-btn {
   width: 100%;
   padding: 11px 16px;
-  font-size: 15px;
+  font-size: var(--text-input);
 }
 
 .xhs-actions {
@@ -578,7 +672,7 @@ async function onExtractXhs() {
 }
 
 .days-label {
-  font-size: 14px;
+  font-size: var(--text-body);
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
@@ -587,6 +681,29 @@ async function onExtractXhs() {
 .xhs-btn {
   flex: 1;
   padding: 10px 14px;
-  font-size: 15px;
+  font-size: var(--text-input);
+}
+
+.example-link {
+  align-self: start;
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  color: #19538b;
+  font-size: var(--text-detail);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .plan-method { padding: 8px; }
+  .box-body, .trip-settings { padding: 12px; }
+  .box-header { padding: 9px 12px; }
+  .xhs-btn { flex-basis: 100%; }
+}
+@media (max-width: 960px) {
+  .ai-panel { height: auto; overflow: visible; padding-right: 0; }
 }
 </style>

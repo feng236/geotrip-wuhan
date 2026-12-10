@@ -27,6 +27,32 @@ const localNodes = [
   { name: '中华路码头', location: { lng: 114.2935, lat: 30.5506 } },
 ]
 
+test('separate lodgings add room cost but do not create a missing travel leg', () => {
+  const day = { dayIndex: 1, nodes: [{ ...localNodes[2], ticketPrice: 0, estimatedCost: 0 }],
+    lodgings: [{ name: '测试酒店', estimatedCost: 240 }] }
+  const result = computeBudgetSummary([day], { people: 3 })
+  assert.equal(result.breakdown.hotel, 480)
+  assert.equal(result.breakdown.transport, 0)
+  assert.equal(result.missingTransportLegs ?? 0, 0)
+})
+
+test('eight closely spaced stations have separate label boxes and full accessible names', () => {
+  const nodes = Array.from({ length: 8 }, (_, i) => ({
+    name: `武汉城市步行路线第 ${i + 1} 站完整名称`,
+    location: { lng: 114.3002 + (i % 3) * 0.00002, lat: 30.5502 + i * 0.00002 },
+  }))
+  const svg = buildWuhanMapSvg({ days: [{ dayIndex: 1, nodes }] }, { showMapKey: false })
+  const labels = [...svg.matchAll(/<g class="svg-node"[^>]*>[\s\S]*?<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="21"/g)]
+    .map((match) => match.slice(1).map(Number))
+  assert.equal(labels.length, 8)
+  for (const [i, [x, y, w]] of labels.entries()) {
+    assert.match(svg, new RegExp(`aria-label="第 1 天，第 ${i + 1} 站，${nodes[i].name}"`))
+    for (const [otherX, otherY, otherW] of labels.slice(0, i)) {
+      assert.ok(Math.abs(y - otherY) >= 21 || x + w <= otherX || otherX + otherW <= x)
+    }
+  }
+})
+
 test('focused local map shows two route legs and three numbered stops', () => {
   const svg = buildWuhanMapSvg({ days: [
     { dayIndex: 1, nodes: localNodes },

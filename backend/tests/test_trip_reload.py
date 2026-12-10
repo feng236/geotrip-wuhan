@@ -66,12 +66,24 @@ class TestSavedTripReload(unittest.TestCase):
         self.assertEqual(zero.perPersonBudget, 0)
 
     def test_saved_zero_per_person_budget_is_not_mistaken_for_missing_metadata(self):
+        from openpyxl import load_workbook
+
         trip = _trip(0, _budgetSnapshot={"breakdown": {}, "people": 2, "budgetBasis": "per_person",
                                       "perPersonBudget": 0, "budgetProvided": True})
         trip.total_budget = 0
         data = _build_trip_payload(trip, [])
         self.assertEqual(data["budgetSummary"]["budgetBasis"], "per_person")
         self.assertEqual(data["budgetSummary"]["perPersonBudget"], 0)
+        txt = export_trip_to_text(data).getvalue().decode("utf-8")
+        self.assertIn("出行人数：2", txt)
+        self.assertIn("预算口径：按人均预算", txt)
+        self.assertIn("人均预算(元)：0", txt)
+        wb = load_workbook(export_trip_to_xlsx(data), read_only=True)
+        self.addCleanup(wb.close)
+        rows = dict(wb["预算与费用来源"].values)
+        self.assertEqual(rows["出行人数"], 2)
+        self.assertEqual(rows["预算口径"], "按人均预算")
+        self.assertEqual(rows["人均预算(元)"], 0)
 
     def test_saved_context_restores_date_origin_lines_and_group_budget(self):
         trip = _trip(4, _planningContext=_planning_context(), _transportMode="transit",

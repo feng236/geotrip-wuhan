@@ -300,6 +300,17 @@ class TestApiContract(unittest.TestCase):
         self.assertEqual(parsed["polyline"].count(";"), 2)
         self.assertEqual(parsed["source"], "amap")
 
+    def test_transit_ride_keeps_board_and_alight_distinct(self) -> None:
+        result = parse_route_response({"status": "1", "route": {"transits": [{"duration": "1500", "segments": [
+            {"bus": {"buslines": [{"name": "轨道交通2号线(佛祖岭--天河机场)",
+                                   "departure_stop": {"name": "街道口", "location": "114.35,30.53"},
+                                   "arrival_stop": {"name": "江汉路", "location": "114.29,30.58"}}]}}
+        ]}]}}, "transit")
+        self.assertEqual(result["transit"]["rides"], [
+            {"line": "轨道交通2号线", "board": "街道口", "alight": "江汉路", "direction": "天河机场",
+             "boardLocation": "114.35,30.53", "alightLocation": "114.29,30.58"},
+        ])
+
     def test_parse_transit_route_picks_fastest(self) -> None:
         fake = {
             "status": "1",

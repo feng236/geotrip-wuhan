@@ -330,7 +330,7 @@ def _spatial(pois, intent, weights, warnings):
         if poi.get("optionalCandidate"):
             continue
         # A可能按景点数缩短行程，从而不再挂住宿；B仍保留请求天数及已确认的吃住。
-        if kind in {"FOOD", "BREAKFAST", "HOTEL"}:
+        if kind in {"FOOD", "BREAKFAST", "HOTEL"} or poi.get("requiredVisit"):
             if kind != "HOTEL" or intent.days > 1:
                 target = min((day for day in days if day), default=days[0], key=lambda day:
                     min(haversine_km(float(poi["lng"]), float(poi["lat"]), float(n["lng"]), float(n["lat"]))
@@ -339,11 +339,17 @@ def _spatial(pois, intent, weights, warnings):
                 target.insert(position, _enrich(poi))
                 scheduled.add(poi["name"])
                 changed = True
+                if poi.get("requiredVisit"):
+                    warnings.append(f"按要求保留必去地点「{poi['name']}」，费用或时间可能超过当前设置。")
         else:
             warnings.append(f"{poi['name']}未被空间算法排入，可能受预算或时长约束；请确认。")
     for day in days:
         before = [p["name"] for p in day]
         day.sort(key=lambda p: 0 if p.get("category", p.get("nodeType")) == "BREAKFAST" else 1)
+        timed_indices = [i for i, p in enumerate(day) if _requested_start(p) is not None]
+        timed = sorted((day[i] for i in timed_indices), key=_requested_start)
+        for i, poi in zip(timed_indices, timed):
+            day[i] = poi
         changed |= before != [p["name"] for p in day]
         if intent.max_daily_visit_min is not None:
             while sum(int(p.get("visitDurationMin") or p.get("visit_duration_min") or 90) for p in day) > intent.max_daily_visit_min:
@@ -428,7 +434,7 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
     if intent.budget_basis == "per_person":
         note += f"（人均{intent.budget_amount:g}元）"
     note += "；费用仅为已知项目与交通估算，不含未核实项目。"
-    title = f"{'小红书提取' if mode == 'xiaohongshu' else '智迹·武汉'} {intent.days}日攻略"
+    title = f"{'游记整理 · 武汉' if mode == 'xiaohongshu' else '智迹·武汉'} {intent.days} 日行程"
     first_day = assembled["days"][0] if assembled["days"] else {}
     first_nodes = first_day.get("nodes", [])
     context = PlanningContext(startDate=intent.start_date or china_today(), origin=intent.origin,
@@ -488,7 +494,11 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
     pois, unresolved, transit = await resolve_places(mentions)
     # 候选阶段先提供出发日资料，最终输出按实际分配的日期重新核验。
     pois = list({p["poiId"]: _enrich(p, for_date=intent.start_date) for p in pois}.values())
-    pois = [dict(p, optionalCandidate=True) if generic or p["name"] in recommended_names else p for p in pois]
+    required_orders = {m.source_order for m in mentions if m.role == "visit" and
+        re.search(r"(?:必须|务必|一定要|必去)\s*(?:去|到|逛|参观|游览|打卡|前往)?\s*$",
+                  prompt[max(0, m.start - 12):m.start])}
+    pois = [dict(p, optionalCandidate=True) if generic or p["name"] in recommended_names else
+            dict(p, requiredVisit=True) if p.get("sourceOrder") in required_orders else p for p in pois]
     if unresolved:
         warnings.append("部分地点未核验，已列入unresolvedPlaces，不用其他景点替代。")
     effective_mode = "spatial_algo"
@@ -509,7 +519,7 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                 validator=lambda data: _validate_ai_plan(data, pois, intent))
             plan = _validate_ai_plan(data, pois, intent)
             by_id = {p["poiId"]: p for p in pois}
-            raw_days = [[dict(by_id[node.poiId], requestedStartTime=node.startTime,
+            raw_days = [[dict(by_id[node.poiId], requestedStartTime=by_id[node.poiId].get("requestedStartTime") or node.startTime,
                               visitDurationMin=node.visitDurationMin, guideText=node.guideText)
                          for node in day.nodes] for day in sorted(plan.days, key=lambda d: d.dayIndex)]
             metrics = _metrics(raw_days, "AI-Direct-Validated")

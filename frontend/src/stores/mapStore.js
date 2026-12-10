@@ -22,6 +22,8 @@ export const useMapStore = defineStore('map', {
     pickTarget: 'schedule',
     pendingPick: null,
     pendingPickMarker: null,
+    focusedStation: null,
+    focusedStationMarker: null,
     aiOriginDraft: null,
     addPlacePanelOpen: false,
     nearbyCategory: 'hotel',
@@ -302,6 +304,24 @@ export const useMapStore = defineStore('map', {
       const pos = nodePosition(node)
       if (!this.mapInstance || !pos) return
       this.mapInstance.setZoomAndCenter(15, pos)
+    },
+    focusStation(station) {
+      const pos = nodePosition(station)
+      if (!pos) return
+      this.focusedStation = { lng: pos[0], lat: pos[1], name: station.name }
+      if (window.matchMedia('(max-width: 960px)').matches) {
+        document.querySelector('.right-map')?.scrollIntoView({ block: 'start' })
+      }
+      const map = this.mapInstance
+      const AMap = this.AMapRef
+      if (!map || !AMap) return
+      if (this.focusedStationMarker) map.remove(this.focusedStationMarker)
+      const label = document.createElement('strong')
+      label.textContent = String(station.name)
+      label.style.cssText = 'padding:6px 10px;background:#fff;color:#173e35;border:1px solid #447166;border-radius:8px;white-space:nowrap'
+      this.focusedStationMarker = markRaw(new AMap.Marker({ position: pos, content: label, anchor: 'bottom-center' }))
+      map.add(this.focusedStationMarker)
+      map.setZoomAndCenter(16, pos)
     },
   },
 })
