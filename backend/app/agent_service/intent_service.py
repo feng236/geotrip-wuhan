@@ -139,7 +139,7 @@ def explicit_trip_constraints(prompt: str, days: int) -> dict:
     if destination:
         result["destination_name"] = origin[1] if destination[1] in {"起点", "出发点", "原地"} and origin else destination[1]
     constraints = {}
-    mode_pattern = r"步行|徒步|打车|出租车|网约车|自驾|开车|公交|地铁|公共交通"
+    mode_pattern = r"步行(?!街|区|道)|徒步|打车|出租车|网约车|自驾|开车|公交|地铁|公共交通"
     day_pattern = r"第([一二两三四五六七\d]+)天|首日|第一天|最后一天|后面|后几天|其余几天|之后几天"
     matches = list(re.finditer(day_pattern, prompt))
     for index, match in enumerate(matches):
@@ -196,7 +196,8 @@ def explicit_intent(prompt: str) -> dict:
             result.update(budget_amount=money(match[1], match[2]),
                           budget_basis="per_person" if re.match(r"\s*(?:元)?\s*(?:/人|每人)", prompt[match.end():]) else "total",
                           budget_provided=True)
-    if re.search(r"步行|徒步", prompt) and not re.search(r"不(?:想|要)?步行", prompt):
+    # 「江汉路步行街」「光谷步行街」是地名后缀，不代表选择步行出行。
+    if re.search(r"步行(?!街|区|道)|徒步", prompt) and not re.search(r"不(?:想|要)?步行", prompt):
         result["transport_mode"] = "walking"
     elif re.search(r"自驾|开车|打车|出租车|网约车", prompt):
         result["transport_mode"] = "driving"

@@ -710,7 +710,9 @@ class TestAiRouter(unittest.TestCase):
     def test_copy_transport_follows_text_unless_form_explicitly_overrides(self):
         cases = [("全程步行", {}, "walking"), ("全程自驾", {}, "driving"),
                  ("", {}, "transit"), ("全程步行", {"transportMode": "transit"}, "transit"),
-                 ("全程自驾", {"transportMode": "walking"}, "walking")]
+                 ("全程自驾", {"transportMode": "walking"}, "walking"),
+                 # 地名后缀「步行街」不代表出行方式，不能误判成 walking
+                 ("去江汉路步行街逛", {}, "transit")]
         with patch.object(service.LlmClient, "is_configured", return_value=False), \
              patch("app.agent_service.travel_tools.AmapClient", return_value=SimpleNamespace(api_key="")):
             for wording, form, expected in cases:
