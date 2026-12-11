@@ -45,7 +45,7 @@ class FakeLlm:
     def is_configured(self):
         return self.configured
 
-    async def complete_json(self, *args, validator=None):
+    async def complete_json(self, *args, validator=None, schema=None):
         data = next(self.replies)
         if isinstance(data, Exception):
             raise data
@@ -55,6 +55,13 @@ class FakeLlm:
 
 
 class TestIntent(unittest.TestCase):
+    def test_breakfast_rules_only_apply_to_clear_clause(self):
+        for text in ("别安排早餐", "不要安排早餐", "不用再安排早餐", "早饭不吃", "不想吃早餐"):
+            self.assertIs(explicit_intent(text).get("needs_breakfast"), False, text)
+        self.assertIs(explicit_intent("别安排太早，早餐还是要吃").get("needs_breakfast"), True)
+        self.assertIs(explicit_intent("早餐自理").get("breakfast_self_service"), True)
+        self.assertNotIn("needs_breakfast", explicit_intent("黄鹤楼附近早点多吗？"))
+
     def test_nearby_sightseeing_and_explicit_restrictions(self):
         for text in ("在武大和附近玩三天", "在武大周围逛三天", "推荐黄鹤楼周边景点", "不只去武大，还想在附近玩三天",
                      "只去武大附近玩三天", "不仅仅去武大，还想在附近逛三天"):
@@ -303,6 +310,27 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([intent.mode_for_day(i) for i in range(1, 5)], ["driving", "transit", "transit", "transit"])
         intent, _, _ = await parse_intent(prompt, FakeLlm([parsed], True), transport_override="walking")
         self.assertTrue(all(intent.mode_for_day(i) == "walking" for i in range(1, 5)))
+
+    async def test_breakfast_override_matches_explicit_preference_only(self):
+        from app.agent_service.intent_service import parse_intent
+
+        for text, model_value, expected in (
+            ("武汉一天，别安排早餐", True, False),
+            ("武汉一天，不要安排早餐", True, False),
+            ("武汉一天，别安排太早，早餐还是要吃", False, True),
+            ("武汉一天，体验武汉清晨风味", True, True),
+        ):
+            with self.subTest(text=text):
+                intent, _, _ = await parse_intent(text, FakeLlm([{"needs_breakfast": model_value}], True))
+                self.assertEqual(intent.needs_breakfast, expected)
+
+    async def test_skip_breakfast_does_not_reserve_or_add_it(self):
+        result = await service.generate_guide_by_prompt("武汉一天，上午去黄鹤楼，别安排早餐，想找餐馆推荐。")
+        self.assertFalse(result["parsedIntent"]["needs_breakfast"])
+        self.assertTrue(result["days"][0]["nodes"])
+        for day in result["days"]:
+            self.assertFalse(any(meal["mealSlot"] == "BREAKFAST" for meal in day["mealBreaks"]))
+            self.assertFalse(any(node["nodeType"] == "BREAKFAST" for node in day["nodes"]))
 
     async def test_lodging_area_is_not_promoted_to_an_exact_departure_point(self):
         from app.agent_service.intent_service import parse_intent
@@ -932,6 +960,33 @@ class TestAiRouter(unittest.TestCase):
             response = self.client.post("/api/ai/generate-guide", json={"prompt": "武汉游"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["code"], 50201)
+
+
+class TestStrictIntentOutput(unittest.IsolatedAsyncioTestCase):
+    async def test_unspecified_values_do_not_erase_explicit_false(self):
+        from app.agent_service.intent_service import parse_intent
+        intent, _, reason = await parse_intent(
+            "武汉一天去黄鹤楼", FakeLlm([{"people": None, "budget_amount": None,
+                                           "transport_mode": None, "needs_breakfast": False,
+                                           "needs_hotel": None}], configured=True))
+        self.assertIsNone(reason)
+        self.assertEqual(intent.people, 1)
+        self.assertFalse(intent.needs_breakfast)
+
+    def test_strict_request_is_scoped_to_official_provider(self):
+        from app.agent_service.intent_service import INTENT_OUTPUT_SCHEMA
+        from app.agent_service.llm_client import LlmClient
+        client = LlmClient()
+        client.base_url = "https://api.deepseek.com/v1"
+        url, options = client.structured_request(INTENT_OUTPUT_SCHEMA)
+        self.assertEqual(url, "https://api.deepseek.com/beta")
+        self.assertTrue(options["tools"][0]["function"]["strict"])
+        call = SimpleNamespace(function=SimpleNamespace(name="submit_travel_intent", arguments='{"people":null}'))
+        reply = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[call]))])
+        self.assertEqual(client.response_content(reply, options), '{"people":null}')
+        client.base_url = "https://example.invalid/v1"
+        self.assertEqual(client.structured_request(INTENT_OUTPUT_SCHEMA),
+                         (client.base_url, {"response_format": {"type": "json_object"}}))
 
 
 if __name__ == "__main__":

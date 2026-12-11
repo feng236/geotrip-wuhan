@@ -16,7 +16,7 @@ if str(_ROOT) not in sys.path:
 from db.seed_helper import load_seed_pois
 from db.poi_review import poi_facts, with_route_access
 from db.coord_transform import haversine_km
-from app.agent_service.intent_service import TravelIntent, parse_intent, explicit_intent, explicit_trip_constraints, china_today, validate_destination
+from app.agent_service.intent_service import TravelIntent, parse_intent, explicit_breakfast, explicit_intent, explicit_trip_constraints, china_today, validate_destination
 from app.agent_service.llm_client import LlmClient, LlmUnavailableError, llm_failure_label, llm_failure_reason
 from app.agent_service.travelogue_extractor import (
     PlaceMention, extract_place_mentions, extract_travelogue, normalize_wuhan_place_name,
@@ -559,7 +559,10 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
     recommended_names = set()
     if re.search(r"推荐[^，,。；;]{0,20}(?:餐饮|餐馆|餐厅|小吃|美食|早餐|过早)", prompt) and not re.search(
             r"不(?:用|要|需要)?推荐[^，,。；;]{0,20}(?:餐饮|餐馆|餐厅|小吃|美食|早餐|过早)", prompt):
-        categories = {"BREAKFAST"} if intent.needs_breakfast else {"FOOD", "BREAKFAST"}
+        breakfast_recommendation = re.search(r"推荐[^，,。；;]{0,20}(?:早餐|过早)", prompt)
+        categories = {"BREAKFAST"} if breakfast_recommendation else {"FOOD", "BREAKFAST"}
+        if intent.breakfast_self_service or explicit_breakfast(prompt).get("needs_breakfast") is False:
+            categories.discard("BREAKFAST")
         for seed in load_seed_pois():
             if seed["category"] in categories and not any(m.name == seed["name"] for m in mentions):
                 recommended_names.add(seed["name"])
@@ -638,7 +641,7 @@ async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode
     days = max(source_days) if source_days else days_count
     explicit = explicit_intent(raw_text)
     options = {key: value for key, value in explicit.items() if key in {
-        "people", "budget_amount", "budget_basis", "budget_provided", "needs_breakfast", "max_daily_visit_min"}}
+        "people", "budget_amount", "budget_basis", "budget_provided", "needs_breakfast", "breakfast_self_service", "max_daily_visit_min"}}
     options.update(explicit_trip_constraints(raw_text, days))
     if day_constraints is not None:
         options["day_constraints"] = day_constraints

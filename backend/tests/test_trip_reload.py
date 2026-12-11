@@ -14,6 +14,31 @@ from app.schemas.trip import SaveNodeInput, TripBudgetSnapshot
 from app.core.planning_context import FirstStop, PlanningContext
 
 
+class TestDiningExport(unittest.TestCase):
+    def test_dining_does_not_show_tickets_in_text_or_xlsx(self):
+        from openpyxl import load_workbook
+
+        nodes = [
+            {"name": "餐厅", "nodeType": "FOOD", "ticketPrice": None, "estimatedCost": 75},
+            {"name": "早餐店", "nodeType": "BREAKFAST", "ticketPrice": 12, "estimatedCost": None},
+            {"name": "门票未知景点", "nodeType": "SCENIC", "ticketPrice": None},
+            {"name": "免费景点", "nodeType": "SCENIC", "ticketPrice": 0},
+            {"name": "收费景点", "nodeType": "SCENIC", "ticketPrice": 70},
+        ]
+        trip = {"days": [{"dayIndex": 1, "nodes": nodes}]}
+        text = export_trip_to_text(trip).getvalue().decode("utf-8")
+        for name in ("餐厅", "早餐店"):
+            line = next(line for line in text.splitlines() if line.startswith("None.") and name in line)
+            self.assertNotIn("门票:", line)
+        self.assertIn("门票未知景点 | 门票: 待核实", text)
+        self.assertIn("免费景点 | 门票: 0元", text)
+        book = load_workbook(export_trip_to_xlsx(trip), read_only=True)
+        self.addCleanup(book.close)
+        rows = list(book.active.values)[1:]
+        self.assertEqual([row[6] for row in rows], [None, None, "待核实", 0, 70])
+        self.assertEqual(rows[0][8], 75)
+
+
 def _planning_context():
     return PlanningContext(startDate="2026-12-31", people=2, transportMode="transit",
         origin={"name": "确认起点", "lng": 114.31, "lat": 30.56, "departureTime": "08:00"},

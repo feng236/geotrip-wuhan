@@ -6,6 +6,10 @@ from typing import Any, Dict
 from app.spatial_engine.vector_map import render_route_svg
 
 
+def _is_dining(node: Dict[str, Any]) -> bool:
+    return str(node.get("nodeType", "")).upper() in {"FOOD", "BREAKFAST"}
+
+
 def _budget_lines(trip_data: Dict[str, Any]) -> list[tuple[str, Any]]:
     budget = trip_data.get("budgetSummary") or {}
     labels = {"scenic": "游览（门票与点位参考消费）", "food": "餐饮", "hotel": "住宿", "transport": "交通"}
@@ -86,7 +90,7 @@ def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
                 node.get("nodeType", "SCENIC"),
                 node.get("name", ""),
                 node.get("zoneCode", ""),
-                "无门票项" if node.get("nodeType") == "DESTINATION" else
+                "" if _is_dining(node) else "无门票项" if node.get("nodeType") == "DESTINATION" else
                 node.get("ticketPrice") if node.get("ticketPrice") is not None else "待核实",
                 node.get("visitDurationMin", 90),
                 node.get("estimatedCost") if node.get("estimatedCost") is not None else "待核实",
@@ -178,6 +182,7 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
             lines.append(
                 f"{node.get('sortOrder')}. [{node.get('startTime')}] {node.get('name')} "
                 + ("| 返程终点" if node.get("nodeType") == "DESTINATION" else
+                   f"| 用餐时长: {node.get('visitDurationMin', 90)}分钟" if _is_dining(node) else
                    f"| 门票: {_ticket_text(node)} | 时长: {node.get('visitDurationMin', 90)}分钟")
             )
             if node.get("guideText"):

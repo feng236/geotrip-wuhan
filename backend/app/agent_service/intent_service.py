@@ -3,6 +3,7 @@
 import re
 from app.agent_service.llm_client import llm_failure_label, llm_failure_reason
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
@@ -117,6 +118,7 @@ class TravelIntent(BaseModel):
     destination: TripDestination | None = None
     day_constraints: list[DayConstraint] = Field(default_factory=list)
     needs_breakfast: bool = False
+    breakfast_self_service: bool = False
     preferences: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
     max_daily_visit_min: Optional[int] = Field(default=None, ge=180, le=720)
@@ -188,6 +190,29 @@ def explicit_trip_constraints(prompt: str, days: int) -> dict:
     return result
 
 
+_BREAKFAST = r"(?:过早|早餐|早饭)"
+
+
+def explicit_breakfast(prompt: str) -> dict:
+    """Only override model breakfast fields for a clearly stated user preference."""
+    negative = rf"(?:别|不要|不用|不需要|不想|不|无需|免去|跳过|省略)\s*(?:再|给我们|给我|帮我)?\s*(?:安排|预留|准备|吃)?\s*{_BREAKFAST}|{_BREAKFAST}\s*(?:不用安排|不安排|不要安排|别安排|跳过|不吃)"
+    own = rf"{_BREAKFAST}\s*(?:自己解决|自行解决|自己安排|自带|自理)|(?:自带|自备)\s*{_BREAKFAST}"
+    positive = (rf"(?:想|想要|需要|要|安排|预留|推荐|找|吃|去|计划|希望)[^，,。；;！？!?\n]{{0,10}}{_BREAKFAST}"
+                rf"|{_BREAKFAST}\s*(?:还是要吃|要吃|得吃|要安排|请安排|(?:之后|后)\s*(?:再|就)?\s*(?:去|参观|游览|逛|出发))")
+    choices = set()
+    for clause in re.split(r"[，,。；;！？!?\n]|但是|不过|但", prompt):
+        if re.search(negative, clause):
+            choices.add("skip")
+        elif re.search(own, clause):
+            choices.add("self")
+        elif re.search(positive, clause):
+            choices.add("include")
+    if len(choices) != 1:
+        return {}
+    choice = choices.pop()
+    return {"needs_breakfast": choice != "skip", "breakfast_self_service": choice == "self"}
+
+
 def explicit_intent(prompt: str) -> dict:
     result = {}
     nearby_text = re.sub(r"周围|周遭", "附近", prompt)
@@ -208,8 +233,7 @@ def explicit_intent(prompt: str) -> dict:
     if radius:
         amount, unit = (radius[1], radius[2]) if radius[1] else (radius[3], radius[4])
         result["nearby_radius_km"] = float(amount) / (1000 if unit == "米" else 1)
-    result["needs_breakfast"] = bool(re.search(r"过早|早餐|早饭", prompt)) and not bool(
-        re.search(r"不(?:用|要|需要|安排|吃)?(?:过早|早餐|早饭)", prompt))
+    result.update(explicit_breakfast(prompt))
     numeral = r"(\d+|[一二两三四五六七八九十]+)"
     match = next((m for m in re.finditer(numeral + r"\s*(?:天|日游(?!玩|览))", prompt)
                   if m.start() == 0 or prompt[m.start()-1] not in {"月", "第"}), None)
@@ -278,6 +302,46 @@ def explicit_intent(prompt: str) -> dict:
     return result
 
 
+def _strict_object(properties):
+    return {"type": "object", "properties": properties, "required": list(properties),
+            "additionalProperties": False}
+
+
+def _nullable(kind, **constraints):
+    return {"type": [kind, "null"], **constraints}
+
+
+_MODE = _nullable("string", enum=["transit", "driving", "walking", None])
+_CLOCK = _nullable("string", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+INTENT_OUTPUT_SCHEMA = _strict_object({
+    "days": _nullable("integer", minimum=1, maximum=7),
+    "people": _nullable("integer", minimum=1, maximum=30),
+    "budget_amount": _nullable("number", minimum=0),
+    "budget_basis": _nullable("string", enum=["total", "per_person", None]),
+    "transport_mode": _MODE,
+    **{key: _nullable("boolean") for key in (
+        "budget_provided", "needs_hotel", "budget_includes_hotel", "needs_breakfast",
+        "breakfast_self_service", "recommend_nearby")},
+    **{key: _nullable("string") for key in ("destination_city", "origin_name", "return_location_name")},
+    "start_date": _nullable("string", pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"),
+    **{key: _nullable("array", items={"type": "string"})
+       for key in ("preferences", "keywords", "nearby_anchor_names")},
+    "nearby_radius_km": _nullable("number", exclusiveMinimum=0, maximum=100),
+    "day_constraints": _nullable("array", items=_strict_object({
+        "dayIndex": {"type": "integer", "minimum": 1, "maximum": 7},
+        "transportMode": _MODE, "availableFrom": _CLOCK, "availableUntil": _CLOCK,
+    })),
+})
+
+
+def normalize_model_intent(value):
+    """Model-facing null means unspecified, not an itinerary override."""
+    return {key: item for key, item in value.items() if item is not None}
+
+
+_INTENT_PROMPT = Path(__file__).with_name("intent_prompt.txt").read_text(encoding="utf-8")
+
+
 async def parse_intent(prompt, llm, transport_mode="transit", *,
                        total_budget=None, transport_override=None, start_date=None, origin=None, people=None,
                        destination=None, day_constraints=None):
@@ -290,24 +354,10 @@ async def parse_intent(prompt, llm, transport_mode="transit", *,
     if llm.is_configured():
         try:
             data = await llm.complete_json(
-                f"解析武汉旅行需求，当前日期{china_today().isoformat()}，仅输出JSON。字段：days(1-7), people, budget_amount, "
-                "budget_basis(total或per_person), budget_provided, transport_mode(transit/driving/walking), "
-                "needs_hotel, budget_includes_hotel, preferences, keywords, destination_city, start_date(YYYY-MM-DD), "
-                "origin_name(出发点), return_location_name(返程终点), day_constraints([{dayIndex,transportMode,availableFrom,availableUntil}])。"
-                "return_location_name仅在用户表达返回、结束行程或离开的地点时填写。想去某景点、住在附近、以某地为中心都不是返程要求，省略返程字段。"
-                "另解析recommend_nearby(bool)、nearby_anchor_names(原文中心地点名称列表)、nearby_radius_km(原文明确的半径，未指定省略)。"
-                "用户想在某地点及其附近、周边游玩时，recommend_nearby=true，即使已指定景点也继续推荐；"
-                "以nearby_anchor_names为中心扩充候选。只描述住在附近、推荐附近酒店或餐饮，不代表要求扩充景点。"
-                "只去指定地点或不要增加景点时为false；区分不只去某地与只去某地。"
-                "理解口语、时间先后和按天交通，之后/剩余几天指前述天之后的各天，展开逐天约束。"
-                "到站或抵达地点是首日出发点，返程地点是终点；城市名不等于同名车站。"
-                "起终点名称取自原文，别替用户补车站；交通端点不放进景点keywords。"
-                "住在某地附近是区域信息，不是精确起点，此时省略origin_name；明确从某地点出发才填写。"
-                "区分出发城市和游玩目的地；本系统仅支持武汉。"
-                "轻松程度和同行人群保留为偏好，不据此编造人数或每日游玩时长。"
-                "不清楚的字段省略。budget_amount保留原始金额，不乘人数。keywords仅列原文明确的具体景点或店铺，"
-                "不包含武汉等城市名；未指定具体地点时返回空列表，由系统推荐。",
-                prompt, validator=lambda value: TravelIntent.model_validate(value))
+                _INTENT_PROMPT.replace("{today}", china_today().isoformat()),
+                prompt, schema=INTENT_OUTPUT_SCHEMA,
+                validator=lambda value: TravelIntent.model_validate(normalize_model_intent(value)))
+            data = normalize_model_intent(data)
             if "return_location_name" in data:
                 data["destination_name"] = data.pop("return_location_name")
         except (RuntimeError, ValueError) as error:

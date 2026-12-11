@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import urlsplit
 from app.config import get_settings
 
 
@@ -43,8 +44,28 @@ class LlmClient:
     def is_configured(self):
         return bool(self.api_key and not self.api_key.startswith("your_"))
 
+    def structured_request(self, schema=None):
+        endpoint = urlsplit(self.base_url)
+        if schema is None or endpoint.scheme != "https" or endpoint.netloc != "api.deepseek.com":
+            return self.base_url, {"response_format": {"type": "json_object"}}
+        return "https://api.deepseek.com/beta", {
+            "tools": [{"type": "function", "function": {
+                "name": "submit_travel_intent", "strict": True, "parameters": schema}}],
+            "tool_choice": {"type": "function", "function": {"name": "submit_travel_intent"}},
+        }
+
+    @staticmethod
+    def response_content(response, options):
+        message = response.choices[0].message
+        if "tools" not in options:
+            return message.content
+        calls = message.tool_calls or []
+        if len(calls) != 1 or calls[0].function.name != "submit_travel_intent":
+            raise ValueError("意图响应未返回指定的结构化结果")
+        return calls[0].function.arguments
+
     async def complete_json(self, system_prompt: str, user_prompt: str,
-                            *, validator: Optional[Callable] = None) -> Dict[str, Any]:
+                            *, validator: Optional[Callable] = None, schema=None) -> Dict[str, Any]:
         from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI, OpenAIError
         if not self.is_configured():
             raise LlmUnavailableError("LLM_NOT_CONFIGURED")
@@ -52,18 +73,19 @@ class LlmClient:
         messages = [{"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}]
         reason = "LLM_TIMEOUT"
+        endpoint, options = self.structured_request(schema)
         for attempt in range(2):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
             try:
                 async with asyncio.timeout(remaining):
-                    async with AsyncOpenAI(api_key=self.api_key, base_url=self.base_url,
+                    async with AsyncOpenAI(api_key=self.api_key, base_url=endpoint,
                                            timeout=remaining, max_retries=0) as client:
                         response = await client.chat.completions.create(
                             model=self.model, messages=messages, temperature=0.2,
-                            response_format={"type": "json_object"})
-                content = response.choices[0].message.content
+                            **options)
+                content = self.response_content(response, options)
                 if not content:
                     raise ValueError("模型响应为空")
                 data = json.loads(content)
