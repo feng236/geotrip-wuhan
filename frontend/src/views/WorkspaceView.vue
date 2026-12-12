@@ -136,14 +136,27 @@
           <AiPlannerPanel v-show="activeTab === 'ai'" :confirm-replace="() => confirmDiscardEdits(true)" @generated="showGeneratedSchedule" @pick-origin="showMapForPick" />
           <section v-if="activeTab === 'lodging'" class="lodging-view px-card-sm px-scroll">
             <header class="section-toolbar"><h2>住宿安排</h2><button type="button" class="section-back" @click="returnToSchedule">← 返回日程</button></header>
-            <p>按晚查看酒店。住宿不占用游览时间；房价以实际预订为准。</p>
             <p v-if="!tripStore.currentTrip.days?.some(day => day.lodgings?.length)">还没有住宿。从地图上的景点详情打开周边酒店，再选择「加入住宿」。</p>
             <template v-for="day in tripStore.currentTrip.days" :key="day.dayIndex">
               <section v-if="day.lodgings?.length" :id="`lodging-night-${day.dayIndex}`" tabindex="-1" class="lodging-night">
                 <h3>第 {{ day.dayIndex }} 晚 <small>{{ day.date || '' }}</small></h3>
                 <article v-for="(hotel, index) in day.lodgings" :key="hotel.poiId || hotel.name">
                   <strong>{{ hotel.name }}</strong>
-                  <p>{{ hotel.address || '地址待确认' }} · {{ hotel.estimatedCost == null ? '房价待核实' : `参考 ¥${hotel.estimatedCost}／间夜` }}</p>
+                  <p>{{ hotel.address || '地址待确认' }}</p>
+                  <label class="lodging-price">
+                    每间每晚
+                    <input type="text" inputmode="decimal" :aria-label="`${hotel.name}每间每晚房价`"
+                      :value="hotel.estimatedCost ?? ''" placeholder="待确认"
+                      @change="onLodgingPriceChange(day.dayIndex, index, hotel, $event)" />
+                    元
+                  </label>
+                  <label class="lodging-price">
+                    房间数
+                    <input type="text" inputmode="numeric" :aria-label="`${hotel.name}房间数`"
+                      :value="hotel.rooms ?? ''" :placeholder="String(Math.ceil((tripStore.currentTrip.budgetSummary?.people || 1) / 2))"
+                      @change="onLodgingRoomsChange(day.dayIndex, index, hotel, $event)" />
+                    间
+                  </label>
                   <a v-if="hotel.navUri" :href="hotel.navUri" target="_blank" rel="noopener">地图导航</a>
                   <a v-for="link in hotel.bookingLinks" :key="link.url" :href="link.url" target="_blank" rel="noopener">{{ link.platform }}</a>
                   <button type="button" @click="tripStore.removeLodging(day.dayIndex, index)">移除住宿</button>
@@ -153,7 +166,6 @@
           </section>
           <section v-if="activeTab === 'meals'" class="lodging-view px-card-sm px-scroll">
             <header class="section-toolbar"><h2>餐饮安排</h2><button type="button" class="section-back" @click="returnToSchedule">← 返回日程</button></header>
-            <p>餐厅是用餐安排，不是景点。到店时间也会显示在当天日程。</p>
             <p v-if="!tripStore.currentTrip.days?.some(day => mealsForDay(day).length)">还没有加入餐厅。从景点详情的周边美食选择一家店即可加入。</p>
             <template v-for="day in tripStore.currentTrip.days" :key="day.dayIndex">
               <section v-if="mealsForDay(day).length" class="lodging-night">
@@ -221,6 +233,22 @@ async function returnToSchedule() {
   button?.scrollIntoView({ block: 'nearest' })
   button?.focus({ preventScroll: true })
 }
+function onLodgingPriceChange(dayIndex, index, hotel, event) {
+  const field = event.target
+  if (!tripStore.updateLodgingPrice(dayIndex, index, field.value)) {
+    ElMessage.warning('请输入非负房价，最多两位小数')
+  }
+  field.value = hotel.estimatedCost ?? ''
+}
+
+function onLodgingRoomsChange(dayIndex, index, hotel, event) {
+  const field = event.target
+  if (!tripStore.updateLodgingRooms(dayIndex, index, field.value)) {
+    ElMessage.warning('请输入 1 到 30 的整数，留空按人数计算')
+  }
+  field.value = hotel.rooms ?? ''
+}
+
 async function showLodging(dayIndex) {
   activeTab.value = 'lodging'
   await nextTick()
@@ -761,6 +789,8 @@ function downloadLocalFile() {
 .lodging-night { border-top: 1px solid #ced9e5; margin-top: 18px; padding-top: 12px; }
 .lodging-night article { padding: 10px 0; overflow-wrap: anywhere; }
 .lodging-night article :is(a, button) { margin-right: 12px; }
+.lodging-price { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.lodging-price input { width: 7rem; min-height: 32px; padding: 4px 8px; border: 1px solid #aebed3; border-radius: 6px; }
 .meal-meta-row {
   display: flex;
   flex-wrap: wrap;

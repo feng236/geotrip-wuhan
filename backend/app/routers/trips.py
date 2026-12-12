@@ -57,6 +57,7 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
         metrics["_startDate"] = start_date.isoformat()
     unknown_costs = metrics.pop("_unknownNodeCosts", {}) or {}
     requested_times = metrics.pop("_requestedNodeTimes", {}) or {}
+    lodging_rooms = metrics.pop("_lodgingRooms", {}) or {}
     poi_catalog = {p["amap_poi_id"]: p for p in load_seed_pois()}
     raw_budget = metrics.pop("_budgetSnapshot", None)
     raw_legacy = metrics.pop("_legacyBudgetOrigin", None)
@@ -87,9 +88,10 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
 
     for i, n in enumerate(ordered_nodes):
         cost = float(n.estimated_cost)
+        rooms = lodging_rooms.get(f"{n.day_index}:{n.sort_order}") if n.node_type.upper() == "HOTEL" else None
         key = "food" if n.node_type.upper() in {"FOOD", "BREAKFAST"} else n.node_type.lower()
         if key in breakdown:
-            breakdown[key] += max(_nonnegative_money(cost), _nonnegative_money(n.ticket_price))
+            breakdown[key] += max(_nonnegative_money(cost), _nonnegative_money(n.ticket_price)) * (rooms or 1)
         route = dict(n.next_route_json) if isinstance(n.next_route_json, dict) else {}
         breakdown["transport"] += _nonnegative_money(route.get("estimatedCost"))
         if i + 1 < len(ordered_nodes) and ordered_nodes[i+1].day_index == n.day_index:
@@ -130,6 +132,7 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
                 "ticketPrice": None if "ticket" in missing else float(n.ticket_price),
                 "ticketCostStatus": "unknown" if "ticket" in missing else "recorded" if historical else None,
                 "estimatedCost": None if "cost" in missing else cost,
+                **({"rooms": rooms} if n.node_type.upper() == "HOTEL" else {}),
                 "poiFacts": poi_facts(poi_catalog[n.poi_id], today=start_date + timedelta(days=n.day_index - 1)
                                       if start_date else None) if n.poi_id in poi_catalog else
                             poi_facts({"nodeType": n.node_type}) if n.node_type.upper() == "DESTINATION" else None,
@@ -295,6 +298,10 @@ async def save_trip(
             "_requestedNodeTimes": {
                 f"{node.dayIndex}:{node.sortOrder}": node.requestedStartTime
                 for node in payload.nodes if node.requestedStartTime
+            },
+            "_lodgingRooms": {
+                f"{node.dayIndex}:{node.sortOrder}": node.rooms
+                for node in payload.nodes if node.nodeType.upper() == "HOTEL" and node.rooms is not None
             },
             "_dayMealBreaks": {
                 str(day): [meal.model_dump() for meal in meals]

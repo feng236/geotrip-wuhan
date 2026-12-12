@@ -13,12 +13,23 @@ from db.seed_helper import load_seed_pois
 class TestPoiReview(unittest.TestCase):
     def test_all_seed_locations_expose_field_review_status(self):
         pois = load_seed_pois()
-        self.assertEqual(len(pois), 50)
+        self.assertGreaterEqual(len(pois), 77)
+        self.assertEqual(len({poi["amap_poi_id"] for poi in pois}), len(pois))
+        self.assertGreaterEqual(sum(poi["category"] == "SCENIC" for poi in pois), 54)
         self.assertTrue(all(p["poiFacts"]["reservation"]["status"] for p in pois))
         museum = next(p["poiFacts"] for p in pois if p["amap_poi_id"] == "WH_SEED_002")
         self.assertEqual(museum["ticket"]["status"], "free")
         self.assertEqual(museum["reservation"]["status"], "required")
         self.assertTrue(museum["ticket"]["source"]["checkedOn"])
+
+    def test_hankou_heritage_stops_are_distinct_and_do_not_have_invented_hours(self):
+        pois = {p["amap_poi_id"]: p for p in load_seed_pois()}
+        expected = {"B0FFK4IHIB": "巴公房子", "B0FFIPHLDP": "咸安坊", "B001B1ASKL": "平和打包厂旧址"}
+        for identifier, name in expected.items():
+            with self.subTest(name=name):
+                self.assertEqual(pois[identifier]["name"], name)
+                self.assertEqual(pois[identifier]["open_hours"], "")
+                self.assertEqual(pois[identifier]["poiFacts"]["ticket"]["status"], "unknown")
 
     def test_zero_without_evidence_is_not_free(self):
         metadata = poi_facts({"name": "未检查景点", "ticket_price": 0, "category": "SCENIC"})

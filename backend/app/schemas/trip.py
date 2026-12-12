@@ -21,6 +21,7 @@ class SaveNodeInput(BaseModel):
     visitDurationMin: int = 90
     ticketPrice: float | None = 0.0
     estimatedCost: float | None = 0.0
+    rooms: int | None = Field(default=None, ge=1, le=30)
     guideText: str = ""
     navUri: str = ""
     bookingLinks: List[Dict[str, str]] = Field(default_factory=list)
@@ -38,6 +39,7 @@ class TripBudgetSnapshot(BaseModel):
     breakdown: TripBudgetBreakdown
     people: int = Field(default=1, ge=1)
     hotelCostOutsideBudget: float = Field(default=0, ge=0, allow_inf_nan=False)
+    budgetIncludesHotel: bool | None = None
     budgetBasis: Literal["total", "per_person"] | None = None
     perPersonBudget: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     budgetProvided: bool | None = None

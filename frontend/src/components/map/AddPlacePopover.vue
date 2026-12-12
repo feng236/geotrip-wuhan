@@ -2,7 +2,13 @@
   <div class="add-place-popover px-card px-scroll" role="dialog" aria-label="添加地点或车站">
     <div class="pop-header">
       <div class="pop-title">
-        <strong>添加到第 {{ activeDayIndex }} 天</strong>
+        <label>添加到
+          <select v-model.number="activeDayIndex" aria-label="添加地点的日期">
+            <option v-for="day in tripStore.currentTrip.days" :key="day.dayIndex" :value="day.dayIndex">
+              第 {{ day.dayIndex }} 天 {{ day.date || '' }}
+            </option>
+          </select>
+        </label>
       </div>
       <div class="pop-header-actions">
         <div class="pos-toggle" role="group" aria-label="插入位置切换">
@@ -267,7 +273,10 @@ const emit = defineEmits(['close'])
 const tripStore = useTripStore()
 const mapStore = useMapStore()
 
-const activeDayIndex = computed(() => tripStore.activeDayIndex || tripStore.currentTrip.days?.[0]?.dayIndex || 1)
+const activeDayIndex = computed({
+  get: () => tripStore.activeDayIndex || tripStore.currentTrip.days?.[0]?.dayIndex || 1,
+  set: (dayIndex) => tripStore.setActiveDay(dayIndex),
+})
 const insertPos = ref('end')
 const activeTab = ref('hub')
 
@@ -374,13 +383,14 @@ async function locateMe() {
   mapStore.setPendingPick({
     lng,
     lat,
-    name: '我的当前位置',
+    name: nearest?.distance <= 1000 ? `${nearest.name}附近` : '我的当前位置',
     nodeType: 'ORIGIN',
     address: fallbackAddr,
     source: 'geolocation',
   })
 
   if (props.jsKey && props.securityCode) {
+    const locatedPick = mapStore.pendingPick
     const geo = await reverseGeocodeByAmap({
       lng,
       lat,
@@ -388,9 +398,11 @@ async function locateMe() {
       securityCode: props.securityCode,
       AMapInstance: mapStore.AMapRef,
     })
-    if (geo && mapStore.pendingPick) {
+    const pending = mapStore.pendingPick
+    if (geo && pending && pending === locatedPick) {
       mapStore.setPendingPick({
-        ...mapStore.pendingPick,
+        ...pending,
+        name: geo.name || pending.name,
         address: geo.address || fallbackAddr,
       })
     }

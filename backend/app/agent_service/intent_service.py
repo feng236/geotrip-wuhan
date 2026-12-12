@@ -115,9 +115,11 @@ class TravelIntent(BaseModel):
     origin: Optional[StartLocation] = None
     origin_name: str | None = None
     destination_name: str | None = None
+    return_period: Literal["morning", "afternoon", "evening"] | None = None
     destination: TripDestination | None = None
     day_constraints: list[DayConstraint] = Field(default_factory=list)
     needs_breakfast: bool = False
+    recommend_food: bool = False
     breakfast_self_service: bool = False
     preferences: list[str] = Field(default_factory=list)
     keywords: list[str] = Field(default_factory=list)
@@ -185,6 +187,9 @@ def explicit_trip_constraints(prompt: str, days: int) -> dict:
             hour += 12
         minute = int(arrival[3]) if arrival[3] else 30 if arrival[4] else number(arrival[5]) if arrival[5] else 0
         constraints.setdefault(1, {"dayIndex": 1})["availableFrom"] = f"{hour:02d}:{minute:02d}"
+    elif origin and re.search(r"(?:^|[，。；\n])\s*(?:(?:第[一1]天|首日)\s*)?下午\s*$",
+                              prompt[:origin.start()]):
+        constraints.setdefault(1, {"dayIndex": 1})["availableFrom"] = "12:00"
     if constraints:
         result["day_constraints"] = list(constraints.values())
     return result
@@ -221,6 +226,7 @@ def explicit_intent(prompt: str) -> dict:
     exclusive = any(not re.search(r"(?:附近|周边)(?:的)?(?:玩|游玩|逛|游览|景点)", m[1]) for m in only_visits)
     exclusive |= bool(re.search(
         r"不(?:用|要|需要)?(?:再)?(?:推荐|安排|增加|添加|补充)[^，,。；;]{0,12}(?:其他|其它|景点)|"
+        r"(?:^|[，,。；;！？!?]\s*)(?:别要|不要|不用|不需要)(?:再要)?(?:其他|其它)(?:的)?(?:景点|游览点)|"
         r"不(?:在|去)?(?:附近|周边)(?:玩|逛|游玩)", nearby_text))
     if exclusive:
         result["recommend_nearby"] = False
@@ -276,6 +282,8 @@ def explicit_intent(prompt: str) -> dict:
     for word in ("轻松", "儿童", "小孩"):
         if word in prompt:
             result["preferences"] = list(dict.fromkeys(result.get("preferences", []) + [word]))
+    if re.search(r"不要太赶|别太赶|不想太赶|不赶行程|慢慢逛|节奏放慢", prompt):
+        result["preferences"] = list(dict.fromkeys(result.get("preferences", []) + ["轻松"]))
     daily_limit = re.search(
         r"(?:每天|每日|单日)(?:的)?\s*(?:(?:游玩|游览|活动|行程)(?:时间|时长)?\s*)?"
         r"(?:最多|不超过|上限(?:为|是)?|控制在)\s*(?:游玩|游览|玩)?\s*"
@@ -321,9 +329,10 @@ INTENT_OUTPUT_SCHEMA = _strict_object({
     "transport_mode": _MODE,
     **{key: _nullable("boolean") for key in (
         "budget_provided", "needs_hotel", "budget_includes_hotel", "needs_breakfast",
-        "breakfast_self_service", "recommend_nearby")},
+        "breakfast_self_service", "recommend_nearby", "recommend_food")},
     **{key: _nullable("string") for key in ("destination_city", "origin_name", "return_location_name")},
     "start_date": _nullable("string", pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"),
+    "return_period": _nullable("string", enum=["morning", "afternoon", "evening", None]),
     **{key: _nullable("array", items={"type": "string"})
        for key in ("preferences", "keywords", "nearby_anchor_names")},
     "nearby_radius_km": _nullable("number", exclusiveMinimum=0, maximum=100),

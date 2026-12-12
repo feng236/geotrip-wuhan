@@ -3,7 +3,7 @@
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -17,9 +17,9 @@ from app.agent_service.planner_service import _assemble_formatted_days  # noqa: 
 from app.core.deeplink import build_amap_marker_uri  # noqa: E402
 from app.database import get_db  # noqa: E402
 from app.schemas.common import ApiResponse  # noqa: E402
-from app.schemas.spatial import AmapRouteRequest, PlanRouteRequest  # noqa: E402
+from app.schemas.spatial import AmapRouteRequest, PlanRouteRequest, ScenicLoopRequest  # noqa: E402
 from app.spatial_engine.amap_client import AmapClient  # noqa: E402
-from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
+from app.spatial_engine.scheduler import order_fixed_stops, plan_multi_day_trip  # noqa: E402
 from app.spatial_engine.transport_estimate import estimate_transport_cost  # noqa: E402
 from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg  # noqa: E402
 from app.spatial_engine.wuhan_geo import build_zone_summary, count_cross_river  # noqa: E402
@@ -36,12 +36,26 @@ router = APIRouter(prefix="/api/spatial", tags=["数据集成·内置规划·高
 NEARBY_KIND_CATEGORIES: Dict[str, List[str]] = {
     "food": ["FOOD", "BREAKFAST"],
     "hotel": ["HOTEL"],
+    "scenic": ["SCENIC"],
     "transit": [],  # 种子库不含交通站点，只能走高德
     "parking": [],  # 种子库不含停车场
 }
 
-_NEARBY_NODE_TYPES = {"food": "FOOD", "hotel": "HOTEL", "transit": "TRANSIT", "parking": "PARKING"}
-_NEARBY_TYPE_LABELS = {"food": "特色餐饮", "hotel": "酒店住宿", "transit": "交通站点", "parking": "停车场"}
+_NEARBY_NODE_TYPES = {"food": "FOOD", "hotel": "HOTEL", "transit": "TRANSIT", "parking": "PARKING", "scenic": "SCENIC"}
+_NEARBY_TYPE_LABELS = {"food": "特色餐饮", "hotel": "酒店住宿", "transit": "交通站点", "parking": "停车场", "scenic": "景点"}
+
+
+@router.post("/order-scenic-stops", response_model=ApiResponse[Dict[str, Any]])
+async def order_scenic_stops(payload: ScenicLoopRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
+    catalog = {p["amap_poi_id"]: p for p in load_seed_pois() if p["category"] == "SCENIC"}
+    ids = payload.poiIds
+    if len(set(ids)) != len(ids) or any(identifier not in catalog for identifier in ids):
+        raise HTTPException(status_code=422, detail="请选择不同的已核验景点")
+    route = order_fixed_stops([catalog[identifier] for identifier in ids],
+                              payload.origin.model_dump() if payload.origin else None,
+                              payload.destination.model_dump() if payload.destination else None)
+    return ApiResponse(data={"poiIds": [p["amap_poi_id"] for p in route]},
+                       requestId=getattr(request.state, "request_id", ""))
 
 
 def _to_nearby_item(row: Dict[str, Any], kind: str) -> Dict[str, Any]:
@@ -282,7 +296,7 @@ async def search_nearby(
     request: Request,
     lng: float = Query(..., ge=113.7, le=115.1),
     lat: float = Query(..., ge=29.9, le=31.4),
-    kind: str = Query(default="food", pattern="^(food|hotel|transit|parking)$"),
+    kind: str = Query(default="food", pattern="^(food|hotel|transit|parking|scenic)$"),
     mealSlot: str = Query(default="LUNCH", pattern="^(BREAKFAST|LUNCH|DINNER)$"),
     radius: int = Query(default=1000, ge=200, le=5000),
     limit: int = Query(default=8, ge=1, le=20),
@@ -301,17 +315,18 @@ async def search_nearby(
     data_source = "amap"
     fallback_reason = ""
 
-    if source != "local":
+    if source != "local" and kind != "scenic":
         items = await amap.search_nearby_kind(
             lng, lat, kind=kind, radius_m=radius, limit=limit, meal_slot=mealSlot
         )
         if not items:
             fallback_reason = amap.last_error or "AMAP_NO_RESULT"
 
-    if not items and source != "amap":
+    if not items and (source != "amap" or kind == "scenic"):
         categories = NEARBY_KIND_CATEGORIES.get(kind) or []
         if categories:
-            rows = await find_nearby_by_category_postgis(db, lng, lat, categories, radius, limit)
+            rows = await find_nearby_by_category_postgis(
+                db, lng, lat, categories, radius, limit, distance_first=kind == "scenic")
             items = [_to_nearby_item(row, kind) for row in rows]
         data_source = "postgis" if items else "empty"
     elif not items:

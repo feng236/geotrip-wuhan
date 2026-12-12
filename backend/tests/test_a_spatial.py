@@ -40,10 +40,10 @@ class TestDailyTripConstraints(unittest.TestCase):
         self.assertEqual(omitted, [])
 
     def test_anchor_order_includes_start_and_end_distance(self):
-        from app.spatial_engine.scheduler import _anchor_order
+        from app.spatial_engine.scheduler import order_fixed_stops
         left, right = {"lng": 114.2, "lat": 30.5}, {"lng": 114.4, "lat": 30.5}
         near, far = {"name": "近", "lng": 114.21, "lat": 30.5}, {"name": "远", "lng": 114.39, "lat": 30.5}
-        self.assertEqual(_anchor_order([far, near], left, right), [near, far])
+        self.assertEqual(order_fixed_stops([far, near], left, right), [near, far])
 
     def test_fixed_transport_budget_uses_each_days_mode(self):
         from app.spatial_engine.scheduler import _estimate_fixed_cost, _estimated_daily_transport
@@ -446,6 +446,21 @@ class TestApiContract(unittest.TestCase):
 
 class TestSaveContract(unittest.TestCase):
     """/plan-route 的响应必须能直接喂给 D 的 SaveTripRequest（一键保存行程）."""
+
+    def test_order_scenic_stops_keeps_exact_selection_and_rejects_unverified_points(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        client = TestClient(app)
+        ids = ["B0FFK4IHIB", "B0FFIPHLDP", "B001B1ASKL"]
+        origin = {"name": "起点", "lng": 114.295924, "lat": 30.582745}
+        result = client.post("/api/spatial/order-scenic-stops", json={"poiIds": ids, "origin": origin})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["data"]["poiIds"], [ids[1], ids[2], ids[0]])
+        for invalid in ([ids[0], ids[0]], [ids[0], "WH_SEED_050"], [ids[0], "residential-pin"]):
+            with self.subTest(ids=invalid):
+                invalid_result = client.post("/api/spatial/order-scenic-stops", json={"poiIds": invalid})
+                self.assertEqual(invalid_result.status_code, 422)
 
     def test_response_feeds_save_trip_request(self) -> None:
         from fastapi.testclient import TestClient

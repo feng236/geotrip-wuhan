@@ -190,6 +190,9 @@
     "WH_SEED_034": {
       "access": {"label": "落雁景区北门售票处", "lng": 114.438049, "lat": 30.562255, "checkedOn": "2026-12-08"},
       "ticket": {"status": "verified", "amount": 13, "source": "wuhanPrice2026", "note": "政府定价清单所列普通门票。"}
+    },
+    "B001B0J05K": {
+      "ticket": {"status": "verified", "amount": 40, "source": "wuhanPrice2026", "note": "政府定价清单所列普通门票，优惠及园内项目另查。"}
     }
   }
 }

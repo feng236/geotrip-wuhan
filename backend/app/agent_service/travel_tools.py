@@ -144,6 +144,18 @@ async def resolve_trip_endpoints(intent):
     return intent
 
 
+def return_arrival_window(intent):
+    if not intent.destination:
+        return None, None
+    if intent.destination.arriveBy:
+        return None, intent.destination.arriveBy
+    return {
+        "morning": (None, "12:00"),
+        "afternoon": ("12:00", "18:00"),
+        "evening": ("18:00", "23:59"),
+    }.get(intent.return_period, (None, None))
+
+
 def append_trip_destination(raw_days, intent):
     if not intent.destination:
         return raw_days
@@ -151,9 +163,11 @@ def append_trip_destination(raw_days, intent):
     while len(days) < intent.days:
         days.append([])
     end = intent.destination
+    arrival_floor, arrival_limit = return_arrival_window(intent)
     days[-1].append({"poiId": "", "name": end.name, "lng": end.lng, "lat": end.lat,
         "category": "DESTINATION", "ticket_price": 0, "avg_cost": 0, "visit_duration_min": 0,
-        "source": "confirmed", "guide_text": "行程结束后返回此处。", "zoneCode": "", "address": ""})
+        "requestedStartTime": arrival_floor, "arrivalLimit": arrival_limit, "source": "confirmed",
+        "guide_text": "行程结束后返回此处，具体车次时间请确认。", "zoneCode": "", "address": ""})
     return days
 
 

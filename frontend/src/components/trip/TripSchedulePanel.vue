@@ -58,7 +58,10 @@
           游览 ¥{{ budget.breakdown?.scenic || 0 }}
         </span>
         <span class="cost-chip">餐饮 ¥{{ budget.breakdown?.food || 0 }}</span>
-        <span class="cost-chip">住宿 ¥{{ budget.breakdown?.hotel || 0 }}</span>
+        <span v-if="budget.budgetIncludesHotel === false || budget.hotelCostOutsideBudget" class="cost-chip">
+          住宿另计 ¥{{ budget.hotelCostOutsideBudget || 0 }}
+        </span>
+        <span v-else class="cost-chip">住宿 ¥{{ budget.breakdown?.hotel || 0 }}</span>
         <span class="cost-chip">交通 ¥{{ budget.breakdown?.transport || 0 }}</span>
       </div>
 
@@ -572,6 +575,25 @@
               <span v-if="hasTravelTime(node.nextRoute)">{{ routeModeLabel(node.nextRoute.mode) }}{{ node.nextRoute.source === 'amap' ? '约' : '估算' }} {{ node.nextRoute.durationMin }} 分钟</span>
             </div>
             <div v-if="activeDay.nodes[idx + 1]" class="leg-options" @click.stop>
+              <p v-if="node.nextRoute?.viaStation">经 {{ node.nextRoute.viaStation.name }}</p>
+              <p v-if="node.nextRoute?.userLine">自定线路：{{ node.nextRoute.userLine }}</p>
+              <p v-if="node.nextRoute?.manualFare != null">已填交通费 ¥{{ node.nextRoute.manualFare }}</p>
+              <form v-if="node.nextRoute?.source" class="leg-edit" @submit.prevent="saveLegDetails(activeDay.dayIndex, idx, $event)">
+                <label>线路备注 <input name="line" maxlength="100" :value="node.nextRoute.userLine || ''" /></label>
+                <label>整段费用（元） <input name="fare" inputmode="decimal" :value="node.nextRoute.manualFare ?? ''" placeholder="留空用查询结果" /></label>
+                <button type="submit">保存交通设置</button>
+              </form>
+              <form v-if="activeDay.transitReferences?.length" class="leg-edit"
+                @submit.prevent="useViaStation(activeDay, idx, $event)">
+                <label>经指定交通站
+                  <select name="station" required>
+                    <option value="">选择当天交通站</option>
+                    <option v-for="(station, stationIndex) in activeDay.transitReferences"
+                      :key="station.poiId || station.name" :value="stationIndex">{{ station.name }}</option>
+                  </select>
+                </label>
+                <button type="submit" :disabled="viaQuery">按指定站重算</button>
+              </form>
               <button type="button" class="station-link" :aria-expanded="legSearch?.dayIndex === activeDay.dayIndex && legSearch?.index === idx"
                 @click="openLegSearch(activeDay, idx)">{{ hasTravelTime(node.nextRoute) ? '比较交通方式' : '查交通路线' }}</button>
               <div v-if="legSearch?.dayIndex === activeDay.dayIndex && legSearch?.index === idx" class="leg-option-list" aria-live="polite">
@@ -889,6 +911,33 @@ const ridesFor = (route) => (route?.transit?.rides || []).filter(ride => ride.bo
 const hasTravelTime = (route) => Boolean(route?.source && route.durationMin != null && Number.isFinite(Number(route.durationMin)))
 const routeModeLabel = (mode) => ({ transit: '公交／地铁', walking: '步行', driving: '驾车', bicycling: '骑行' })[mode] || '交通'
 const legSearch = ref(null)
+const viaQuery = ref(false)
+function saveLegDetails(dayIndex, index, event) {
+  const fields = new FormData(event.currentTarget)
+  if (!tripStore.updateLegDetails(dayIndex, index, fields.get('line'), fields.get('fare'))) {
+    ElMessage.warning('请填写非负费用，最多两位小数')
+  } else {
+    ElMessage.success('交通设置已更新')
+  }
+}
+async function useViaStation(day, index, event) {
+  const selection = new FormData(event.currentTarget).get('station')
+  if (selection === '' || viaQuery.value) return
+  const station = day.transitReferences?.[Number(selection)]
+  if (!station) return
+  viaQuery.value = true
+  try {
+    if (await tripStore.routeLegViaStation(day.dayIndex, index, station)) {
+      ElMessage.success(`已按「${station.name}」重算这段交通`)
+    } else {
+      ElMessage.warning('未取得完整的经站路线，已保留原方案')
+    }
+  } catch (error) {
+    ElMessage.warning(formatApiError(error, '指定站路线查询失败'))
+  } finally {
+    viaQuery.value = false
+  }
+}
 async function openLegSearch(day, index) {
   if (legSearch.value?.dayIndex === day.dayIndex && legSearch.value?.index === index) {
     legSearch.value = null
@@ -2404,6 +2453,9 @@ watch(
 .station-link { border: 0; color: #174f7b; background: none; text-decoration: underline; font: inherit; cursor: pointer; padding: 4px 0; }
 .leg-overview { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3px 10px; margin-top: 7px; color: #315577; font-size: var(--text-detail); }
 .leg-options { font-size: var(--text-detail); }
+.leg-edit { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.leg-edit label { display: grid; gap: 4px; max-width: 100%; }
+.leg-edit :is(input, select) { box-sizing: border-box; min-height: 30px; width: 10rem; max-width: 100%; }
 .leg-option-list > div { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; border-top: 1px solid #d7e2eb; padding: 6px 0; }
 .travel-connector { margin: 1px 8px; padding: 2px 0 2px 14px; border-left: 2px solid #b6cfe2; font-size: var(--text-detail); color: #315577; }
 .travel-connector summary { cursor: pointer; padding: 6px 4px; }

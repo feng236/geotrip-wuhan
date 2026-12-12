@@ -294,7 +294,7 @@ def _enrich_zones(pois: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return enriched
 
 
-def _anchor_order(nodes, origin=None, destination=None):
+def order_fixed_stops(nodes, origin=None, destination=None):
     """在既有地理分组内比较带固定端点的顺序，不把车站当游览点。"""
     if not nodes:
         return []
@@ -345,7 +345,7 @@ def _constrain_days(ordered, days, constraints, origin, destination, transport_m
         if end and end.get("arriveBy"):
             finish = min(finish, minutes(end["arriveBy"]))
         previous = origin if index == 0 else None
-        route = _anchor_order(carry + group, previous, end)
+        route = order_fixed_stops(carry + group, previous, end)
         carry, kept, visit = [], [], 0
         cursor = start
         def travel(a, b):

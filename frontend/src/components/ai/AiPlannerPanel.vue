@@ -179,7 +179,8 @@ import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
 import { formatApiError } from '../../api/http'
 import { HHMM_RE, getTripOrigin } from '../../data/tripEdits'
-import { WUHAN_TRANSIT_HUBS, getUserBrowserPosition } from '../../data/wuhanPlaces'
+import { WUHAN_TRANSIT_HUBS, getUserBrowserPosition, findNearestBuiltinTransit } from '../../data/wuhanPlaces'
+import { reverseGeocodeByAmap } from '../../data/nearbyHotels'
 
 const emit = defineEmits(['generated', 'pick-origin'])
 const props = defineProps({ confirmReplace: { type: Function, required: true } })
@@ -304,22 +305,27 @@ function onSelectOriginHub(val) {
 async function locateOrigin() {
   if (locatingOrigin.value) return
   locatingOrigin.value = true
-  const res = await getUserBrowserPosition()
-  locatingOrigin.value = false
-  if (!res.ok) {
-    ElMessage.warning(res.message)
-    return
+  try {
+    const res = await getUserBrowserPosition()
+    if (!res.ok) {
+      ElMessage.warning(res.message)
+      return
+    }
+    const { lng, lat } = res.location
+    const nearby = findNearestBuiltinTransit(lng, lat, { maxRadius: 1000, limit: 1 })[0]
+    const fallbackName = nearby ? `${nearby.name}附近` : '我的当前位置'
+    const geo = await reverseGeocodeByAmap({
+      lng, lat,
+      key: import.meta.env.VITE_AMAP_JS_KEY,
+      securityCode: import.meta.env.VITE_AMAP_SECURITY_CODE,
+      AMapInstance: mapStore.AMapRef,
+    })
+    applyOriginToForm({ name: geo?.name || fallbackName, lng, lat,
+      departureTime: originForm.departureTime || '08:00' }, '__custom__')
+    ElMessage.success('已填入当前位置作为首日出发起点')
+  } finally {
+    locatingOrigin.value = false
   }
-  applyOriginToForm(
-    {
-      name: '我的当前位置',
-      lng: res.location.lng,
-      lat: res.location.lat,
-      departureTime: originForm.departureTime || '08:00',
-    },
-    '__custom__'
-  )
-  ElMessage.success('已填入当前位置作为首日出发起点')
 }
 
 function pickOriginOnMap() {
@@ -388,7 +394,7 @@ async function onGenerateGuide() {
     feedback.value = ''
     const res = await tripStore.generateByAi({
       prompt: cleanPrompt,
-      planMode: 'spatial_algo',
+      planMode: 'ai_direct',
       ...options,
       weights: { distance: 0.35, time: 0.25, cost: 0.2, preference: 0.2 },
     })

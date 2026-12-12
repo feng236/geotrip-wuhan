@@ -363,10 +363,13 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         no_map = patch("app.agent_service.travel_tools.AmapClient", return_value=SimpleNamespace(api_key=""))
+        no_weather = patch.object(service, "AmapClient", return_value=SimpleNamespace(api_key=""))
         no_llm = patch.object(service, "LlmClient", return_value=FakeLlm())
         no_map.start()
+        no_weather.start()
         no_llm.start()
         self.addCleanup(no_map.stop)
+        self.addCleanup(no_weather.stop)
         self.addCleanup(no_llm.stop)
 
     async def test_four_day_station_scenario_uses_arrival_daily_modes_and_return_route(self):
@@ -624,6 +627,39 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["extractedNames"], [])
         self.assertIn("<svg", result["vectorMapSvg"])
 
+    async def test_relaxed_multiday_plan_covers_each_day_without_overpacking(self):
+        for prompt in (
+            "和父母想在武汉玩三天，想去黄鹤楼，行程不要太赶",
+            "武汉三天，去黄鹤楼，想慢慢逛",
+            "武汉三天，想去黄鹤楼，节奏放慢",
+        ):
+            with self.subTest(prompt=prompt):
+                result = await service.generate_guide_by_prompt(prompt)
+                scenic = [[node["name"] for node in day["nodes"] if node["nodeType"] == "SCENIC"]
+                          for day in result["days"]]
+                self.assertEqual(len(scenic), 3)
+                self.assertTrue(all(1 <= len(day) <= 2 for day in scenic), scenic)
+                self.assertIn("黄鹤楼公园", [name for day in scenic for name in day])
+
+    async def test_explicit_single_stop_does_not_fill_the_other_days(self):
+        result = await service.generate_guide_by_prompt("武汉玩三天，只去黄鹤楼，不要增加其他景点")
+        scenic = [node["name"] for day in result["days"] for node in day["nodes"] if node["nodeType"] == "SCENIC"]
+        self.assertEqual(scenic, ["黄鹤楼公园"])
+
+    async def test_overpacked_ai_draft_is_rejected_for_relaxed_trip(self):
+        llm = FakeLlm([{}, {"days": [
+            {"dayIndex": 1, "nodes": [
+                {"poiId": poi_id, "startTime": time, "visitDurationMin": 45}
+                for poi_id, time in (("WH_SEED_001", "09:00"), ("WH_SEED_004", "12:00"), ("WH_SEED_017", "16:00"))]},
+            {"dayIndex": 2, "nodes": []}, {"dayIndex": 3, "nodes": []},
+        ]}], True)
+        with patch.object(service, "LlmClient", return_value=llm):
+            result = await service.generate_guide_by_prompt("武汉三天，和父母去黄鹤楼，行程不要太赶", plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "spatial_algo")
+        self.assertEqual(result["planFallbackReason"], "LLM_INVALID_RESPONSE")
+        self.assertTrue(all(1 <= sum(n["nodeType"] == "SCENIC" for n in day["nodes"]) <= 2
+                            for day in result["days"]))
+
     async def test_unknown_place_stays_unresolved(self):
         result = await service.generate_guide_by_prompt("一天去不存在的公园")
         self.assertFalse(any(day["nodes"] for day in result["days"]))
@@ -715,14 +751,89 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("周边酒店检索" in w for w in result["warnings"]))
 
     async def test_ai_mode_is_real_validated_plan(self):
-        llm = FakeLlm([{}, {"days": [
+        llm = FakeLlm([{}, {"itineraryDraft": "第一天游览省博，第二天游览黄鹤楼。", "days": [
             {"dayIndex": 1, "nodes": [{"poiId": "WH_SEED_002", "startTime": "10:00", "visitDurationMin": 120}]},
             {"dayIndex": 2, "nodes": [{"poiId": "WH_SEED_001", "startTime": "09:30", "visitDurationMin": 90}]}]}], True)
         with patch.object(service, "LlmClient", return_value=llm):
             result = await service.generate_guide_by_prompt("武汉两日游，去黄鹤楼和省博", plan_mode="ai_direct")
         self.assertEqual(result["effectivePlanMode"], "ai_direct")
+        self.assertEqual(result["modelPlan"]["itineraryDraft"], "第一天游览省博，第二天游览黄鹤楼。")
         self.assertEqual(result["days"][0]["nodes"][0]["name"], "湖北省博物馆")
         self.assertEqual(result["days"][0]["nodes"][0]["startTime"], "10:00")
+
+    async def test_afternoon_station_departure_and_visit_order_survive_spatial_fallback(self):
+        llm = FakeLlm([{"days": 3, "return_location_name": "武汉站", "return_period": "afternoon"},
+                      ValueError("模型规划失败")], True)
+        request = "下午从武汉站出发，先去江汉路玩，再去武汉大学，第三天下午从武汉站离开"
+        client = SimpleNamespace(api_key="mock", get_route=AsyncMock(return_value=None),
+            search_poi=AsyncMock(return_value=[{"name": "武汉站", "cityname": "武汉市",
+                                               "location": "114.4243,30.6069"}]))
+        with patch.object(service, "LlmClient", return_value=llm), \
+             patch("app.agent_service.travel_tools.AmapClient", return_value=client):
+            result = await service.generate_guide_by_prompt(request, plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "spatial_algo")
+        self.assertEqual(result["parsedIntent"]["origin"]["departureTime"], "12:00")
+        visits = [n["name"] for day in result["days"] for n in day["nodes"]]
+        self.assertLess(visits.index("江汉路步行街"), visits.index("武汉大学（樱花大道）"))
+        destination = result["days"][-1]["nodes"][-1]
+        self.assertEqual(destination["nodeType"], "DESTINATION")
+        self.assertGreaterEqual(destination["startTime"], "12:00")
+        self.assertLessEqual(destination["startTime"], "18:00")
+
+    async def test_afternoon_return_rejects_model_stops_after_the_window(self):
+        llm = FakeLlm([{"days": 1, "return_location_name": "武汉站", "return_period": "afternoon"},
+                       {"days": [{"dayIndex": 1, "nodes": [
+                           {"poiId": "WH_SEED_001", "startTime": "18:30", "visitDurationMin": 60}]}]}], True)
+        maps = SimpleNamespace(api_key="mock", get_route=AsyncMock(return_value=None),
+            search_poi=AsyncMock(return_value=[{"name": "武汉站", "cityname": "武汉市",
+                                               "location": "114.4243,30.6069"}]))
+        with patch.object(service, "LlmClient", return_value=llm), \
+             patch("app.agent_service.travel_tools.AmapClient", return_value=maps):
+            result = await service.generate_guide_by_prompt("武汉一天，去黄鹤楼，下午从武汉站离开", plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "spatial_algo")
+        terminal = result["days"][0]["nodes"][-1]
+        self.assertEqual(terminal["nodeType"], "DESTINATION")
+        self.assertTrue("12:00" <= terminal["startTime"] <= "18:00")
+
+    async def test_ai_draft_gets_only_forecasts_matching_trip_dates(self):
+        class CapturingLlm(FakeLlm):
+            async def complete_json(self, *args, **kwargs):
+                if kwargs.get("schema") is None:
+                    self.planning_input = json.loads(args[1])
+                return await super().complete_json(*args, **kwargs)
+
+        llm = CapturingLlm([{}, {"days": [{"dayIndex": 1, "nodes": [
+            {"poiId": "WH_SEED_002", "startTime": "10:00", "visitDurationMin": 90}]}]}], True)
+        weather = SimpleNamespace(api_key="mock", get_weather=AsyncMock(return_value={
+            "source": "amap", "casts": [{"date": "2026-12-12", "dayWeather": "雨"},
+                                        {"date": "2026-12-13", "dayWeather": "晴"}]}))
+        with patch.object(service, "LlmClient", return_value=llm), \
+             patch.object(service, "AmapClient", return_value=weather):
+            result = await service.generate_guide_by_prompt("武汉一天去省博", plan_mode="ai_direct",
+                                                            start_date=date(2026, 12, 12))
+        expected = [{"date": "2026-12-12", "dayWeather": "雨"}]
+        self.assertEqual(llm.planning_input["weatherForecasts"], expected)
+        self.assertTrue(llm.planning_input["candidates"][0]["isIndoor"])
+        self.assertEqual(result["planningWeather"], expected)
+
+    async def test_rainy_second_day_moves_indoor_stop_when_user_left_order_open(self):
+        drafts = {"days": [
+            {"dayIndex": 1, "nodes": [{"poiId": "WH_SEED_002", "startTime": "10:00", "visitDurationMin": 90}]},
+            {"dayIndex": 2, "nodes": [{"poiId": "WH_SEED_011", "startTime": "10:00", "visitDurationMin": 90}]},
+        ]}
+        weather = SimpleNamespace(api_key="mock", get_weather=AsyncMock(return_value={
+            "source": "amap", "casts": [{"date": "2026-12-12", "dayWeather": "晴"},
+                                        {"date": "2026-12-13", "dayWeather": "雨"}]}))
+        for request, expected in (
+            ("武汉两天，只去省博和东湖听涛，先后你决定", ["WH_SEED_011", "WH_SEED_002"]),
+            ("武汉两天，只去省博和东湖听涛，先去省博，再去东湖听涛", ["WH_SEED_002", "WH_SEED_011"]),
+        ):
+            with self.subTest(request=request), patch.object(service, "AmapClient", return_value=weather), \
+                 patch.object(service, "LlmClient", return_value=FakeLlm([{}, drafts], True)):
+                result = await service.generate_guide_by_prompt(request, plan_mode="ai_direct",
+                                                                start_date=date(2026, 12, 12))
+                self.assertEqual([day["nodes"][0]["poiId"] for day in result["days"]], expected)
+                self.assertEqual(result["modelPlan"]["days"][0]["nodes"][0]["poiId"], "WH_SEED_002")
 
     async def test_invented_id_triggers_spatial_fallback(self):
         llm = FakeLlm([{}, {"days": [{"dayIndex": 1, "nodes": [
@@ -731,6 +842,23 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
             result = await service.generate_guide_by_prompt("武汉一天去黄鹤楼", plan_mode="ai_direct")
         self.assertEqual(result["effectivePlanMode"], "spatial_algo")
         self.assertEqual(result["days"][0]["nodes"][0]["poiId"], "WH_SEED_001")
+
+    async def test_reversed_model_drafts_fall_back_in_user_order(self):
+        for request, first, second in (
+            ("武汉两天，先去黄鹤楼，然后去省博", "WH_SEED_001", "WH_SEED_002"),
+            ("武汉两天，先逛江汉路，接着去武汉大学", "WH_SEED_017", "WH_SEED_003"),
+            ("武汉两天，先去省博，随后去黄鹤楼", "WH_SEED_002", "WH_SEED_001"),
+        ):
+            with self.subTest(request=request):
+                llm = FakeLlm([{}, {"days": [
+                    {"dayIndex": 1, "nodes": [{"poiId": second, "startTime": "10:00", "visitDurationMin": 90}]},
+                    {"dayIndex": 2, "nodes": [{"poiId": first, "startTime": "10:00", "visitDurationMin": 90}]},
+                ]}], True)
+                with patch.object(service, "LlmClient", return_value=llm):
+                    result = await service.generate_guide_by_prompt(request, plan_mode="ai_direct")
+                seen = [node["poiId"] for day in result["days"] for node in day["nodes"]]
+                self.assertEqual(result["effectivePlanMode"], "spatial_algo")
+                self.assertLess(seen.index(first), seen.index(second), seen)
 
     async def test_negative_model_keyword_cannot_reintroduce_place(self):
         llm = FakeLlm([{"keywords": ["省博", "虚构酒店"]}], True)

@@ -14,6 +14,7 @@ import {
   ISO_DATE_RE,
   buildFirstStopSignature,
   chinaTodayIso,
+  combineRoutesViaStation,
   computeBudgetSummary,
   dayTransportMode,
   estimateOriginLeg,
@@ -376,7 +377,8 @@ export const useTripStore = defineStore('trip', {
       this.recomputeBudget()
     },
     addPlaceToDay(dayIndex, place, { position = 'end' } = {}) {
-      const targetDay = (this.currentTrip.days || []).find((d) => d.dayIndex === dayIndex) || this.currentTrip.days?.[0]
+      const targetDay = (this.currentTrip.days || []).find((d) => d.dayIndex === dayIndex)
+      if (!targetDay) return { added: false, duplicate: false, reason: 'invalid_day' }
       if (!targetDay || !place || !isValidWuhanPosition(place)) {
         return { added: false, duplicate: false, reason: 'out_of_bounds' }
       }
@@ -384,6 +386,7 @@ export const useTripStore = defineStore('trip', {
       if (!pos) return { added: false, duplicate: false, reason: 'out_of_bounds' }
 
       const nodeType = String(place.nodeType || 'CUSTOM').toUpperCase()
+      if (nodeType === 'HOTEL') return this.addHotelToDay(dayIndex, place)
       const cleanName = String(place.name || '').trim().slice(0, 120) || getNodeTypeMeta({ nodeType }).label
       const cleanPoiId = String(place.poiId || '')
 
@@ -482,17 +485,16 @@ export const useTripStore = defineStore('trip', {
       return { added: true, duplicate: false, node: createdNode, index: insertedIdx, dayIndex: targetDay.dayIndex }
     },
     addHotelToDay(dayIndex, hotel) {
-      const targetDay = (this.currentTrip.days || []).find((d) => d.dayIndex === dayIndex) || this.currentTrip.days?.[0]
+      const targetDay = (this.currentTrip.days || []).find((d) => d.dayIndex === dayIndex)
       if (!targetDay || !hotel || !nodePosition(hotel)) return { added: false, reason: 'invalid' }
       const exists = (targetDay.lodgings || []).some(
         (n) => n.nodeType === 'HOTEL' && ((hotel.poiId && n.poiId === hotel.poiId) || n.name === hotel.name)
       )
-      if (exists) return { duplicate: true }
+      if (exists) return { duplicate: true, dayIndex }
 
       const descParts = [
         hotel.distanceText ? `距附近景点约 ${hotel.distanceText}` : '',
         hotel.rating ? `评分 ★ ${hotel.rating}` : '',
-        hotel.cost ? `参考约 ¥${hotel.cost}/晚` : '房价待核实',
         hotel.tel ? `电话：${hotel.tel}` : '',
         hotel.address ? `地址：${hotel.address}` : '',
       ].filter(Boolean)
@@ -510,7 +512,8 @@ export const useTripStore = defineStore('trip', {
         requestedStartTime: null,
         visitDurationMin: 30,
         ticketPrice: null,
-        estimatedCost: hotel.cost ?? null,
+        estimatedCost: hotel.cost ?? hotel.estimatedCost ?? null,
+        rooms: null,
         poiFacts: { ticket: { status: 'not_applicable' } },
         guideText: descParts.join(' · '),
         navUri: String(hotel.navUri || ''),
@@ -523,7 +526,7 @@ export const useTripStore = defineStore('trip', {
       targetDay.lodgings = [...(targetDay.lodgings || []), hotelNode]
       this.isDirty = true
       this.recomputeBudget()
-      return { duplicate: false, added: true, node: hotelNode }
+      return { duplicate: false, added: true, node: hotelNode, dayIndex }
     },
     removeLodging(dayIndex, index) {
       const day = this.currentTrip.days.find((item) => item.dayIndex === dayIndex)
@@ -531,6 +534,32 @@ export const useTripStore = defineStore('trip', {
       day.lodgings = day.lodgings.filter((_, i) => i !== index)
       this.isDirty = true
       this.recomputeBudget()
+    },
+    updateLodgingPrice(dayIndex, index, value) {
+      const day = this.currentTrip.days.find((item) => item.dayIndex === dayIndex)
+      const lodging = day?.lodgings?.[index]
+      if (!lodging) return false
+      const raw = String(value ?? '').trim()
+      if (raw && !/^\d{1,8}(?:\.\d{1,2})?$/.test(raw)) return false
+      const price = raw ? Number(raw) : null
+      if (lodging.estimatedCost !== price) {
+        lodging.estimatedCost = price
+        this.isDirty = true
+        this.recomputeBudget()
+      }
+      return true
+    },
+    updateLodgingRooms(dayIndex, index, value) {
+      const lodging = this.currentTrip.days.find(day => day.dayIndex === dayIndex)?.lodgings?.[index]
+      const raw = String(value ?? '').trim()
+      const rooms = raw ? Number(raw) : null
+      if (!lodging || (raw && (!/^\d{1,2}$/.test(raw) || rooms < 1 || rooms > 30))) return false
+      if (lodging.rooms !== rooms) {
+        lodging.rooms = rooms
+        this.isDirty = true
+        this.recomputeBudget()
+      }
+      return true
     },
     removeTransitReference(dayIndex, index) {
       const day = this.currentTrip.days.find((item) => item.dayIndex === dayIndex)
@@ -572,6 +601,35 @@ export const useTripStore = defineStore('trip', {
       syncPlanningContextOriginRoute(this.currentTrip)
       this.isDirty = true
       this.recomputeBudget()
+    },
+    async planSelectedScenicStops(dayIndex, selected) {
+      const trip = this.currentTrip
+      const day = trip.days.find(item => item.dayIndex === dayIndex)
+      if (!day || selected.length < 2 || selected.length > 8) return false
+      const original = day.nodes
+      const terminal = original.find(node => node.nodeType === 'DESTINATION')
+      const origin = dayIndex === 1 ? getTripOrigin(trip) : null
+      const endpoint = (node) => {
+        if (!node) return null
+        const point = nodePosition(node) || [node.lng, node.lat]
+        return { name: node.name, lng: point[0], lat: point[1] }
+      }
+      const result = await http.post('/spatial/order-scenic-stops', {
+        poiIds: selected.map(poi => poi.poiId), origin: endpoint(origin), destination: endpoint(terminal),
+      }, { silentError: true })
+      if (this.currentTrip !== trip || day.nodes !== original) return false
+      const nodes = (result?.poiIds || []).map(id => this.poiCatalog.find(poi => poi.amap_poi_id === id))
+      if (nodes.length !== selected.length || nodes.some(node => !node)) return false
+      const scenic = nodes.map(poi => ({
+        poiId: poi.amap_poi_id, nodeType: 'SCENIC', name: poi.name,
+        address: poi.address, location: { lng: poi.lng, lat: poi.lat },
+        visitDurationMin: poi.visit_duration_min, guideText: poi.guide_text, poiFacts: poi.poiFacts,
+        ticketPrice: poi.poiFacts?.ticket?.amount ?? null, estimatedCost: poi.avg_cost ?? null,
+        navUri: buildAmapMarkerUri(poi.lng, poi.lat, poi.name), nextRoute: null,
+      }))
+      this.applyDayEdit(day, terminal ? [...scenic, terminal] : scenic)
+      this.selectNode(dayIndex, 1)
+      return true
     },
     async generateByAi(payload) {
       this.loading = true
@@ -876,6 +934,45 @@ export const useTripStore = defineStore('trip', {
         return { mode: modes[i], route: route?.source === 'amap' ? route : null }
       })
     },
+    async routeLegViaStation(dayIndex, index, station) {
+      const day = this.currentTrip.days.find(item => item.dayIndex === dayIndex)
+      const pair = day?.nodes.slice(index, index + 2)
+      if (pair?.length !== 2 || !day.transitReferences?.includes(station)) return false
+      const routeStops = [pair[0], station, pair[1]]
+      if (routeStops.some(stop => !isValidWuhanPosition(stop))) return false
+      const nodes = routeStops.map(stop => {
+        const [lng, lat] = nodePosition(stop)
+        return { name: stop.name, lng, lat, nodeType: stop.nodeType || 'SCENIC',
+          ticketPrice: 0, visitDurationMin: stop.visitDurationMin || 0 }
+      })
+      const people = Math.min(30, Math.max(1, Number(this.currentTrip.budgetSummary?.people) || 1))
+      const data = await http.post('/spatial/amap-route', { dayIndex, transportMode: 'transit', people, nodes },
+        { silentError: true, timeout: 20000 })
+      if (!day.transitReferences.includes(station)) return false
+      const viaRoute = combineRoutesViaStation([data?.nodes?.[0]?.nextRoute, data?.nodes?.[1]?.nextRoute], station)
+      return this.applyLegOption(dayIndex, index, pair[0], pair[1], viaRoute)
+    },
+    updateLegDetails(dayIndex, index, line, fare) {
+      const day = this.currentTrip.days.find(item => item.dayIndex === dayIndex)
+      const route = day?.nodes[index]?.nextRoute
+      if (!route?.source || !day.nodes[index + 1]) return false
+      const cleanLine = String(line ?? '').trim()
+      const cleanFare = String(fare ?? '').trim()
+      if (cleanLine.length > 100 || (cleanFare && !/^\d{1,8}(?:\.\d{1,2})?$/.test(cleanFare))) return false
+      if (!Object.hasOwn(route, 'providerEstimatedCost')) {
+        route.providerEstimatedCost = route.estimatedCost ?? null
+        route.providerCostStatus = route.costStatus ?? null
+        route.providerCostNote = route.costNote ?? null
+      }
+      route.userLine = cleanLine
+      route.manualFare = cleanFare ? Number(cleanFare) : null
+      route.estimatedCost = route.manualFare ?? route.providerEstimatedCost
+      route.costStatus = route.manualFare == null ? route.providerCostStatus : 'manual'
+      route.costNote = route.manualFare == null ? route.providerCostNote : '手动填写的整段交通费'
+      this.isDirty = true
+      this.recomputeBudget()
+      return true
+    },
     applyLegOption(dayIndex, index, from, to, route) {
       const day = this.currentTrip.days.find((item) => item.dayIndex === dayIndex)
       const sameStop = (left, right) => left && right && left.name === right.name &&
@@ -976,11 +1073,22 @@ export const useTripStore = defineStore('trip', {
           }
           const updated = day.nodes.map((n, i) => {
             const confirmed = res.nodes[i + nodeOffset]
+            const previousRoute = n.nextRoute
+            const fresh = confirmed?.nextRoute
+            const route = previousRoute?.viaStation ? previousRoute : fresh && previousRoute ? {
+              ...fresh,
+              ...(previousRoute.userLine ? { userLine: previousRoute.userLine } : {}),
+              ...(previousRoute.manualFare != null ? {
+                providerEstimatedCost: fresh.estimatedCost ?? null, providerCostStatus: fresh.costStatus ?? null,
+                providerCostNote: fresh.costNote ?? null, manualFare: previousRoute.manualFare,
+                estimatedCost: previousRoute.manualFare, costStatus: 'manual', costNote: previousRoute.costNote,
+              } : {}),
+            } : fresh
             return {
               ...n,
               location: confirmed?.location || n.location,
               poiFacts: confirmed?.poiFacts || n.poiFacts,
-              nextRoute: confirmed?.nextRoute || null,
+              nextRoute: route || null,
               navUri: confirmed?.navUri || n.navUri,
             }
           })
@@ -1001,10 +1109,17 @@ export const useTripStore = defineStore('trip', {
             anchorStart = maxHhmm(anchorStart, earliest)
           }
         }
-        const updated = day.nodes.map((n, i) => ({
-          ...n,
-          nextRoute: i < day.nodes.length - 1 ? { durationMin: 12 + ((i * 7 + dayIndex * 5) % 18) } : null,
-        }))
+        const updated = day.nodes.map((n, i) => {
+          const next = day.nodes[i + 1]
+          const from = nodePosition(n)
+          const previous = n.nextRoute
+          const retainRoute = previous?.viaStation || (previous?.mode === transportMode && previous.source === 'amap')
+          const route = !next || !from ? null : retainRoute ? previous : estimateOriginLeg(
+            { name: n.name, lng: from[0], lat: from[1], departureTime: n.startTime || '09:00' },
+            next, transportMode, effectivePeople,
+          )
+          return { ...n, nextRoute: route }
+        })
         Object.assign(day, rescheduleEditedDay(day, updated, anchorStart))
         this.currentTrip.summaryText = updateSummaryTextForDay(this.currentTrip.summaryText, day)
         updateOriginContext()
@@ -1051,6 +1166,7 @@ export const useTripStore = defineStore('trip', {
               ? 0 : Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 90,
             ticketPrice: n.ticketPrice == null || ticketStatus === 'unknown' ? null : (Number.isFinite(ticket) && ticket >= 0 ? ticket : 0),
             estimatedCost: n.estimatedCost == null ? null : (Number.isFinite(estCost) && estCost >= 0 ? estCost : 0),
+            ...(n.nodeType === 'HOTEL' && n.rooms != null ? { rooms: n.rooms } : {}),
             guideText: String(n.guideText || ''),
             navUri: String(n.navUri || ''),
             bookingLinks: sanitizeBookingLinks(n.bookingLinks),
@@ -1084,6 +1200,7 @@ export const useTripStore = defineStore('trip', {
         )),
         people: Math.max(1, Math.round(safeMoney(budget.people))),
         hotelCostOutsideBudget: safeMoney(budget.hotelCostOutsideBudget),
+        budgetIncludesHotel: budget.budgetIncludesHotel,
         budgetBasis: budget.budgetBasis,
         perPersonBudget: budget.perPersonBudget,
         budgetProvided: budget.budgetProvided,

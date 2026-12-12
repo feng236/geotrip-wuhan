@@ -81,6 +81,8 @@ async def find_nearby_by_category_postgis(
     categories: List[str],
     radius_m: int = 1000,
     limit: int = 5,
+    *,
+    distance_first: bool = False,
 ) -> List[Dict[str, Any]]:
     """SQL 2b：按类目检索周边种子 POI（高德不可用时的回落数据源）.
 
@@ -103,7 +105,7 @@ async def find_nearby_by_category_postgis(
                 ST_SetSRID(ST_MakePoint(:anchor_lng, :anchor_lat), 4326)::geography,
                 :radius_m
               )
-        ORDER BY COALESCE(rating, 0) DESC, dist_m ASC
+        ORDER BY CASE WHEN :distance_first THEN 0 ELSE COALESCE(rating, 0) END DESC, dist_m ASC, id ASC
         LIMIT :limit
         """
     )
@@ -116,6 +118,7 @@ async def find_nearby_by_category_postgis(
                 "categories": categories,
                 "radius_m": radius_m,
                 "limit": limit,
+                "distance_first": distance_first,
             },
         )
     ).mappings()

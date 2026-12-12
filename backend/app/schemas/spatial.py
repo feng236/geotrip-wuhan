@@ -55,6 +55,12 @@ class PlanRouteRequest(BaseModel):
     pois: List[PoiNodeInput] = Field(..., min_length=1)
 
 
+class ScenicLoopRequest(BaseModel):
+    poiIds: List[str] = Field(min_length=2, max_length=8)
+    origin: Optional[PoiNodeInput] = None
+    destination: Optional[PoiNodeInput] = None
+
+
 class AmapRouteRequest(BaseModel):
     """高德地图 API 自动路线规划请求（单日节点序列）."""
 

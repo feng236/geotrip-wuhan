@@ -1,5 +1,6 @@
 """B模块编排：理解需求、核验实体、受约束排程、统一输出。"""
 
+import asyncio
 import json
 import math
 import re
@@ -21,9 +22,11 @@ from app.agent_service.llm_client import LlmClient, LlmUnavailableError, llm_fai
 from app.agent_service.travelogue_extractor import (
     PlaceMention, extract_place_mentions, extract_travelogue, normalize_wuhan_place_name,
     mention_from_keyword, unverified_activities, excluded_place_names)
-from app.agent_service.travel_tools import resolve_places, prepare_route_details, resolve_trip_endpoints, append_trip_destination
+from app.agent_service.travel_tools import (
+    resolve_places, prepare_route_details, resolve_trip_endpoints, append_trip_destination, return_arrival_window)
 from app.core.deeplink import build_amap_marker_uri, build_ota_booking_links
 from app.core.planning_context import FirstStop, PlanningContext
+from app.spatial_engine.amap_client import AmapClient
 from app.spatial_engine.scheduler import plan_multi_day_trip
 from app.spatial_engine.transport_estimate import estimate_transport_cost
 from app.spatial_engine.metrics import build_optimization_metrics, split_naive_days
@@ -44,6 +47,7 @@ class PlanDay(BaseModel):
 
 
 class AiPlan(BaseModel):
+    itineraryDraft: str = Field(default="", max_length=4000)
     days: list[PlanDay]
 
 
@@ -184,6 +188,8 @@ def _assemble_formatted_days(raw_days, transport_mode="transit", people=1, warni
         not_after = as_minutes(constraint["availableUntil"]) if constraint.get("availableUntil") else 24 * 60
         if destination and day_index == len(raw_days) and destination.arriveBy:
             not_after = min(not_after, as_minutes(destination.arriveBy))
+        if nodes and nodes[-1].get("category") == "DESTINATION" and nodes[-1].get("arrivalLimit"):
+            not_after = min(not_after, as_minutes(nodes[-1]["arrivalLimit"]))
         breakfast_break = reserve_breakfast and bool(nodes) and not any(
             n.get("category", n.get("nodeType")) == "BREAKFAST" for n in nodes) and (
                 not constraint.get("availableFrom") or constraint["availableFrom"] < "10:30")
@@ -326,6 +332,9 @@ def _spatial(pois, intent, weights, warnings):
                      estimatedCost=_money(p.get("avg_cost")) or 0) for p in pois]
     time_options = ({"max_daily_visit_min": intent.max_daily_visit_min}
                     if intent.max_daily_visit_min is not None else {})
+    relaxed_recommendations = "轻松" in intent.preferences and any(p.get("optionalCandidate") for p in pois)
+    if relaxed_recommendations and intent.max_daily_visit_min is None:
+        time_options["max_daily_visit_min"] = 240
     if intent.day_constraints or intent.origin or intent.destination:
         time_options.update(day_constraints=[c.model_dump(exclude_none=True) for c in intent.day_constraints],
                             origin=intent.origin.model_dump() if intent.origin else None,
@@ -373,6 +382,14 @@ def _spatial(pois, intent, weights, warnings):
         for i, poi in zip(timed_indices, timed):
             day[i] = poi
         changed |= before != [p["name"] for p in day]
+        if relaxed_recommendations:
+            scenic = [p for p in day if p.get("category", p.get("nodeType", "SCENIC")) == "SCENIC"]
+            optional_scenic = sorted((p for p in scenic if p.get("optionalCandidate")),
+                                     key=lambda p: p.get("compositeScore", 0), reverse=True)
+            named_count = len(scenic) - len(optional_scenic)
+            for extra in optional_scenic[max(0, 2 - named_count):]:
+                day.remove(extra)
+                changed = True
         if intent.max_daily_visit_min is not None:
             while sum(int(p.get("visitDurationMin") or p.get("visit_duration_min") or 90) for p in day) > intent.max_daily_visit_min:
                 optional = [p for p in day if p.get("optionalCandidate")]
@@ -391,7 +408,7 @@ def _spatial(pois, intent, weights, warnings):
     return days, metrics
 
 
-def _validate_ai_plan(data, pois, intent):
+def _validate_ai_plan(data, pois, intent, visit_order=()):
     plan = AiPlan.model_validate(data)
     if sorted(d.dayIndex for d in plan.days) != list(range(1, intent.days + 1)):
         raise ValueError("必须返回全部且不重复的天次")
@@ -401,11 +418,27 @@ def _validate_ai_plan(data, pois, intent):
     if (len(identifiers) != len(set(identifiers)) or not set(identifiers).issubset(known)
             or not mandatory.issubset(identifiers) or (known and not identifiers)):
         raise ValueError("候选ID不得新增、重复或遗漏")
+    ordered_ids = [node.poiId for day in sorted(plan.days, key=lambda day: day.dayIndex) for node in day.nodes]
+    positions = {known[key].get("sourceOrder"): i for i, key in enumerate(ordered_ids)
+                 if not known[key].get("optionalCandidate")}
+    if any(first in positions and second in positions and positions[first] > positions[second]
+           for first, second in visit_order):
+        raise ValueError("模型安排反转了用户指定的游览顺序")
     for day in plan.days:
         setting = next((c for c in intent.day_constraints if c.dayIndex == day.dayIndex), None)
         earliest = setting.availableFrom if setting else None
+        latest = setting.availableUntil if setting else None
+        if "轻松" in intent.preferences:
+            scenic = [known[node.poiId] for node in day.nodes if known[node.poiId].get("category") == "SCENIC"]
+            optional_count = sum(bool(poi.get("optionalCandidate")) for poi in scenic)
+            if optional_count > max(0, 2 - (len(scenic) - optional_count)):
+                raise ValueError("慢游每天最多补足两处景点，保留用户明确点名的地点")
         if day.dayIndex == 1 and intent.origin:
             earliest = max(earliest or "00:00", intent.origin.departureTime)
+        if day.dayIndex == intent.days and intent.destination:
+            _, return_limit = return_arrival_window(intent)
+            if return_limit:
+                latest = min(latest or "23:59", return_limit)
         if (intent.max_daily_visit_min is not None
                 and sum(n.visitDurationMin for n in day.nodes) > intent.max_daily_visit_min):
             raise ValueError("模型安排超过用户明确指定的每日游览时长")
@@ -422,7 +455,13 @@ def _validate_ai_plan(data, pois, intent):
             if previous and start < end + _leg_minutes(known[previous.poiId], known[node.poiId], speed):
                 raise ValueError("模型未预留地点之间的交通时间")
             end = start + node.visitDurationMin
+            if latest and end > int(latest[:2]) * 60 + int(latest[3:]):
+                raise ValueError("模型安排超过当天结束时刻")
             previous = node
+        if previous and latest and day.dayIndex == intent.days and intent.destination:
+            end += _leg_minutes(known[previous.poiId], intent.destination.model_dump(), speed)
+            if end > int(latest[:2]) * 60 + int(latest[3:]):
+                raise ValueError("模型安排未给返程终点留足交通时间")
     return plan
 
 
@@ -483,6 +522,7 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
                 "estimatedTotalCost": assembled["estimatedTotalCost"],
                 "isOverBudget": over_budget > 0, "overBudgetAmount": over_budget,
                 "breakdown": assembled["breakdown"], "hotelCostOutsideBudget": hotel_outside,
+                "budgetIncludesHotel": intent.budget_includes_hotel,
                 "isCostComplete": not assembled["unknownCostPlaces"] and not any(d["mealBreaks"] for d in assembled["days"]),
                 "unknownCostPlaces": assembled["unknownCostPlaces"]},
             "vectorMapSvg": render_route_svg(assembled["days"], title=title),
@@ -490,7 +530,7 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
             "unscheduledPlaces": assembled["unscheduledPlaces"], **extra}
 
 
-def _nearby_candidates(resolved, intent, prompt, warnings):
+def _nearby_candidates(resolved, intent, prompt, warnings, *, automatic=False):
     """保留指定游览点，以已定位的中心补充可选景点，排程仍由现有引擎选择。"""
     visits = [p for p in resolved if p.get("planningRole") != "area"]
     if not intent.recommend_nearby:
@@ -502,24 +542,74 @@ def _nearby_candidates(resolved, intent, prompt, warnings):
         anchors = specified
     if not anchors and intent.origin:
         anchors = [intent.origin.model_dump()]
-    seeds = [p for p in load_seed_pois() if p["category"] == "SCENIC"]
+    selected = {p["poiId"]: dict(p, requiredVisit=True) if p.get("category") == "SCENIC" else p for p in visits}
+    excluded = excluded_place_names(prompt)
+    selected_names = {p["name"] for p in visits}
+    seeds = [p for p in load_seed_pois() if p["category"] == "SCENIC"
+             and p["name"] not in excluded and p["name"] not in selected_names]
     if anchors:
         radius = intent.nearby_radius_km or (3 if intent.transport_mode == "walking" else 5)
-        seeds = [p for p in seeds if min(haversine_km(p["lng"], p["lat"], a["lng"], a["lat"])
-                                        for a in anchors) <= radius]
+        ranked = sorted((min(haversine_km(p["lng"], p["lat"], a["lng"], a["lat"]) for a in anchors), p["name"], p)
+                        for p in seeds)
+        seeds = [p for km, _, p in ranked if km <= radius]
         warnings.append(f"周边推荐以「{'、'.join(dict.fromkeys(a['name'] for a in anchors))}」为中心，"
                         f"按{'指定' if intent.nearby_radius_km else '默认'}直线{radius:g}公里筛选候选景点，"
                         "再按天数、预算和偏好排程；直线范围不代表实际交通距离。")
+        missing = intent.days - len(seeds) - sum(p.get("category") == "SCENIC" for p in visits)
+        if automatic and not intent.nearby_radius_km and intent.transport_mode != "walking" and missing > 0:
+            extended = [(km, p) for km, _, p in ranked if radius < km <= 35][:missing]
+            if extended:
+                seeds.extend(p for _, p in extended)
+                warnings.append(f"默认范围内的景点不足，另补入 {len(extended)} 个候选，最远约 {extended[-1][0]:.1f} 公里（直线）。"
+                                "这些地点可分天游览，出发前请确认接驳和返程时间。")
     else:
         warnings.append("未指定周边中心，本次按武汉市内推荐；补充中心地点后可缩小游玩范围。")
-    selected = {p["poiId"]: dict(p, requiredVisit=True) if p.get("category") == "SCENIC" else p for p in visits}
-    excluded = excluded_place_names(prompt)
     for poi in seeds:
         identifier = poi.get("amap_poi_id") or "local:" + poi["name"]
         if identifier not in selected and poi["name"] not in excluded:
             selected[identifier] = dict(poi, poiId=identifier, source="seed", optionalCandidate=True,
                                         sourceDay=None, sourceOrder=len(selected) + 1)
     return list(selected.values())
+
+
+def _rebalance_weather_days(raw_days, intent, forecasts, fixed_orders, warnings):
+    if not forecasts or not raw_days:
+        return False
+    first_date = intent.start_date or china_today()
+    by_date = {cast["date"]: cast.get("dayWeather") for cast in forecasts}
+    fixed_days = {item.dayIndex for item in intent.day_constraints
+                  if item.transportMode or item.availableFrom or item.availableUntil}
+    if intent.origin:
+        fixed_days.add(1)
+    if intent.destination:
+        fixed_days.add(len(raw_days))
+
+    def exposure(day):
+        scenic = [node for node in day if node.get("category") == "SCENIC"]
+        return (sum(node.get("is_indoor") is False for node in scenic),
+                -sum(node.get("is_indoor") is True for node in scenic))
+
+    movable = {}
+    for index, day in enumerate(raw_days):
+        date = (first_date + timedelta(days=index)).isoformat()
+        forecast = by_date.get(date)
+        if (not day or not forecast or index + 1 in fixed_days
+                or any(p.get("sourceDay") or p.get("sourceOrder") in fixed_orders for p in day)):
+            continue
+        movable[index] = forecast
+    dry = [index for index, weather in movable.items() if "雨" not in weather]
+    changed = False
+    for rainy in (index for index, weather in movable.items() if "雨" in weather):
+        if not dry:
+            break
+        best = min(dry, key=lambda index: exposure(raw_days[index]))
+        if exposure(raw_days[best]) >= exposure(raw_days[rainy]):
+            continue
+        raw_days[rainy], raw_days[best] = raw_days[best], raw_days[rainy]
+        dry.remove(best)
+        warnings.append(f"根据高德预报，将第{rainy + 1}天和第{best + 1}天的可调整行程互换，优先在雨天游览室内景点。")
+        changed = True
+    return changed
 
 
 async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transport_mode="transit",
@@ -546,6 +636,17 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
         if mention.name in endpoint_names:
             mention.role = "transit"
     visits = {m.name for m in mentions if m.role == "visit"}
+    named_visits = sorted((m for m in mentions if m.role == "visit"), key=lambda mention: mention.start)
+    # The parser deduplicates a POI. A later “先去 A 再去 B” still imposes an order
+    # when the same POIs were first mentioned as an unordered list.
+    occurrences = sorted((match.start(), match.end(), mention.source_order)
+                         for mention in named_visits if mention.raw_name
+                         for match in re.finditer(re.escape(mention.raw_name), prompt))
+    visit_order = list(dict.fromkeys(
+        (first[2], second[2]) for first, second in zip(occurrences, occurrences[1:])
+        if first[2] != second[2] and re.search(r"再去|然后|接着|随后|之后(?:再|去|逛|参观)",
+                                              prompt[first[1]:second[0]])
+    ))
     mentions = [m for m in mentions if m.role != "area" or m.name not in visits]
     generic = not visits
     if generic and not intent.recommend_nearby:
@@ -557,10 +658,11 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
     if intent.needs_hotel:
         warnings.append("酒店不自动加入行程或预估房费，请在确定行程后使用景点周边酒店检索自行选择。")
     recommended_names = set()
-    if re.search(r"推荐[^，,。；;]{0,20}(?:餐饮|餐馆|餐厅|小吃|美食|早餐|过早)", prompt) and not re.search(
-            r"不(?:用|要|需要)?推荐[^，,。；;]{0,20}(?:餐饮|餐馆|餐厅|小吃|美食|早餐|过早)", prompt):
+    recommends_meals = re.search(r"推荐[^，,。；;]{0,20}(?:餐饮|餐馆|餐厅|小吃|美食|早餐|过早)", prompt)
+    declines_meals = re.search(r"不(?:用|要|需要)?推荐[^，,。；;]{0,20}(?:餐饮|餐馆|餐厅|小吃|美食|早餐|过早)", prompt)
+    if (intent.recommend_food or recommends_meals) and not declines_meals:
         breakfast_recommendation = re.search(r"推荐[^，,。；;]{0,20}(?:早餐|过早)", prompt)
-        categories = {"BREAKFAST"} if breakfast_recommendation else {"FOOD", "BREAKFAST"}
+        categories = {"BREAKFAST"} if breakfast_recommendation else {"FOOD"}
         if intent.breakfast_self_service or explicit_breakfast(prompt).get("needs_breakfast") is False:
             categories.discard("BREAKFAST")
         for seed in load_seed_pois():
@@ -568,7 +670,13 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                 recommended_names.add(seed["name"])
                 mentions.append(PlaceMention(raw_name=seed["name"], name=seed["name"], source_order=len(mentions)+1))
     pois, unresolved, transit = await resolve_places(mentions)
-    pois = _nearby_candidates(pois, intent, prompt, warnings)
+    named_scenics = sum(p.get("category") == "SCENIC" and p.get("planningRole") != "area" for p in pois)
+    automatic_nearby = (1 <= named_scenics < intent.days and not unresolved
+                        and "recommend_nearby" not in intent.model_fields_set)
+    if automatic_nearby:
+        # 多日旅行中点名的景点是行程锚点。仅在没有要求限制范围时补充候选。
+        intent = intent.model_copy(update={"recommend_nearby": True})
+    pois = _nearby_candidates(pois, intent, prompt, warnings, automatic=automatic_nearby)
     # 候选阶段先提供出发日资料，最终输出按实际分配的日期重新核验。
     pois = list({p["poiId"]: _enrich(p, for_date=intent.start_date) for p in pois}.values())
     required_orders = {m.source_order for m in mentions if m.role == "visit" and
@@ -580,21 +688,36 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
         warnings.append("部分地点未核验，已列入unresolvedPlaces，不用其他景点替代。")
     effective_mode = "spatial_algo"
     plan_fallback_reason = None
+    model_plan = None
+    forecasts = []
     if not pois:
         raw_days, metrics = [[] for _ in range(intent.days)], {}
         warnings.append("没有可确认的地点，请补充完整地名或检查高德配置。")
     elif plan_mode == "ai_direct" and intent_failure in {None, "LLM_INVALID_RESPONSE"}:
+        weather_client = AmapClient()
+        if weather_client.api_key:
+            first_date = intent.start_date or china_today()
+            trip_dates = {(first_date + timedelta(days=index)).isoformat() for index in range(intent.days)}
+            try:
+                weather = await asyncio.wait_for(weather_client.get_weather(), timeout=3)
+            except (TimeoutError, OSError):
+                weather = {}
+            if weather.get("source") == "amap":
+                forecasts = [cast for cast in weather.get("casts", []) if cast.get("date") in trip_dates]
         try:
             system = (Path(__file__).parent / "prompts" / "system_agent.txt").read_text("utf-8")
-            data = await llm.complete_json(system, json.dumps({"intent": intent.model_dump(mode="json"),
+            data = await llm.complete_json(system, json.dumps({"userRequest": prompt, "intent": intent.model_dump(mode="json"),
+                "weatherForecasts": forecasts,
                 "candidates": [{"poiId": p["poiId"], "name": p["name"], "riverBank": p["riverBank"],
                                 "category": p.get("category"), "optionalCandidate": bool(p.get("optionalCandidate")),
+                                "isIndoor": p.get("is_indoor"),
                                 "lng": p["lng"], "lat": p["lat"],
                                 "ticketPrice": p.get("ticket_price"), "poiFacts": p.get("poiFacts"),
                                 "visitDurationMin": p.get("visit_duration_min", 90), "guideText": p.get("guide_text", "")}
                                for p in pois]}, ensure_ascii=False),
-                validator=lambda data: _validate_ai_plan(data, pois, intent))
-            plan = _validate_ai_plan(data, pois, intent)
+                validator=lambda data: _validate_ai_plan(data, pois, intent, visit_order))
+            plan = _validate_ai_plan(data, pois, intent, visit_order)
+            model_plan = plan.model_dump()
             by_id = {p["poiId"]: p for p in pois}
             raw_days = [[dict(by_id[node.poiId], requestedStartTime=by_id[node.poiId].get("requestedStartTime") or node.startTime,
                               visitDurationMin=node.visitDurationMin, guideText=node.guideText)
@@ -618,10 +741,30 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
             raw_days, metrics = completed_days, completed_metrics
             effective_mode, plan_fallback_reason = "spatial_algo", "AI_EMPTY_DAY"
             warnings.append("AI排程留有空白日，已按相同周边候选和出行条件重新分配行程。")
+    if visit_order and effective_mode == "spatial_algo":
+        visited = {p.get("sourceOrder"): (day_index, index) for day_index, day in enumerate(raw_days)
+                   for index, p in enumerate(day) if not p.get("optionalCandidate")}
+        chains = []
+        for first, second in visit_order:
+            if chains and chains[-1][-1] == first:
+                chains[-1].append(second)
+            else:
+                chains.append([first, second])
+        for chain in chains:
+            slots = [visited[order] for order in chain if order in visited]
+            ordered_nodes = [raw_days[day][index] for day, index in slots]
+            for (day, index), node in zip(sorted(slots), ordered_nodes):
+                raw_days[day][index] = node
+        metrics = _metrics(raw_days, metrics.get("algorithm", "A-Spatial"))
+    fixed_weather_orders = {m.source_order for m in named_visits if m.start_time or m.day_index}
+    fixed_weather_orders.update(order for pair in visit_order for order in pair)
+    if _rebalance_weather_days(raw_days, intent, forecasts, fixed_weather_orders, warnings):
+        metrics = _metrics(raw_days, metrics.get("algorithm", "A-Spatial"))
     raw_days = append_trip_destination(raw_days, intent)
     raw_days, origin_route = await prepare_route_details(raw_days, intent, warnings)
     result = _response(raw_days, intent, plan_mode, metrics, warnings, origin_route=origin_route, effectivePlanMode=effective_mode,
-                     planFallbackReason=plan_fallback_reason, unresolvedPlaces=unresolved, transitHints=transit)
+                     planFallbackReason=plan_fallback_reason, unresolvedPlaces=unresolved, transitHints=transit,
+                     modelPlan=model_plan, planningWeather=forecasts)
     if intent.recommend_nearby:
         empty_days = [str(d["dayIndex"]) for d in result["days"] if not any(n["nodeType"] == "SCENIC" for n in d["nodes"])]
         if empty_days:

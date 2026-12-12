@@ -4,6 +4,7 @@ import { buildWuhanMapSvg, isValidWuhanPosition, PRESET_TRIPS, unprojectVectorPo
 import {
   buildFirstStopSignature,
   chooseAutoExpandedCards,
+  combineRoutesViaStation,
   computeBudgetSummary,
   dayTransportMode,
   estimateOriginLeg,
@@ -27,6 +28,56 @@ const localNodes = [
   { name: '黄鹤楼', location: { lng: 114.3026, lat: 30.5446 }, nextRoute: { source: 'amap', polyline: '114.3026,30.5446;114.2935,30.5506' } },
   { name: '中华路码头', location: { lng: 114.2935, lat: 30.5506 } },
 ]
+
+test('per-night room overrides stay independent across each arrival day and budget size', () => {
+  for (let dayCount = 1; dayCount <= 7; dayCount++) {
+    for (const people of [1, 3, 6]) {
+      for (const explicitRooms of [null, 1, 2, 5, 30]) {
+        const days = Array.from({ length: dayCount }, (_, i) => ({
+          dayIndex: i + 1,
+          nodes: i === dayCount - 1 ? [{ name: '晚餐', nodeType: 'FOOD', estimatedCost: 40,
+            poiFacts: { ticket: { status: 'not_applicable' } } }] : [],
+          lodgings: [{ name: '同一家酒店', estimatedCost: 120 + i,
+            rooms: i === dayCount - 1 ? explicitRooms : null }],
+        }))
+        const budget = computeBudgetSummary(days, { people })
+        const defaultRooms = Math.ceil(people / 2)
+        const expected = days.reduce((sum, day) => {
+          const room = day.lodgings[0]
+          return sum + room.estimatedCost * (room.rooms ?? defaultRooms)
+        }, 0)
+        assert.equal(budget.breakdown.hotel, expected)
+        assert.equal(budget.breakdown.food, 40 * people)
+        assert.equal(budget.missingTransportLegs, 0)
+        const excluded = computeBudgetSummary(days, { people, budgetIncludesHotel: false })
+        assert.equal(excluded.breakdown.hotel, 0)
+        assert.equal(excluded.hotelCostOutsideBudget, expected)
+        assert.equal(excluded.estimatedTotalCost, 40 * people)
+      }
+    }
+  }
+})
+
+test('a chosen station merges confirmed legs, alighting details and fare without adding a visit', () => {
+  const station = { name: '小洪山站', location: { lng: 114.35, lat: 30.54 } }
+  const first = { mode: 'transit', source: 'amap', durationMin: 10, durationSec: 600,
+    distanceMeters: 900, polyline: '114.34,30.54;114.35,30.54',
+    estimatedCost: 0, costStatus: 'free', transit: { walkingDistanceMeters: 900 } }
+  const ride = { board: '小洪山', alight: '梨园', line: '8号线' }
+  const second = { mode: 'transit', source: 'amap', durationMin: 24, durationSec: 1440,
+    distanceMeters: 6000, polyline: '114.35,30.54;114.38,30.58',
+    estimatedCost: 3, costStatus: 'provider_estimate',
+    transit: { rides: [ride], lineNames: ['8号线'], walkingDistanceMeters: 240 } }
+  const route = combineRoutesViaStation([first, second], station)
+  assert.equal(route.durationMin, 34)
+  assert.equal(route.estimatedCost, 3)
+  assert.deepEqual(route.viaStation, station)
+  assert.deepEqual(route.transit.rides, [ride])
+  assert.equal(route.transit.walkingDistanceMeters, 1140)
+  assert.match(route.polyline, /114\.35,30\.54/)
+  assert.equal(combineRoutesViaStation([first, { ...second, source: 'fallback' }], station), null)
+  assert.equal(combineRoutesViaStation([first, { ...second, estimatedCost: null }], station).estimatedCost, null)
+})
 
 test('daily transport changes keep other days and the first origin leg independent', () => {
   const first = { name: '首站', poiId: 'first', startTime: '15:30', location: { lng: 114.3, lat: 30.5 } }

@@ -38,6 +38,9 @@
         >
           在地图上加点
         </button>
+        <button type="button" class="px-pill-btn tool-pill"
+          :class="mapStore.pickTarget === 'day_route' ? 'px-pill-orange' : 'px-pill-white'"
+          @click="toggleDayRoutePick">选景点排一天</button>
         <button
           type="button"
           class="px-pill-btn tool-pill"
@@ -57,9 +60,26 @@
     </div>
 
     <div v-if="mapStore.pickMode" class="pick-mode-banner" role="status">
-      <span>{{ mapStore.pickTarget === 'ai_origin' ? '在地图上点一下，设为第一天的出发地点。' : '在武汉范围内点一下，添加要去的地点。' }}</span>
+      <span>{{ mapStore.pickTarget === 'day_route' ? '点击地图查找附近景点，可换位置继续选。'
+        : mapStore.pickTarget === 'ai_origin' ? '在地图上点一下，设为第一天的出发地点。' : '在武汉范围内点一下，添加要去的地点。' }}</span>
       <button type="button" class="pick-cancel-btn" @click="mapStore.setPickMode(false)">取消选点</button>
     </div>
+    <section v-if="mapStore.pickMode && mapStore.pickTarget === 'day_route'" class="day-route-picker" aria-label="地图选景点">
+      <div aria-live="polite">{{ nearbyScenicMessage }}</div>
+      <ul v-if="nearbyScenic.length">
+        <li v-for="poi in nearbyScenic" :key="poi.poiId">
+          <button type="button" :aria-pressed="pickedScenic.some(item => item.poiId === poi.poiId)"
+            :disabled="buildingDayRoute" @click="toggleScenic(poi)">{{ poi.name }} · {{ poi.distance }} 米</button>
+        </li>
+      </ul>
+      <div v-if="pickedScenic.length">
+        已选 {{ pickedScenic.length }} 处
+        <button v-for="poi in pickedScenic" :key="poi.poiId" type="button" :disabled="buildingDayRoute"
+          @click="toggleScenic(poi)">移除 {{ poi.name }}</button>
+      </div>
+      <button type="button" :disabled="pickedScenic.length < 2 || buildingDayRoute"
+        @click="buildPickedDayRoute">生成第 {{ tripStore.activeDayIndex }} 天路线</button>
+    </section>
 
     <div class="map-viewport-body">
       <AddPlacePopover
@@ -247,6 +267,14 @@
         </div>
 
         <div v-if="nearbyExpanded" class="nearby-body">
+          <label v-if="['hotel', 'food'].includes(mapStore.nearbyCategory)" class="nearby-target-day">
+            {{ mapStore.nearbyCategory === 'hotel' ? '入住晚次' : '安排日期' }}
+            <select v-model.number="nearbyTargetDay" aria-label="附近地点添加日期">
+              <option v-for="day in tripStore.currentTrip.days" :key="day.dayIndex" :value="day.dayIndex">
+                第 {{ day.dayIndex }} {{ mapStore.nearbyCategory === 'hotel' ? '晚' : '天' }} {{ day.date || '' }}
+              </option>
+            </select>
+          </label>
           <div v-if="nearbyLoading" class="nearby-state-msg">
             正在查找 1 公里内的{{ activeCategoryMeta.label }}…
           </div>
@@ -336,7 +364,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import AMapLoader from '@amap/amap-jsapi-loader'
 import { useMapStore } from '../../stores/mapStore'
 import { useTripStore } from '../../stores/tripStore'
@@ -356,6 +384,7 @@ import VectorViewport from './VectorViewport.vue'
 import { entranceNavUri, evidenceLink, reservationLabel, ticketLabel } from '../../data/poiFacts'
 import { NON_TICKET_NODE_TYPES } from '../../data/wuhanPlaces'
 import { mapLoadMessage } from '../../data/serviceFailure'
+import http, { formatApiError } from '../../api/http'
 
 const amapRef = ref(null)
 const mapStore = useMapStore()
@@ -537,9 +566,13 @@ function refreshNearby(force = true) {
   void fetchNearbyPlaces(selectedNodeInfo.value, mapStore.nearbyCategory, force)
 }
 
+const nearbyTargetDay = ref(tripStore.activeDayIndex)
+watch(() => tripStore.activeDayIndex, index => { nearbyTargetDay.value = index })
+watch(() => tripStore.currentTrip, () => { nearbyTargetDay.value = tripStore.activeDayIndex })
+
 function handleAddNearbyItem(item) {
-  const dayIdx = selectedNodeInfo.value?.dayIndex || tripStore.activeDayIndex || 1
   const cat = mapStore.nearbyCategory
+  const dayIdx = ['hotel', 'food'].includes(cat) ? nearbyTargetDay.value : tripStore.activeDayIndex
   if (cat === 'hotel') {
     const res = tripStore.addHotelToDay(dayIdx, item)
     if (res?.duplicate) {
@@ -599,9 +632,86 @@ function togglePickMode() {
   mapStore.setPickMode(!mapStore.pickMode)
 }
 
+const pickedScenic = ref([])
+const nearbyScenic = ref([])
+const nearbyScenicMessage = ref('')
+const buildingDayRoute = ref(false)
+let scenicQuery = 0
+
+function toggleDayRoutePick() {
+  scenicQuery++
+  if (mapStore.pickTarget === 'day_route') {
+    mapStore.setPickMode(false)
+    return
+  }
+  pickedScenic.value = []
+  nearbyScenic.value = []
+  nearbyScenicMessage.value = '在地图上点一个区域，查看附近 2 公里内已收录的景点。'
+  mapStore.setPickMode(true, 'day_route')
+}
+
+function toggleScenic(poi) {
+  if (pickedScenic.value.some(item => item.poiId === poi.poiId)) {
+    pickedScenic.value = pickedScenic.value.filter(item => item.poiId !== poi.poiId)
+  } else if (pickedScenic.value.length < 8) {
+    pickedScenic.value.push(poi)
+  } else {
+    ElMessage.info('一天最多选择 8 处景点')
+  }
+}
+
+async function findScenicNearPick(lng, lat) {
+  const query = ++scenicQuery
+  nearbyScenic.value = []
+  nearbyScenicMessage.value = '正在查询附近景点…'
+  try {
+    const result = await http.get('/spatial/nearby', {
+      params: { lng, lat, kind: 'scenic', radius: 2000, limit: 8, source: 'local' }, silentError: true,
+    })
+    if (query !== scenicQuery || mapStore.pickTarget !== 'day_route') return
+    nearbyScenic.value = (result?.items || []).filter(item => item.nodeType === 'SCENIC')
+    nearbyScenicMessage.value = nearbyScenic.value.length ? '附近景点' : '这附近没有已收录的景点，换个位置试试。'
+  } catch (error) {
+    if (query === scenicQuery && mapStore.pickTarget === 'day_route') {
+      nearbyScenicMessage.value = formatApiError(error, '附近景点查询失败')
+    }
+  }
+}
+
+async function buildPickedDayRoute() {
+  if (buildingDayRoute.value || pickedScenic.value.length < 2) return
+  const dayIndex = tripStore.activeDayIndex
+  const day = tripStore.currentTrip.days.find(item => item.dayIndex === dayIndex)
+  if (!day) return
+  const selected = [...pickedScenic.value]
+  buildingDayRoute.value = true
+  try {
+    if (day.nodes.some(node => node.nodeType !== 'DESTINATION')) {
+      await ElMessageBox.confirm(`第 ${dayIndex} 天的游览和用餐点将替换为这次选中的景点。`,
+        '生成当天新路线', { type: 'warning', confirmButtonText: '生成路线', cancelButtonText: '继续选点' })
+    }
+    if (!await tripStore.planSelectedScenicStops(dayIndex, selected)) {
+      ElMessage.warning('行程已有新的修改，请重新生成当天路线')
+      return
+    }
+    mapStore.setPickMode(false)
+    const route = await tripStore.recalcDayByAmap(dayIndex, day.transportMode || tripStore.currentTrip.transportMode || 'transit')
+    if (route?.routeSummary?.fallbackLegCount || route?.offlineDemo) ElMessage.info('景点顺序已排好，部分路段为估算')
+    else ElMessage.success('当天路线已生成')
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.warning(formatApiError(error, '当天路线生成失败'))
+  } finally {
+    buildingDayRoute.value = false
+  }
+}
+
 async function applyPickedCoordinates(lng, lat) {
   if (!inWuhanBounds(lng, lat)) {
     ElMessage.warning('落点坐标超出武汉市范围，请在武汉城区及近郊内选点')
+    return
+  }
+  if (mapStore.pickTarget === 'day_route') {
+    if (!buildingDayRoute.value) await findScenicNearPick(lng, lat)
     return
   }
   const nearest = findNearestBuiltinTransit(lng, lat, { maxRadius: 5000, limit: 1 })[0]
@@ -1273,6 +1383,12 @@ watch(
   font-weight: 800;
   color: #8F3300;
 }
+
+.day-route-picker { flex: none; max-height: 10rem; overflow: auto; padding: 8px 14px; background: #fff; }
+.day-route-picker ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; padding: 0; list-style: none; }
+.day-route-picker button { margin: 2px 4px 2px 0; }
+.day-route-picker button[aria-pressed="true"] { background: #cff1e5; }
+.nearby-target-day { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 
 .pick-cancel-btn {
   border: 2px solid var(--ink);

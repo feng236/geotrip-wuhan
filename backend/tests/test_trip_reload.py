@@ -65,6 +65,34 @@ def _node(idx, kind, cost, zone="WUCHANG", route=None):
 
 
 class TestSavedTripReload(unittest.TestCase):
+    def test_room_counts_are_per_night_and_exported_with_the_saved_hotel(self):
+        trip = _trip(800, _lodgingRooms={"1:1": 1, "2:1": 3})
+        trip.days_count = 3
+        first, second = _node(1, "HOTEL", 200), _node(1, "HOTEL", 200)
+        second.day_index = 2
+        result = _build_trip_payload(trip, [first, second])
+        self.assertEqual([day["nodes"][0]["rooms"] for day in result["days"][:2]], [1, 3])
+        self.assertEqual(result["budgetSummary"]["breakdown"]["hotel"], 800)
+        from openpyxl import load_workbook
+        book = load_workbook(export_trip_to_xlsx(result), read_only=True)
+        self.assertEqual([row[-1] for row in list(book["住宿安排"].values)[1:]], [1, 3])
+        text = export_trip_to_text(result).getvalue().decode("utf-8")
+        self.assertIn("3 间", text)
+
+    def test_manual_transit_details_survive_reload_and_export(self):
+        route = {"mode": "transit", "source": "amap", "durationMin": 35, "estimatedCost": 6.5,
+                 "manualFare": 6.5, "costStatus": "manual", "userLine": "轨道交通8号线",
+                 "viaStation": {"name": "小洪山站", "location": {"lng": 114.345, "lat": 30.5393}}}
+        trip = _trip(6.5, _budgetSnapshot={"breakdown": {"transport": 6.5}})
+        result = _build_trip_payload(trip, [_node(1, "SCENIC", 0, route=route), _node(2, "SCENIC", 0)])
+        self.assertEqual(result["days"][0]["nodes"][0]["nextRoute"], route)
+        self.assertEqual(result["budgetSummary"]["breakdown"]["transport"], 6.5)
+        self.assertIn("经小洪山站；自定线路：轨道交通8号线",
+                      export_trip_to_text(result).getvalue().decode("utf-8"))
+        from openpyxl import load_workbook
+        sheets = load_workbook(export_trip_to_xlsx(result), read_only=True)
+        self.assertIn("手填费用6.5元", list(sheets["自定交通"].values)[1][2])
+
     def test_daily_settings_and_terminal_survive_reload_without_invalidating_day_one(self):
         context = _planning_context()
         context.update(transportMode="driving", destination={"name": "武汉站", "lng": 114.4, "lat": 30.6},

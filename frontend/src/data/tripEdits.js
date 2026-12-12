@@ -128,6 +128,10 @@ export function computeBudgetSummary(days, previous = {}) {
   const { hasOrigin = false, ...cleanPrev } = previous || {}
   const prev = cleanPrev
   const people = Math.max(1, Number(prev.people ?? 1) || 1)
+  const defaultRooms = Math.ceil(people / 2)
+  const includesHotel = prev.budgetIncludesHotel ?? !(Number(prev.hotelCostOutsideBudget) > 0)
+  let lodgingCost = 0
+  let sawLodging = false
   const safeDays = Array.isArray(days) ? days : []
   const hasCustomNights =
     prev.hotelNights !== undefined &&
@@ -156,10 +160,11 @@ export function computeBudgetSummary(days, previous = {}) {
       if (i < nodes.length - 1 && n?.nextRoute?.estimatedCost == null) missingTransportLegs++
       const cost = Math.max(Number(n?.ticketPrice || 0) || 0, Number(n?.estimatedCost || 0) || 0)
       if (nodeType === 'HOTEL') {
+        sawLodging = true
         const key = n.poiId || n.name
-        if (!hotels.has(key) && !prev.hotelCostOutsideBudget) {
+        if (!hotels.has(key)) {
           hotels.add(key)
-          breakdown.hotel += cost * Math.ceil(people / 2) * nights
+          lodgingCost += cost * (n.rooms ?? defaultRooms) * nights
         }
       } else if (['FOOD', 'BREAKFAST'].includes(nodeType)) {
         breakdown.food += cost * people
@@ -173,15 +178,16 @@ export function computeBudgetSummary(days, previous = {}) {
       breakdown.transport += Number(n?.nextRoute?.estimatedCost || 0) || 0
     })
     for (const lodging of d.lodgings || []) {
+      sawLodging = true
       if (lodging.estimatedCost == null) unknownCostPlaces.add(lodging.name)
-      if (!prev.hotelCostOutsideBudget) breakdown.hotel += (Number(lodging.estimatedCost) || 0) * Math.ceil(people / 2)
+      lodgingCost += (Number(lodging.estimatedCost) || 0) * (lodging.rooms ?? defaultRooms)
     }
   })
 
   const round2 = (v) => Math.round(v * 100) / 100
   breakdown.scenic = round2(breakdown.scenic)
   breakdown.food = round2(breakdown.food)
-  breakdown.hotel = round2(breakdown.hotel)
+  breakdown.hotel = includesHotel ? round2(lodgingCost) : 0
   breakdown.transport = round2(breakdown.transport)
 
   const rawLimit = Number(prev.totalBudget ?? 2000)
@@ -190,6 +196,9 @@ export function computeBudgetSummary(days, previous = {}) {
   return {
     ...prev,
     people,
+    ...(prev.budgetIncludesHotel != null || sawLodging ? { budgetIncludesHotel: includesHotel } : {}),
+    hotelCostOutsideBudget: includesHotel ? 0 : sawLodging || prev.budgetIncludesHotel != null
+      ? round2(lodgingCost) : Number(prev.hotelCostOutsideBudget) || 0,
     ...(hasCustomNights ? { hotelNights: nights } : {}),
     budgetSource: 'current_calculation',
     totalBudget: limit,
@@ -487,4 +496,25 @@ export function syncPlanningContextOriginRoute(trip) {
     return { valid: false, invalidated: true }
   }
   return { valid: Boolean(day1.originRoute), invalidated: false }
+}
+export function combineRoutesViaStation(legs, station) {
+  if (legs.length !== 2 || legs.some(leg => leg?.source !== 'amap' || !leg.polyline)) return null
+  const sum = (field) => legs.reduce((total, leg) => total + (Number(leg[field]) || 0), 0)
+  const priced = legs.every(leg => leg.estimatedCost != null)
+  const transit = legs.map(leg => leg.transit || {})
+  return {
+    mode: legs[0].mode, source: 'amap',
+    durationMin: sum('durationMin'), durationSec: sum('durationSec'),
+    distanceMeters: sum('distanceMeters'),
+    polyline: legs.map(leg => leg.polyline).join(';'),
+    estimatedCost: priced ? Math.round(sum('estimatedCost') * 100) / 100 : null,
+    costStatus: priced && legs.every(leg => leg.costStatus === 'provider_estimate') ? 'provider_estimate' : 'estimate',
+    costPeople: legs[0].costPeople,
+    viaStation: { name: station.name, location: station.location },
+    transit: {
+      rides: transit.flatMap(leg => leg.rides || []),
+      lineNames: [...new Set(transit.flatMap(leg => leg.lineNames || []))],
+      walkingDistanceMeters: transit.reduce((total, leg) => total + (Number(leg.walkingDistanceMeters) || 0), 0),
+    },
+  }
 }
