@@ -384,6 +384,47 @@ export function searchLocalPlaces(keyword, extraCatalog = []) {
     .slice(0, 12)
 }
 
+// ── WGS-84 → GCJ-02 ────────────────────────────────────────────────
+// 浏览器 navigator.geolocation 返回 WGS-84 原始坐标，而高德底图与全系统
+// 业务数据统一为 GCJ-02（见 db/coord_transform.py）。直接混用会偏移约 590 米，
+// 因此定位结果必须先纠偏再落图。
+const GCJ_A = 6378245.0
+const GCJ_EE = 0.00669342162296594323
+
+function outOfChina(lng, lat) {
+  return !(lng >= 72.004 && lng <= 137.8347 && lat >= 0.8293 && lat <= 55.8271)
+}
+
+function transformLat(x, y) {
+  let ret = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x))
+  ret += ((20 * Math.sin(6 * x * Math.PI) + 20 * Math.sin(2 * x * Math.PI)) * 2) / 3
+  ret += ((20 * Math.sin(y * Math.PI) + 40 * Math.sin((y / 3) * Math.PI)) * 2) / 3
+  ret += ((160 * Math.sin((y / 12) * Math.PI) + 320 * Math.sin((y * Math.PI) / 30)) * 2) / 3
+  return ret
+}
+
+function transformLng(x, y) {
+  let ret = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x))
+  ret += ((20 * Math.sin(6 * x * Math.PI) + 20 * Math.sin(2 * x * Math.PI)) * 2) / 3
+  ret += ((20 * Math.sin(x * Math.PI) + 40 * Math.sin((x / 3) * Math.PI)) * 2) / 3
+  ret += ((150 * Math.sin((x / 12) * Math.PI) + 300 * Math.sin((x / 30) * Math.PI)) * 2) / 3
+  return ret
+}
+
+export function wgs84ToGcj02(lng, lat) {
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return [lng, lat]
+  if (outOfChina(lng, lat)) return [lng, lat]
+  let dLat = transformLat(lng - 105, lat - 35)
+  let dLng = transformLng(lng - 105, lat - 35)
+  const radLat = (lat / 180) * Math.PI
+  let magic = Math.sin(radLat)
+  magic = 1 - GCJ_EE * magic * magic
+  const sqrtMagic = Math.sqrt(magic)
+  dLat = (dLat * 180) / (((GCJ_A * (1 - GCJ_EE)) / (magic * sqrtMagic)) * Math.PI)
+  dLng = (dLng * 180) / ((GCJ_A / sqrtMagic) * Math.cos(radLat) * Math.PI)
+  return [lng + dLng, lat + dLat]
+}
+
 export async function getUserBrowserPosition({ timeout = 10000 } = {}) {
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
     return { ok: false, message: '当前浏览器不支持地理定位，请使用「地图点击选点」或手动输入坐标' }
@@ -391,8 +432,11 @@ export async function getUserBrowserPosition({ timeout = 10000 } = {}) {
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const lng = Math.round(Number(pos?.coords?.longitude) * 1000000) / 1000000
-        const lat = Math.round(Number(pos?.coords?.latitude) * 1000000) / 1000000
+        const rawLng = Number(pos?.coords?.longitude)
+        const rawLat = Number(pos?.coords?.latitude)
+        const [gcjLng, gcjLat] = wgs84ToGcj02(rawLng, rawLat)
+        const lng = Math.round(Number(gcjLng) * 1000000) / 1000000
+        const lat = Math.round(Number(gcjLat) * 1000000) / 1000000
         if (!inWuhanBounds(lng, lat)) {
           resolve({
             ok: false,
