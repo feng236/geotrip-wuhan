@@ -1,13 +1,8 @@
 import itertools
 import math
-import sys
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-_ROOT = Path(__file__).resolve().parents[3]
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
-
+from app.services.pois import group_planning_pois
 from app.spatial_engine.coord_transform import haversine_km
 from app.spatial_engine.metrics import build_optimization_metrics, split_naive_days
 from app.spatial_engine.transport_estimate import estimate_transport_cost
@@ -350,7 +345,7 @@ def plan_multi_day_trip(
     if not pois:
         return {"days": [], "optimizationMetrics": {}, "selectionSummary": {}}
 
-    scenic_pool, breakfast_pool, food_pool, hotel_pool = _split_kinds(pois)
+    scenic_pool, breakfast_pool, food_pool, hotel_pool = group_planning_pois(pois)
 
     ranked = score_and_filter_pois(
         scenic_pool, preferences=preferences, max_budget=max_budget, weights=weights
@@ -522,41 +517,6 @@ def _node_cost(node: Dict[str, Any]) -> float:
     if evidence.get("status") in {"verified", "free", "reference"} and math.isclose(estimate, recorded_ticket):
         return _ticket_price(node)
     return estimate
-
-
-def _split_kinds(
-    pois: List[Dict[str, Any]]
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    scenic: List[Dict[str, Any]] = []
-    breakfasts: List[Dict[str, Any]] = []
-    foods: List[Dict[str, Any]] = []
-    hotels: List[Dict[str, Any]] = []
-    for p in pois:
-        raw = str(p.get("nodeType") or p.get("category") or "SCENIC").upper()
-        if raw == "HOTEL":
-            hotels.append(p)
-        elif raw == "BREAKFAST":
-            breakfasts.append(p)
-        elif raw == "FOOD":
-            foods.append(p)
-        else:
-            scenic.append(p)
-
-    if not (breakfasts and foods and hotels):
-        try:
-            from app.services.pois import load_seed_pois
-
-            seed = load_seed_pois()
-            if not breakfasts:
-                breakfasts = [p for p in seed if p.get("category") == "BREAKFAST"]
-            if not foods:
-                foods = [p for p in seed if p.get("category") == "FOOD"]
-            if not hotels:
-                hotels = [p for p in seed if p.get("category") == "HOTEL"]
-        except Exception:
-            pass
-
-    return (scenic or list(pois), breakfasts, foods, hotels)
 
 
 def _cap_per_day(scenic: List[Dict[str, Any]], max_daily_visit_min: int) -> int:

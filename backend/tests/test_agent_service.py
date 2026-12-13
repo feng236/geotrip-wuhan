@@ -15,6 +15,7 @@ from app.agent_service.travelogue_extractor import (
     extract_alias_candidates_fallback, extract_place_mentions, expired_activities, extract_travelogue)
 from app.agent_service.travel_tools import resolve_places
 from app.agent_service import planner_service as service
+from app.services.itinerary import assemble_formatted_days
 from app.agent_service.llm_client import LlmClient, LlmUnavailableError
 
 REAL_NOTE = """本人在武汉招待朋友已有SOP（秋天P人版）
@@ -579,7 +580,7 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         from app.agent_service.intent_service import StartLocation
         nodes = [dict(service._enrich(p), visitDurationMin=duration)
                  for p, duration in zip(service.load_seed_pois()[:2], [480, 15])]
-        result = service._assemble_formatted_days([nodes], origin=StartLocation(lng=114.3, lat=30.5,
+        result = assemble_formatted_days([nodes], origin=StartLocation(lng=114.3, lat=30.5,
             departureTime="20:00"), origin_route={"durationMin": 10, "estimatedCost": 2, "source": "amap", "polyline": "old"})
         day = result["days"][0]
         self.assertEqual(day["nodes"][0]["name"], nodes[1]["name"])
@@ -911,7 +912,7 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_time_overflow_is_reported_and_route_not_pointing_to_skipped_node(self):
         nodes = [dict(service._enrich(p), poiId=p["amap_poi_id"], visitDurationMin=480) for p in service.load_seed_pois()[:3]]
-        result = service._assemble_formatted_days([nodes])
+        result = assemble_formatted_days([nodes])
         self.assertTrue(result["unscheduledPlaces"])
         self.assertIsNone(result["days"][0]["nodes"][-1]["nextRoute"])
 

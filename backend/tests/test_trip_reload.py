@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.routers.trips import _build_trip_payload
+from app.services.trip_payload import build_trip_payload
 from app.core.exporter import export_trip_to_text, export_trip_to_xlsx
 from app.schemas.trip import SaveNodeInput, TripBudgetSnapshot
 from app.core.planning_context import FirstStop, PlanningContext
@@ -70,7 +70,7 @@ class TestSavedTripReload(unittest.TestCase):
         trip.days_count = 3
         first, second = _node(1, "HOTEL", 200), _node(1, "HOTEL", 200)
         second.day_index = 2
-        result = _build_trip_payload(trip, [first, second])
+        result = build_trip_payload(trip, [first, second])
         self.assertEqual([day["nodes"][0]["rooms"] for day in result["days"][:2]], [1, 3])
         self.assertEqual(result["budgetSummary"]["breakdown"]["hotel"], 800)
         from openpyxl import load_workbook
@@ -84,7 +84,7 @@ class TestSavedTripReload(unittest.TestCase):
                  "manualFare": 6.5, "costStatus": "manual", "userLine": "轨道交通8号线",
                  "viaStation": {"name": "小洪山站", "location": {"lng": 114.345, "lat": 30.5393}}}
         trip = _trip(6.5, _budgetSnapshot={"breakdown": {"transport": 6.5}})
-        result = _build_trip_payload(trip, [_node(1, "SCENIC", 0, route=route), _node(2, "SCENIC", 0)])
+        result = build_trip_payload(trip, [_node(1, "SCENIC", 0, route=route), _node(2, "SCENIC", 0)])
         self.assertEqual(result["days"][0]["nodes"][0]["nextRoute"], route)
         self.assertEqual(result["budgetSummary"]["breakdown"]["transport"], 6.5)
         self.assertIn("经小洪山站；自定线路：轨道交通8号线",
@@ -107,7 +107,7 @@ class TestSavedTripReload(unittest.TestCase):
         trip = _trip(4, _transportMode="transit", _planningContext=context,
                      _budgetSnapshot={"breakdown": {"transport": 4}, "people": 2})
         trip.days_count = 2
-        result = _build_trip_payload(trip, [first, end])
+        result = build_trip_payload(trip, [first, end])
         self.assertEqual([d["transportMode"] for d in result["days"]], ["driving", "transit"])
         self.assertEqual(result["days"][0]["availableFrom"], "15:00")
         self.assertIsNotNone(result["days"][0]["originRoute"])
@@ -118,10 +118,10 @@ class TestSavedTripReload(unittest.TestCase):
         trip = _trip(_dayConstraints=[{"dayIndex": 1, "transportMode": "walking"},
                                      {"dayIndex": 2, "transportMode": "driving"}])
         trip.days_count = 2
-        result = _build_trip_payload(trip, [])
+        result = build_trip_payload(trip, [])
         self.assertEqual([d["transportMode"] for d in result["days"]], ["walking", "driving"])
     def test_budget_metadata_is_optional_for_old_snapshots(self):
-        data = _build_trip_payload(_trip(0, _budgetSnapshot={"breakdown": {}, "people": 2}), [])
+        data = build_trip_payload(_trip(0, _budgetSnapshot={"breakdown": {}, "people": 2}), [])
         self.assertEqual(data["budgetSummary"]["people"], 2)
         self.assertNotIn("budgetBasis", data["budgetSummary"])
         self.assertNotIn("perPersonBudget", data["budgetSummary"])
@@ -132,7 +132,7 @@ class TestSavedTripReload(unittest.TestCase):
                 trip = _trip(0, _budgetSnapshot={"breakdown": {}, "people": people,
                     "budgetBasis": "per_person", "perPersonBudget": 800, "budgetProvided": True})
                 trip.total_budget = total
-                data = _build_trip_payload(trip, [])
+                data = build_trip_payload(trip, [])
                 self.assertEqual(data["budgetSummary"]["budgetBasis"], "total")
                 self.assertNotIn("perPersonBudget", data["budgetSummary"])
                 self.assertEqual(data["budgetSummary"]["totalBudget"], total)
@@ -151,7 +151,7 @@ class TestSavedTripReload(unittest.TestCase):
         trip = _trip(0, _budgetSnapshot={"breakdown": {}, "people": 2, "budgetBasis": "per_person",
                                       "perPersonBudget": 0, "budgetProvided": True})
         trip.total_budget = 0
-        data = _build_trip_payload(trip, [])
+        data = build_trip_payload(trip, [])
         self.assertEqual(data["budgetSummary"]["budgetBasis"], "per_person")
         self.assertEqual(data["budgetSummary"]["perPersonBudget"], 0)
         txt = export_trip_to_text(data).getvalue().decode("utf-8")
@@ -169,7 +169,7 @@ class TestSavedTripReload(unittest.TestCase):
         trip = _trip(4, _planningContext=_planning_context(), _transportMode="transit",
                      _budgetSnapshot={"breakdown": {"transport": 4}, "people": 2})
         trip.days_count = 2
-        result = _build_trip_payload(trip, [_node(1, "SCENIC", 0)])
+        result = build_trip_payload(trip, [_node(1, "SCENIC", 0)])
         self.assertEqual([d["date"] for d in result["days"]], ["2026-12-31", "2027-01-01"])
         self.assertEqual(result["optimizationMetrics"]["_startDate"], "2026-12-31")
         self.assertEqual(result["parsedIntent"]["origin"]["name"], "确认起点")
@@ -206,7 +206,7 @@ class TestSavedTripReload(unittest.TestCase):
                     metadata["_budgetSnapshot"]["people"] = 4
                 else:
                     metadata["_startDate"] = "2027-01-02"
-                result = _build_trip_payload(_trip(4, **metadata), [node])
+                result = build_trip_payload(_trip(4, **metadata), [node])
                 self.assertIsNone(result["days"][0]["originRoute"])
                 self.assertIsNone(result["optimizationMetrics"]["_planningContext"]["originRoute"])
                 self.assertEqual(result["budgetSummary"]["missingTransportLegs"], 1)
@@ -222,7 +222,7 @@ class TestSavedTripReload(unittest.TestCase):
     def test_malformed_context_is_ignored_and_legacy_date_still_restored(self):
         for context in ({"version": 8}, [], {**_planning_context(), "originRoute": {"durationMin": -1}}):
             with self.subTest(context=context):
-                result = _build_trip_payload(_trip(_planningContext=context, _startDate="2027-01-01"), [])
+                result = build_trip_payload(_trip(_planningContext=context, _startDate="2027-01-01"), [])
                 self.assertEqual(result["days"][0]["date"], "2027-01-01")
                 self.assertIsNone(result["parsedIntent"]["origin"])
                 self.assertNotIn("_planningContext", result["optimizationMetrics"])
@@ -233,18 +233,18 @@ class TestSavedTripReload(unittest.TestCase):
         first, second = _node(1, "SCENIC", 0), _node(2, "SCENIC", 0)
         first.poi_id = second.poi_id = "WH_SEED_011"
         second.day_index = 2
-        result = _build_trip_payload(trip, [first, second])
+        result = build_trip_payload(trip, [first, second])
         self.assertEqual(result["days"][0]["nodes"][0]["poiFacts"]["ticket"]["status"], "free")
         self.assertEqual(result["days"][1]["nodes"][0]["poiFacts"]["ticket"]["revisionStatus"], "expired")
 
     def test_self_arranged_meal_break_cost_remains_incomplete_on_reload(self):
-        data = _build_trip_payload(_trip(0, _budgetSnapshot={"breakdown": {}, "people": 1},
+        data = build_trip_payload(_trip(0, _budgetSnapshot={"breakdown": {}, "people": 1},
             _dayMealBreaks={"1": [{"mealSlot": "BREAKFAST", "startTime": "08:00",
                                     "durationMin": 40, "label": "早餐自理"}]}), [])
         self.assertFalse(data["budgetSummary"]["isCostComplete"])
 
     def test_empty_first_day_cannot_restore_an_old_origin_route(self):
-        data = _build_trip_payload(_trip(_planningContext=_planning_context()), [])
+        data = build_trip_payload(_trip(_planningContext=_planning_context()), [])
         self.assertIsNone(data["optimizationMetrics"]["_planningContext"]["originRoute"])
 
     def test_uncertain_old_prices_and_positive_residual_survive_export(self):
@@ -252,7 +252,7 @@ class TestSavedTripReload(unittest.TestCase):
 
         rows = [_node(1, "BREAKFAST", 25, route={"mode": "transit", "durationMin": 10, "estimatedCost": 0}),
                 _node(2, "SCENIC", 0)]
-        result = _build_trip_payload(_trip(99), rows)
+        result = build_trip_payload(_trip(99), rows)
         budget = result["budgetSummary"]
         self.assertEqual(budget["legacyBudgetOrigin"], {
             "recordedTotal": 99, "recoveredSubtotal": 25, "peopleUnknown": True, "unmatchedAmount": 74,
@@ -268,7 +268,7 @@ class TestSavedTripReload(unittest.TestCase):
     def test_negative_residual_retains_original_amounts_and_explicit_walking_is_free(self):
         rows = [_node(1, "BREAKFAST", 25, route={"mode": "walking", "estimatedCost": 0}),
                 _node(2, "SCENIC", 0)]
-        result = _build_trip_payload(_trip(5), rows)
+        result = build_trip_payload(_trip(5), rows)
         self.assertEqual(result["budgetSummary"]["legacyBudgetOrigin"]["unmatchedAmount"], -20)
         self.assertEqual(result["budgetSummary"]["estimatedTotalCost"], 5)
         self.assertEqual(result["days"][0]["nodes"][0]["nextRoute"]["costStatus"], "free")
@@ -277,7 +277,7 @@ class TestSavedTripReload(unittest.TestCase):
     def test_revised_snapshot_keeps_distinct_original_provenance(self):
         rows = [_node(1, "BREAKFAST", 25, route={"mode": "transit", "estimatedCost": 3, "costStatus": "estimate"}),
                 _node(2, "SCENIC", 0)]
-        result = _build_trip_payload(_trip(28, _budgetSnapshot={"breakdown": {"food": 25, "transport": 3}},
+        result = build_trip_payload(_trip(28, _budgetSnapshot={"breakdown": {"food": 25, "transport": 3}},
                                            _legacyBudgetOrigin={"recordedTotal": 99, "recoveredSubtotal": 25},
                                            _unknownNodeCosts={"1:2": ["ticket", "cost"]}), rows)
         budget = result["budgetSummary"]
@@ -287,7 +287,7 @@ class TestSavedTripReload(unittest.TestCase):
         self.assertEqual(result["days"][0]["nodes"][0]["nextRoute"]["costStatus"], "estimate")
 
     def test_old_saved_trip_recovers_breakfast_transport_and_chinese_zones(self):
-        data = _build_trip_payload(_trip(), [
+        data = build_trip_payload(_trip(), [
             _node(2, "SCENIC", 0, zone="EAST_LAKE"),
             _node(1, "BREAKFAST", 25, route={"estimatedCost": 9}),
         ])
@@ -300,7 +300,7 @@ class TestSavedTripReload(unittest.TestCase):
     def test_reloading_preserves_a_consistent_group_budget_snapshot(self):
         snapshot = {"breakdown": {"scenic": 0, "food": 50, "hotel": 0, "transport": 9},
                     "people": 2, "hotelCostOutsideBudget": 300}
-        data = _build_trip_payload(_trip(59, _budgetSnapshot=snapshot, runId="case"), [
+        data = build_trip_payload(_trip(59, _budgetSnapshot=snapshot, runId="case"), [
             _node(1, "BREAKFAST", 25, route={"estimatedCost": 9}),
             _node(2, "SCENIC", 0),
         ])
@@ -311,7 +311,7 @@ class TestSavedTripReload(unittest.TestCase):
         self.assertEqual(data["budgetSummary"]["hotelCostOutsideBudget"], 300)
 
     def test_inconsistent_snapshot_recovers_known_node_and_route_costs(self):
-        data = _build_trip_payload(_trip(_budgetSnapshot={"breakdown": {"food": 0}}), [
+        data = build_trip_payload(_trip(_budgetSnapshot={"breakdown": {"food": 0}}), [
             _node(1, "BREAKFAST", 25, route={"estimatedCost": "9"}),
             _node(2, "SCENIC", 0),
         ])
@@ -358,7 +358,7 @@ class TestPlanningSaveRoundTrip(unittest.IsolatedAsyncioTestCase):
         saved = await save_trip(payload, SimpleNamespace(state=SimpleNamespace()), SimpleNamespace(id=7), db)
         self.assertEqual(saved.data.tripId, 1)
         self.assertEqual(stored[0].user_id, 7)
-        restored = _build_trip_payload(stored[0], stored[1:])
+        restored = build_trip_payload(stored[0], stored[1:])
         self.assertEqual(restored["startDate"], generated["startDate"])
         self.assertEqual(restored["parsedIntent"]["origin"], generated["parsedIntent"]["origin"])
         self.assertEqual(restored["parsedIntent"]["destination"]["name"], "武汉站")

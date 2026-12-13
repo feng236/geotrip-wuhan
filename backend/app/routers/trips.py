@@ -12,7 +12,6 @@ from app.models.user import User
 from app.schemas.common import ApiResponse
 from app.schemas.trip import SaveTripRequest, TripSummaryDTO
 from app.services import trips
-from app.services.trip_payload import build_trip_payload as _build_trip_payload
 
 router = APIRouter(prefix="/api/trips", tags=["行程保存与多格式导出"])
 

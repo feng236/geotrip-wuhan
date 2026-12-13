@@ -1,15 +1,10 @@
 import asyncio
 import json
 import re
-import sys
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 from pydantic import BaseModel, Field
-
-_ROOT = Path(__file__).resolve().parents[3]
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
 
 from app.services.pois import load_seed_pois, poi_facts
 from app.spatial_engine.coord_transform import haversine_km
@@ -22,7 +17,7 @@ from app.agent_service.travel_tools import (
     resolve_places, prepare_route_details, resolve_trip_endpoints, append_trip_destination, return_arrival_window)
 from app.services.itinerary import (
     _enrich, _leg_minutes, _money, _requested_start,
-    assemble_formatted_days as _assemble_formatted_days,
+    assemble_formatted_days,
 )
 from app.core.planning_context import FirstStop, PlanningContext
 from app.spatial_engine.amap_client import AmapClient
@@ -192,7 +187,7 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
     start_date = intent.start_date or china_today()
     raw_days = [[dict(node, poiFacts=poi_facts(node, today=start_date + timedelta(days=index)))
                  for node in day] for index, day in enumerate(raw_days)]
-    assembled = _assemble_formatted_days(raw_days, intent.transport_mode, intent.people, warnings,
+    assembled = assemble_formatted_days(raw_days, intent.transport_mode, intent.people, warnings,
                                          reserve_lunch=True, origin=intent.origin, origin_route=origin_route,
                                          reserve_breakfast=intent.needs_breakfast,
                                          day_constraints=[c.model_dump(exclude_none=True) for c in intent.day_constraints],

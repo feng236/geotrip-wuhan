@@ -14,7 +14,7 @@ sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
 
 from app.agent_service import planner_service as planner
 from app.core.exporter import export_trip_to_text
-from app.routers.trips import _build_trip_payload
+from app.services.trip_payload import build_trip_payload
 from app.schemas.ai import GenerateGuideRequest
 from app.schemas.trip import SaveNodeInput
 from app.spatial_engine.scheduler import order_fixed_stops
@@ -128,7 +128,7 @@ def verify(group, f, catalog, node_results, index):
             total_budget=2000, estimated_cost=price*rooms, summary_text="", saved_map_svg="",
             metrics_json={"_lodgingRooms": {f"{night}:1": rooms}, "_budgetSnapshot": {
                 "people": people, "breakdown": {"scenic": 0, "food": 0, "hotel": price*rooms, "transport": 0}}})
-        result = _build_trip_payload(trip, [hotel])
+        result = build_trip_payload(trip, [hotel])
         assert result["days"][night-1]["nodes"][0]["rooms"] == rooms
         assert result["budgetSummary"]["breakdown"]["hotel"] == price*rooms
         assert f"{rooms} 间" in export_trip_to_text(result).getvalue().decode("utf-8")

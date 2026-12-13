@@ -85,3 +85,36 @@ def load_seed_pois() -> list[dict[str, Any]]:
 
 def load_seed_templates() -> list[dict[str, Any]]:
     return json.loads((_DB / "guide_templates.json").read_text(encoding="utf-8"))
+
+
+def group_planning_pois(
+    pois: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    scenic: list[dict[str, Any]] = []
+    breakfasts: list[dict[str, Any]] = []
+    foods: list[dict[str, Any]] = []
+    hotels: list[dict[str, Any]] = []
+    for p in pois:
+        raw = str(p.get("nodeType") or p.get("category") or "SCENIC").upper()
+        if raw == "HOTEL":
+            hotels.append(p)
+        elif raw == "BREAKFAST":
+            breakfasts.append(p)
+        elif raw == "FOOD":
+            foods.append(p)
+        else:
+            scenic.append(p)
+
+    if not (breakfasts and foods and hotels):
+        try:
+            seed = load_seed_pois()
+            if not breakfasts:
+                breakfasts = [p for p in seed if p.get("category") == "BREAKFAST"]
+            if not foods:
+                foods = [p for p in seed if p.get("category") == "FOOD"]
+            if not hotels:
+                hotels = [p for p in seed if p.get("category") == "HOTEL"]
+        except Exception:
+            pass
+
+    return (scenic or list(pois), breakfasts, foods, hotels)

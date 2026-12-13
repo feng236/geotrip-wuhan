@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deeplink import build_amap_marker_uri, build_ota_booking_links
 from app.exceptions import BizException, ErrorCode
 from app.models.trip import Trip, TripNode
-from app.repositories import trips as repository
+from app import trip_repository as repository
 from app.schemas.trip import SaveTripRequest, TripSummaryDTO
 from app.services.trip_payload import build_trip_payload
 
