@@ -80,6 +80,8 @@ def _schedule_day(nodes, speed, lunch_before=None, not_before=None, not_after=24
         leg = _leg_minutes(previous, node, speed) if previous else 0
         requested = _requested_start(node)
         earliest = cursor + leg
+        if floor := node.get("visitNotBefore"):
+            earliest = max(earliest, int(floor[:2]) * 60 + int(floor[3:]))
         start = max(earliest, requested) if requested is not None else earliest
         kind = node.get("category", node.get("nodeType"))
         duration = 0 if kind in {"ORIGIN", "TRANSIT", "DESTINATION"} else int(node.get("visitDurationMin") or node.get("visit_duration_min") or 90)
@@ -234,7 +236,7 @@ def assemble_formatted_days(raw_days, transport_mode="transit", people=1, warnin
                     next_route = dict(node["_nextRoute"])
                     breakdown["transport"] += next_route["estimatedCost"]
             guide = node.get("guideText") or node.get("guide_text") or "停留时长为规划建议，请核实开放情况。"
-            if node["name"] in unknown:
+            if node["name"] in unknown and kind == "SCENIC":
                 guide += " 门票或消费待核实，未按免费处理。"
             output.append({"sortOrder": len(output) + 1, "poiId": node.get("poiId") or node.get("amap_poi_id", ""),
                            "nodeType": kind, "mealSlot": _meal_slot(node, current), "name": node["name"],

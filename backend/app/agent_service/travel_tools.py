@@ -105,8 +105,19 @@ async def resolve_places(mentions):
         seen.add(key)
         poi.update(poiId=identifier, sourceDay=mention.day_index, sourceOrder=mention.source_order,
                    sourceName=mention.raw_name, requestedStartTime=mention.start_time, planningRole=mention.role)
+        if mention.earliest:
+            poi["visitNotBefore"] = mention.earliest
+        if mention.duration_min:
+            poi["visit_duration_min"] = mention.duration_min
         if poi["source"] == "amap":
             poi["category"] = mention.category
+        if mention.meal:
+            poi["category"] = mention.meal
+        if poi.get("category") in {"FOOD", "BREAKFAST"} and not poi.get("avg_cost"):
+            poi["avg_cost"] = None
+        if mention.exterior_only:
+            poi.update(exteriorOnly=True, ticket_price=0, avg_cost=0,
+                       guide_text="按游记在外围拍照，不进园参观。")
         resolved.append(poi)
     return resolved, unresolved, transit
 

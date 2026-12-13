@@ -11,7 +11,7 @@ from app.spatial_engine.coord_transform import haversine_km
 from app.agent_service.intent_service import TravelIntent, parse_intent, explicit_breakfast, explicit_intent, explicit_trip_constraints, china_today, validate_destination
 from app.agent_service.llm_client import LlmClient, LlmUnavailableError, llm_failure_label, llm_failure_reason
 from app.agent_service.travelogue_extractor import (
-    PlaceMention, extract_place_mentions, extract_travelogue, normalize_wuhan_place_name,
+    _PERIOD_START, PlaceMention, extract_place_mentions, extract_travelogue, normalize_wuhan_place_name,
     mention_from_keyword, unverified_activities, excluded_place_names)
 from app.agent_service.travel_tools import (
     resolve_places, prepare_route_details, resolve_trip_endpoints, append_trip_destination, return_arrival_window)
@@ -45,11 +45,6 @@ class AiPlan(BaseModel):
 
 def _metrics(raw_days, algorithm):
     return build_optimization_metrics(raw_days, raw_days, algorithm_name=algorithm)
-
-
-# 仅作时段下界，保留模型给出的更晚时间和用户明确的钟点。
-_PERIOD_START = {"早上": "08:00", "上午": "09:00", "中午": "12:00", "下午": "13:00",
-                 "傍晚": "17:00", "晚上": "18:00", "晚间": "18:00", "夜里": "19:00"}
 
 
 def _visit_period(before):
@@ -563,7 +558,12 @@ async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode
         options["people"] = people
     if total_budget is not None:
         options.update(budget_amount=total_budget, budget_basis="total", budget_provided=True)
-    resolved_transport = transport_override or explicit.get("transport_mode", transport_mode)
+    # 游记里某一段的步行或乘车不代表整趟旅行。
+    global_mode = re.search(r"(?:全程|全都|全部|每天|交通方式)[^，。；;\n]{0,12}", raw_text)
+    resolved_transport = transport_override or (
+        explicit_intent(global_mode[0]).get("transport_mode", transport_mode) if global_mode else transport_mode)
+    if source_days and any(p.get("category") == "BREAKFAST" for p in pois):
+        options["needs_breakfast"] = False
     if transport_override is not None and day_constraints is None:
         options["day_constraints"] = [{**c, "transportMode": transport_override}
                                      for c in options.get("day_constraints", [])]

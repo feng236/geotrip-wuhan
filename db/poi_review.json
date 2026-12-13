@@ -221,6 +221,16 @@
       "title": "武汉本地宝·琴台大剧院演出购票指南",
       "url": "https://wh.bendibao.com/tour/202489/181747.shtm",
       "checkedOn": "2026-12-13"
+    },
+    "lingbo": {
+      "title": "武汉市政府·凌波门湖畔步行游览",
+      "url": "https://www.wuhan.gov.cn/sy/whyw/202608/t20260805_2830016.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "hanStreet": {
+      "title": "武汉市政府·楚河汉街步行街",
+      "url": "https://www.wuhan.gov.cn/sy/whyw/202401/t20240101_2333219.shtml",
+      "checkedOn": "2026-12-13"
     }
   },
   "pois": {
@@ -420,6 +430,12 @@
     },
     "WH_SEED_026": {
       "ticket": {"status": "unknown", "amount": null, "source": "qintaiShows", "note": "演出票按剧目、场次和座位定价，选定演出后再计费。"}
+    },
+    "B0LAGRAG9F": {
+      "ticket": {"status": "not_applicable", "amount": null, "source": "lingbo", "note": "仅指湖岸散步，不含交通和水上项目。"}
+    },
+    "B0FFID01CO": {
+      "ticket": {"status": "not_applicable", "amount": null, "source": "hanStreet", "note": "仅指步行街，不含消费和演出。"}
     }
   }
 }

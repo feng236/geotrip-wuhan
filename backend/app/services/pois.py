@@ -49,6 +49,8 @@ def poi_facts(poi, *, today=None):
         ticket = {"status": "reference", "amount": value}
     else:
         ticket = {"status": "unknown", "amount": None}
+    if poi.get("exteriorOnly"):
+        row = {"ticket": {"status": "not_applicable", "amount": None, "note": "仅在外围拍照。"}}
     access = row.get("access")
     if access and is_in_wuhan_bbox(access["lng"], access["lat"]):
         access = {**access, "source": "高德地图 POI"}

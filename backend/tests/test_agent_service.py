@@ -717,6 +717,43 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
                          ["黄鹤楼公园", "昙华林历史文化街区", "黎黄陂路历史风貌街"])
         self.assertTrue(result["preservesSourceOrder"])
 
+    async def test_note_keeps_body_order_durations_and_repeated_visits(self):
+        note = """Day 1 老城：江汉路 → 省博
+上午：粮道街（约1.5h）吃地道过早，随后游览湖北省博物馆（约3h）。
+下午：黄鹤楼公园（约2h）外围红墙打卡，漫步武汉长江大桥（约1.5h）。
+晚上：从中华路码头坐长江轮渡（约0.5h）看夜景，前往江汉路吃夜宵。
+Day 2 东湖漫游：听涛景区 → 磨山景区 → 凌波门
+上午：前往东湖听涛景区（约2h）徒步赏秋色。
+下午：前往磨山景区（约3h），随后去凌波门（约1h）。
+晚上：前往楚河汉街（约2h）。
+Day 3 汉口
+上午：黎黄陂路（约2h），打卡巴公房子（约1h）。
+下午：午餐在万松园吃小龙虾，随后逛江汉路步行街（约2h），去汉口江滩（约1.5h）。"""
+        with patch.object(service, "LlmClient", return_value=FakeLlm()):
+            result = await service.convert_xiaohongshu_to_map(note)
+        first, second, third = [d["nodes"] for d in result["days"]]
+        self.assertEqual(result["transportMode"], "transit")
+        self.assertEqual([len(first), len(second), len(third)], [6, 4, 5])
+        self.assertEqual(first[0]["mealSlot"], "BREAKFAST")
+        self.assertNotIn("门票", first[0]["guideText"])
+        self.assertEqual(first[1]["visitDurationMin"], 180)
+        self.assertIsNone(first[2]["ticketPrice"])
+        self.assertEqual(first[-1]["poiId"], third[-2]["poiId"])
+        self.assertEqual([n["visitDurationMin"] for n in second], [120, 180, 60, 120])
+        self.assertGreaterEqual(first[-2]["startTime"], "18:00")
+        self.assertGreaterEqual(second[-1]["startTime"], "18:00")
+        self.assertFalse(result["unscheduledPlaces"])
+
+    async def test_evening_floor_does_not_replace_later_clock(self):
+        for clock, expected in [("16:30", "18:00"), ("17:59", "18:00"), ("18:00", "18:00"), ("19:40", "19:40")]:
+            llm = FakeLlm([{"entities": [{"raw_name": "江滩", "period": "晚上", "time": clock,
+                                         "day": 1, "minutes": 55}]}], True)
+            with self.subTest(clock=clock), patch.object(service, "LlmClient", return_value=llm):
+                result = await service.convert_xiaohongshu_to_map("第一天晚上去江滩")
+                node = result["days"][0]["nodes"][0]
+                self.assertEqual(node["startTime"], expected)
+                self.assertEqual(node["visitDurationMin"], 55)
+
     async def test_copy_lunch_reservation_and_address_qualifier(self):
         result = await service.convert_xiaohongshu_to_map(
             "第一天：早起冲粮道街赵师傅吃热干面，上午爬黄鹤楼，下午去省博。"

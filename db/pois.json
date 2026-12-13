@@ -2041,5 +2041,101 @@
     "address": "武汉市新洲区仓埠街丰乐村特1号",
     "lng": 114.607516,
     "lat": 30.815284
+  },
+  {
+    "amap_poi_id": "BZA7PF01YA",
+    "name": "粮道街",
+    "category": "FOOD",
+    "tags": [
+      "过早",
+      "小吃"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "从胭脂路口沿粮道街边走边吃，油饼包烧麦分着尝，给糊汤粉和面窝留点胃口。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 0.0,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武昌区粮道街",
+    "lng": 114.310451,
+    "lat": 30.547408
+  },
+  {
+    "amap_poi_id": "B0LAGRAG9F",
+    "name": "凌波门",
+    "category": "SCENIC",
+    "tags": [
+      "湖景",
+      "散步"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "沿东湖南路走到湖边，从岸上看栈桥伸向湖心。日落前适合拍剪影，遇到封闭就留在岸边。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 0.0,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "东湖南路与凌波路交叉口北20米",
+    "lng": 114.370732,
+    "lat": 30.543449
+  },
+  {
+    "amap_poi_id": "B0FFID01CO",
+    "name": "楚河汉街",
+    "category": "SCENIC",
+    "tags": [
+      "步行街",
+      "夜景"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "傍晚沿街看红砖建筑亮灯，走到临水处再回看楚河两岸。想吃晚饭可从主街转进支路。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 0.0,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武昌区水果湖松竹路",
+    "lng": 114.340697,
+    "lat": 30.557103
+  },
+  {
+    "amap_poi_id": "B0FFGHFMO8",
+    "name": "万松园雪松路美食街",
+    "category": "FOOD",
+    "tags": [
+      "小龙虾",
+      "美食街"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "从雪松路沿街挑店，几个人可以合点一锅油焖虾配凉面。饭点先取号，再去附近逛一圈。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 0.0,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江汉区雪松路61号",
+    "lng": 114.267992,
+    "lat": 30.59255
   }
 ]
