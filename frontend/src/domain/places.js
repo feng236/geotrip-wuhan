@@ -1,4 +1,4 @@
-import { RAW_HUBS } from '../data/transitHubs.js'
+import RAW_HUBS from '../../../shared/transitHubs.json' with { type: 'json' }
 import { WUHAN_BOUNDS, inWuhanBounds } from '../map/vectorMap.js'
 
 export const NON_TICKET_NODE_TYPES = ['FOOD', 'BREAKFAST', 'HOTEL', 'ORIGIN', 'TRANSIT', 'CUSTOM', 'DESTINATION']

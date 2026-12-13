@@ -1,7 +1,7 @@
 import asyncio
 import math
 import re
-from app.services.pois import load_seed_pois
+from app.services.pois import load_seed_pois, transit_hubs
 from app.agent_service.travelogue_extractor import compact, normalize_wuhan_place_name
 from app.spatial_engine.amap_client import AmapClient
 from app.spatial_engine.transport_estimate import estimate_transport_cost
@@ -111,11 +111,23 @@ async def resolve_places(mentions):
     return resolved, unresolved, transit
 
 
+def _hub_location(name):
+    # Require a station suffix so 江汉路 still resolves to the pedestrian street.
+    key = compact(name)
+    for hub in transit_hubs():
+        full = hub["name"]
+        if key == compact(full):
+            return hub["location"]
+        if hub["category"] == "metro" and key == compact(full.removesuffix("地铁站") + "站"):
+            return hub["location"]
+    return None
+
+
 async def resolve_trip_endpoints(intent):
     cache = {}
     async def locate(name):
         if name not in cache:
-            found = _seed_match(name, load_seed_pois())
+            found = _hub_location(name) or _seed_match(name, load_seed_pois())
             if not found:
                 client = AmapClient()
                 if client.api_key:

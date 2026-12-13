@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 
 COPY backend/ /app/
 COPY db/ /app/db/
+COPY shared/ /app/shared/
 
 EXPOSE 8000
 

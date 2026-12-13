@@ -118,3 +118,10 @@ def group_planning_pois(
             pass
 
     return (scenic or list(pois), breakfasts, foods, hotels)
+
+
+@lru_cache(maxsize=1)
+def transit_hubs():
+    """同一份数据用于出行设置、离线搜索和行程起终点定位。"""
+    path = _DB.parent / "shared" / "transitHubs.json"
+    return json.loads(path.read_text(encoding="utf-8"))

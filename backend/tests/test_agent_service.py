@@ -427,6 +427,21 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TravelConstraintError):
             await service.generate_guide_by_prompt("从不明酒店出发，武汉一天，去黄鹤楼")
 
+    async def test_hub_aliases_resolve_offline_without_stealing_scenic_names(self):
+        from app.agent_service.travel_tools import _hub_location, resolve_trip_endpoints
+        from app.services.pois import transit_hubs
+
+        with patch("app.agent_service.travel_tools.AmapClient", side_effect=AssertionError("online lookup")):
+            for hub in transit_hubs():
+                name = hub["name"]
+                alias = name.replace("地铁站", "站")
+                intent = TravelIntent(origin_name=alias, destination_name=name)
+                await resolve_trip_endpoints(intent)
+                self.assertEqual(intent.origin.lng, hub["location"]["lng"])
+                self.assertEqual(intent.destination.lat, hub["location"]["lat"])
+        self.assertIsNone(_hub_location("江汉路"))
+        self.assertIsNone(_hub_location("江汉路步行街"))
+
     async def test_form_origin_override_does_not_move_the_textual_return_station(self):
         client = SimpleNamespace(api_key="mock", get_route=AsyncMock(return_value=None),
             search_poi=AsyncMock(return_value=[{"name": "武汉站", "cityname": "武汉市",

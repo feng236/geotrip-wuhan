@@ -8,7 +8,7 @@
 | --- | --- |
 | 登录页与工作台 | [路由](frontend/src/router/index.js) · [登录页](frontend/src/views/LoginView.vue) · [工作台](frontend/src/views/WorkspaceView.vue) |
 | 规划、日程与地图 | [规划面板](frontend/src/components/ai/AiPlannerPanel.vue) · [日程面板](frontend/src/components/trip/TripSchedulePanel.vue) · [地图](frontend/src/components/map/MapStage.vue) |
-| 前端数据与地图 | [预设行程与图库](frontend/src/data/presets.js) · [交通枢纽](frontend/src/data/transitHubs.js) · [内置地图](frontend/src/map/vectorMap.js) · [周边查询](frontend/src/api/nearbyPlaces.js) |
+| 前端数据与地图 | [预设行程与图库](frontend/src/data/presets.js) · [交通枢纽](shared/transitHubs.json) · [内置地图](frontend/src/map/vectorMap.js) · [周边查询](frontend/src/api/nearbyPlaces.js) |
 | 前端状态与请求 | [行程状态](frontend/src/stores/tripStore.js) · [日程编辑与费用计算](frontend/src/domain/tripEdits.js) · [行程操作](frontend/src/stores/trip/) · [行程请求](frontend/src/api/trips.js) · [HTTP 客户端](frontend/src/api/http.js) |
 | 日程与地图交互 | [天气和室内备选](frontend/src/components/trip/useDayWeather.js) · [站间交通](frontend/src/components/trip/useLegOptions.js) · [周边地点](frontend/src/components/map/useNearbyPlaces.js) · [地图选点](frontend/src/components/map/useDayRoutePicker.js) |
 | 登录与导出 | [风景画廊](frontend/src/views/useScenicGallery.js) · [导出与预览](frontend/src/views/useTripExport.js) |
