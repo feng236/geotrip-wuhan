@@ -5,34 +5,39 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
-import sys
 import time
 import urllib.request
 from urllib.parse import urlsplit
 
-from dotenv import dotenv_values
-import psycopg2
-from sqlalchemy.engine import make_url
-from websockets.asyncio.client import connect
 
-root = Path(__file__).resolve().parents[2]
-output = root / ".venv" / "run" / f"v4-ui-{int(time.time())}-{os.getpid()}"
-output.mkdir(parents=True)
+root = Path(__file__).resolve().parents[3]
+output = root / ".venv" / "run" / f"ui-{int(time.time())}-{os.getpid()}"
 downloads = output / "downloads"
-downloads.mkdir()
 profile = output / "profile"
-edge_bin = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+edge_bin = os.environ.get("EDGE_BINARY", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 base = "http://127.0.0.1:5173"
-username = "v10_ui_" + secrets.token_hex(6)
+username = "test_ui_" + secrets.token_hex(6)
 password = secrets.token_urlsafe(20)
-browser = subprocess.Popen([edge_bin, "--headless=new", "--remote-debugging-port=0",
-                            "--remote-debugging-address=127.0.0.1", f"--user-data-dir={profile}",
-                            "--window-size=1440,960", "--no-first-run", "--no-default-browser-check",
-                            "--disable-background-networking", "--disable-extensions", "--disable-gpu", "about:blank"],
-                           stdout=subprocess.DEVNULL,
-                           stderr=(output / "edge.log").open("wb"), creationflags=subprocess.CREATE_NO_WINDOW)
 
-def wait_devtools():
+
+def run_browser(check):
+    downloads.mkdir(parents=True)
+    with (output / "edge.log").open("wb") as log:
+        browser = subprocess.Popen([edge_bin, "--headless=new", "--remote-debugging-port=0",
+                                    "--remote-debugging-address=127.0.0.1", f"--user-data-dir={profile}",
+                                    "--window-size=1440,960", "--no-first-run", "--no-default-browser-check",
+                                    "--disable-background-networking", "--disable-extensions", "--disable-gpu", "about:blank"],
+                                   stdout=subprocess.DEVNULL,
+                                   stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            asyncio.run(check(wait_devtools(browser)))
+        finally:
+            if browser.poll() is None:
+                browser.terminate()
+            browser.wait(timeout=10)
+
+
+def wait_devtools(browser):
     path = profile / "DevToolsActivePort"
     for _ in range(50):
         if path.is_file():

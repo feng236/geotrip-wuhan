@@ -4,9 +4,9 @@ import json
 import sys
 from pathlib import Path
 
-from v4_user_cases import cases
-from v4_diverse_intent_cases import diverse_cases
-from v4_fresh_intent_cases import fresh_cases
+from user_cases import cases
+from diverse_intent_cases import diverse_cases
+from fresh_intent_cases import fresh_cases
 from app.agent_service.intent_service import normalize_model_intent, parse_intent, TravelIntent
 from app.agent_service.llm_client import LlmClient
 from openai import AsyncOpenAI

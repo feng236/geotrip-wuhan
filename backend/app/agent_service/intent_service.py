@@ -338,7 +338,7 @@ def normalize_model_intent(value):
     return {key: item for key, item in value.items() if item is not None}
 
 
-_INTENT_PROMPT = Path(__file__).with_name("intent_prompt.txt").read_text(encoding="utf-8")
+_INTENT_PROMPT = (Path(__file__).parent / "prompts" / "intent_prompt.txt").read_text(encoding="utf-8")
 
 
 async def parse_intent(prompt, llm, transport_mode="transit", *,

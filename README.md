@@ -47,7 +47,7 @@ python db/03_seed_wuhan_pois.py
 
 新增点位时，先修改[点位清单](db/pois.json)，再同步数据库。[攻略模板](db/guide_templates.json)按地点编号引用点位。后端部分功能通过 [点位服务](backend/app/services/pois.py) 直接读取清单，仅修改数据库不会更新这些功能。
 
-点位复核资料保存在 [poi_review.json](db/poi_review.json)。在仓库根目录运行 `python backend/tests/audit_poi_facts.py` 可列出待核实的景点。工作台根据点位实时生成内置地图。如需单独导出，运行 `python backend/scripts/export_vector_map.py`，结果写入 `backend/exports/wuhan_vector_map.geojson`，不纳入版本控制。
+点位复核资料保存在 [poi_review.json](db/poi_review.json)。在仓库根目录运行 `python backend/tests/audits/audit_poi_facts.py` 可列出待核实的景点。工作台根据点位实时生成内置地图。如需单独导出，运行 `python backend/scripts/export_vector_map.py`，结果写入 `backend/exports/wuhan_vector_map.geojson`，不纳入版本控制。
 
 ### 3. 启动服务
 
@@ -71,4 +71,14 @@ npm --prefix frontend run dev
 | 后端自动化测试 | `python -m pytest -q backend/tests` |
 | 前端生产构建 | `npm --prefix frontend run build` |
 
-上述测试未包含浏览器操作和大批量规划审查。[浏览器脚本](frontend/tests/)以 `browser_` 开头。[后端测试目录](backend/tests/)另含按版本保留的用例生成和审查脚本。运行涉及外部服务的脚本前，先确认调用范围与额度。
+浏览器测试和批量审查需要单独运行。以下命令从仓库根目录执行。
+
+| 用途 | 命令 |
+| --- | --- |
+| 500 条用户输入 | `python backend/tests/audits/user_cases.py --output .venv/run/user-cases` |
+| 2000 条离线规划与预算用例 | `python backend/tests/audits/review_planning.py --node node --output .venv/run/review` |
+| 登录状态与会话过期 | `python frontend/tests/browser/session.py` |
+| 每日餐饮和住宿 | `python frontend/tests/browser/meals_lodging.py` |
+| 地图选点与路线 | `python frontend/tests/browser/map_selection.py` |
+
+浏览器测试依赖本地前后端、Edge 和 Python 的 `websockets` 包。可通过 `EDGE_BINARY` 指定浏览器路径。地图测试可能请求高德服务。[意图审查](backend/tests/audits/live_intent.py)和[浏览器测试目录](frontend/tests/browser/)中的在线用例可能消耗服务额度。

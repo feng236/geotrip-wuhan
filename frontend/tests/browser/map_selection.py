@@ -1,7 +1,7 @@
-import asyncio
-from browser_v4_support import Tab,base,browser,wait_devtools,connect
-async def run():
- async with connect(wait_devtools(),max_size=24000000) as ws:
+from websockets.asyncio.client import connect
+from support import Tab, base, run_browser
+async def run(url):
+ async with connect(url,max_size=24000000) as ws:
   tab=Tab(ws)
   await tab.cmd('Runtime.enable')
   await tab.cmd('Page.navigate',url=base+'/login')
@@ -36,5 +36,7 @@ async def run():
   data=await tab.js("""({ids:s.currentTrip.days[0].nodes.map(n=>n.poiId),source:s.currentTrip.days[0].nodes[0].nextRoute.source,stable:JSON.stringify(s.currentTrip.days.slice(1))===window.other})""")
   print(data,'errors',tab.errors)
   assert set(data['ids'])=={'B0FFK4IHIB','B0FFIPHLDP'} and data['stable'] and not tab.errors
-try: asyncio.run(run())
-finally: browser.terminate()
+
+
+if __name__ == "__main__":
+    run_browser(run)

@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.services.pois import load_seed_pois
 

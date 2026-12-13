@@ -1,12 +1,10 @@
-import asyncio
-
 from websockets.asyncio.client import connect
 
-from browser_v4_support import Tab, base, browser, output, wait_devtools
+from support import Tab, base, run_browser, output
 
 
-async def check():
-    async with connect(wait_devtools(), max_size=24_000_000) as socket:
+async def check(url):
+    async with connect(url, max_size=24_000_000) as socket:
         tab = Tab(socket)
         await tab.cmd("Page.enable")
         await tab.viewport(1440, 900)
@@ -34,7 +32,5 @@ async def check():
         print(options, ride, output, flush=True)
 
 
-try:
-    asyncio.run(check())
-finally:
-    browser.terminate()
+if __name__ == "__main__":
+    run_browser(check)

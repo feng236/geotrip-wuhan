@@ -1,7 +1,6 @@
 import { WUHAN_BOUNDS, inWuhanBounds } from './wuhanScenicCards.js'
 
 export const NON_TICKET_NODE_TYPES = ['FOOD', 'BREAKFAST', 'HOTEL', 'ORIGIN', 'TRANSIT', 'CUSTOM', 'DESTINATION']
-export const WAYPOINT_NODE_TYPES = ['ORIGIN', 'TRANSIT', 'CUSTOM', 'DESTINATION']
 
 export const NODE_TYPE_META = {
   DESTINATION: {

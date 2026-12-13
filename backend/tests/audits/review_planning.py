@@ -1,7 +1,6 @@
 import argparse
 import asyncio
 from collections import Counter
-from datetime import date
 from itertools import product
 import json
 from pathlib import Path
@@ -10,7 +9,7 @@ import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / "backend"), str(ROOT)]
 
 from app.agent_service import planner_service as planner
@@ -183,7 +182,7 @@ def main():
     assert counts == QUOTAS and len({row["input"] for row in rows}) == 2000, counts
     budget_payload = {row["id"]: row["fixture"] for row in rows if row["group"] == "budget"}
     node_results = json.loads(subprocess.check_output(
-        [args.node, str(ROOT/"frontend/tests/reviewBudget2000.mjs")],
+        [args.node, str(ROOT/"frontend/tests/reviewBudget.mjs")],
         input=json.dumps(budget_payload).encode("utf-8")))
     catalog = [p for p in load_seed_pois() if p["category"] == "SCENIC"]
     async def run():

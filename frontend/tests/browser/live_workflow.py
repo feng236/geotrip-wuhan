@@ -2,10 +2,10 @@ import asyncio
 import json
 from collections import Counter
 
-from browser_v4_support import Tab, base, browser, downloads, output, username, password, wait_devtools
+from support import Tab, base, run_browser, downloads, output, username, password, root
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
-from browser_v4_support import root, psycopg2
+import psycopg2
 from openpyxl import load_workbook
 from websockets.asyncio.client import connect
 
@@ -53,9 +53,9 @@ def log(name, details):
     print(name, quote(details), flush=True)
 
 
-async def main():
+async def main(url):
     print(output, flush=True)
-    async with connect(wait_devtools(), max_size=24_000_000) as socket:
+    async with connect(url, max_size=24_000_000) as socket:
         tab = Tab(socket)
         for domain in ['Page', 'Runtime', 'Network']:
             await tab.cmd(domain + '.enable')
@@ -264,11 +264,11 @@ def cleanup():
             cur.execute('DELETE FROM users WHERE username = %s', (username,))
 
 
-try:
-    asyncio.run(main())
-finally:
-    browser.terminate()
+if __name__ == "__main__":
     try:
-        cleanup()
-    except Exception as err:
-        print('Temporary account cleanup:', type(err).__name__, flush=True)
+        run_browser(main)
+    finally:
+        try:
+            cleanup()
+        except Exception as err:
+            print('Temporary account cleanup:', type(err).__name__, flush=True)

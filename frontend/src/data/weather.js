@@ -33,13 +33,6 @@ export function resolveDayIso(startDate, dayIndex = 1) {
   return toIsoDate(target)
 }
 
-export function isPastIso(iso) {
-  const date = parseIsoDate(iso)
-  if (!date) return false
-  const today = new Date()
-  return date.getTime() < new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
-}
-
 const WEEK_NAMES = {
   '1': '周一',
   '2': '周二',
@@ -88,8 +81,4 @@ export async function fetchDayWeather(isoDate, { force = false } = {}) {
     cache.set(key, { at: Date.now(), data })
   }
   return data
-}
-
-export function clearWeatherCache() {
-  cache.clear()
 }

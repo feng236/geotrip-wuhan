@@ -1,10 +1,10 @@
-import asyncio
+from websockets.asyncio.client import connect
 
-from browser_v4_support import Tab, base, browser, connect, wait_devtools
+from support import Tab, base, run_browser
 
 
-async def check():
-    async with connect(wait_devtools(), max_size=24_000_000) as socket:
+async def check(url):
+    async with connect(url, max_size=24_000_000) as socket:
         tab = Tab(socket)
         await tab.cmd("Runtime.enable")
         await tab.cmd("Page.navigate", url=base + "/login")
@@ -61,7 +61,4 @@ async def check():
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(check())
-    finally:
-        browser.terminate()
+    run_browser(check)

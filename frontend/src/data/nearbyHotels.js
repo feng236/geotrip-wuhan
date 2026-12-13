@@ -70,10 +70,6 @@ export function buildAmapNearbySearchUri(lng, lat, category = 'hotel', name = ''
   return `https://uri.amap.com/search?${query}`
 }
 
-export function buildAmapHotelSearchUri(lng, lat, name = '') {
-  return buildAmapNearbySearchUri(lng, lat, 'hotel', name)
-}
-
 export function buildAmapKeywordSearchUri(keyword = '') {
   const query = new URLSearchParams({
     keyword: String(keyword || '武汉').trim() || '武汉',
@@ -424,15 +420,6 @@ export async function searchNearbyPlacesByAmap({
     return okRes
   } catch (error) {
     return { status: 'error', items: [], message: mapPlaceSearchError(error, meta.label) }
-  }
-}
-
-export async function searchNearbyHotelsByAmap(options = {}) {
-  const res = await searchNearbyPlacesByAmap({ ...options, category: 'hotel' })
-  return {
-    status: res.status,
-    hotels: res.items || [],
-    message: res.message || '',
   }
 }
 
