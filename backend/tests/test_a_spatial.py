@@ -1,9 +1,3 @@
-"""成员 A（数据集成 · 空间算法 · 高德接口）专属单元测试.
-
-独立成文件，避免与其他成员共用 test_core_standalone.py 产生合并冲突。
-运行：python -m unittest discover -s backend/tests -v
-"""
-
 import sys
 import unittest
 from pathlib import Path
@@ -14,12 +8,12 @@ for p in (str(ROOT_DIR), str(BACKEND_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from db.seed_helper import load_seed_pois, load_seed_templates  # noqa: E402
-from app.schemas.spatial import PoiNodeInput  # noqa: E402
-from app.spatial_engine.amap_client import AmapClient, parse_route_response  # noqa: E402
-from app.spatial_engine.scheduler import plan_multi_day_trip  # noqa: E402
-from app.spatial_engine.scheduler import _build_distance_matrix, _node_cost, _ticket_price  # noqa: E402
-from app.spatial_engine.scheduler import (  # noqa: E402
+from db.seed_helper import load_seed_pois, load_seed_templates
+from app.schemas.spatial import PoiNodeInput
+from app.spatial_engine.amap_client import AmapClient, parse_route_response
+from app.spatial_engine.scheduler import plan_multi_day_trip
+from app.spatial_engine.scheduler import _build_distance_matrix, _node_cost, _ticket_price
+from app.spatial_engine.scheduler import (
     _cluster_path_cost,
     _refine_clusters,
     _size_bounds,
@@ -101,7 +95,6 @@ class TestRouteablePoi(unittest.TestCase):
 
 class TestDistanceMatrix(unittest.TestCase):
     def test_matrix_ignores_river_bank(self):
-        """跨江惩罚已移除：距离矩阵只按测地线 × road_factor 计算，与江岸无关."""
         pois = [
             {"lng": 114.302556, "lat": 30.544639, "riverBank": "SOUTH_EAST"},
             {"lng": 114.30711, "lat": 30.58821, "riverBank": "NORTH_WEST"},
@@ -122,10 +115,8 @@ class TestDistanceMatrix(unittest.TestCase):
         result = plan_multi_day_trip(pois, days=2, max_budget=5000, max_daily_visit_min=600)
         places = {n["name"] for day in result["days"] for n in day if n.get("nodeType", n.get("category")) == "SCENIC"}
         self.assertEqual(places, set(names))
-        # 跨江不再作为优化目标，但仍作为统计指标输出
         self.assertIn("optimizedCrossRiverCount", result["optimizationMetrics"])
 class TestClusterRefine(unittest.TestCase):
-    """均衡 + 精修：人数落进区间，且里程不会被「按人数凑」的分法拖长."""
 
     def _two_far_blocks(self):
         near = [(114.300, 30.550), (114.305, 30.553), (114.298, 30.547)]
@@ -161,15 +152,14 @@ class TestClusterRefine(unittest.TestCase):
         self.assertEqual(sorted(i for c in refined for i in c), list(range(6)))
 
     def test_refine_respects_size_bounds_on_move(self):
-        """人数已在区间内且无法搬迁时，只能靠交换改善，人数必须保持不变."""
         pois = self._two_far_blocks()
         matrix = _build_distance_matrix(pois)
         refined = _refine_clusters([[0, 1, 3], [2, 4, 5]], matrix, min_size=3, max_size=3)
         self.assertEqual(sorted(len(c) for c in refined), [3, 3])
 
 
-from app.spatial_engine.vector_map import build_wuhan_vector_geojson  # noqa: E402
-from app.spatial_engine.wuhan_geo import (  # noqa: E402
+from app.spatial_engine.vector_map import build_wuhan_vector_geojson
+from app.spatial_engine.wuhan_geo import (
     build_zone_summary,
     count_cross_river,
     infer_wuhan_zone_fallback,
@@ -177,7 +167,6 @@ from app.spatial_engine.wuhan_geo import (  # noqa: E402
 
 
 class TestSeedDataset(unittest.TestCase):
-    """数据集成：50 条空间节点的完整性与四要素校验."""
 
     def test_poi_dataset_size_and_categories(self) -> None:
         pois = load_seed_pois()
@@ -188,7 +177,6 @@ class TestSeedDataset(unittest.TestCase):
         self.assertEqual(len({p["name"] for p in pois}), len(pois))
 
     def test_every_poi_has_four_spatial_attributes(self) -> None:
-        """每个节点必须具备：地理位置 / 门票费 / 游览时长 / 攻略建议文字."""
         for p in load_seed_pois():
             self.assertTrue(p["guide_text"].strip(), f"{p['name']} 缺攻略建议文字")
             self.assertGreaterEqual(p["ticket_price"], 0)
@@ -207,7 +195,6 @@ class TestSeedDataset(unittest.TestCase):
 
 
 class TestSpatialEngine(unittest.TestCase):
-    """空间算法：片区判定、跨江计数与多目标规划."""
 
     def test_zone_inference_by_coordinates(self) -> None:
         self.assertEqual(infer_wuhan_zone_fallback(114.302556, 30.544639)[0], "WUCHANG")
@@ -233,7 +220,6 @@ class TestSpatialEngine(unittest.TestCase):
         self.assertLess(metrics["optimizedDistanceKm"], metrics["naiveDistanceKm"])
 
     def test_weights_change_selection(self) -> None:
-        """四维权重必须真正影响打分排序."""
         pois = load_seed_pois()
         candidates = [p for p in pois if p["category"] == "SCENIC"][:10]
         distance_first = plan_multi_day_trip(
@@ -251,7 +237,6 @@ class TestSpatialEngine(unittest.TestCase):
 
 
 class TestConstraints(unittest.TestCase):
-    """约束求解：单日时长上限、总预算上限、餐饮住宿挂载."""
 
     def _scenic_count(self, day: list) -> int:
         return sum(
@@ -301,7 +286,6 @@ class TestConstraints(unittest.TestCase):
         hotels = [n for n in flat if (n.get("category") or "") == "HOTEL"]
         self.assertEqual(len(breakfasts), len(res["days"]), "每天应挂 1 个过早")
         self.assertGreaterEqual(len(foods), len(res["days"]), "每天应挂 1 顿正餐")
-        # 住宿按夜计：nights = days - 1
         self.assertEqual(len(hotels), len(res["days"]) - 1)
 
     def test_mount_meals_can_be_disabled(self) -> None:
@@ -322,7 +306,6 @@ class TestVectorMap(unittest.TestCase):
 
 
 class TestApiContract(unittest.TestCase):
-    """接口契约与高德响应解析（离线，不发起真实请求）."""
 
     def test_poi_input_accepts_both_naming_styles(self) -> None:
         snake = PoiNodeInput(
@@ -369,7 +352,7 @@ class TestApiContract(unittest.TestCase):
         self.assertIsNotNone(parsed)
         self.assertEqual(parsed["distanceMeters"], 1200)
         self.assertEqual(parsed["durationMin"], 15)
-        self.assertEqual(parsed["pointCount"], 3)  # 相邻重复点已去重
+        self.assertEqual(parsed["pointCount"], 3)
         self.assertEqual(parsed["polyline"].count(";"), 2)
         self.assertEqual(parsed["source"], "amap")
 
@@ -434,7 +417,7 @@ class TestApiContract(unittest.TestCase):
         }
         parsed = parse_route_response(fake, "transit")
         self.assertIsNotNone(parsed)
-        self.assertEqual(parsed["durationMin"], 25)  # 取 1500s 最快方案
+        self.assertEqual(parsed["durationMin"], 25)
         self.assertEqual(parsed["transit"]["lineSummary"], "14路")
         self.assertEqual(parsed["transit"]["alternativeCount"], 2)
         self.assertGreater(parsed["pointCount"], 2)
@@ -445,7 +428,6 @@ class TestApiContract(unittest.TestCase):
 
 
 class TestSaveContract(unittest.TestCase):
-    """/plan-route 的响应必须能直接喂给 D 的 SaveTripRequest（一键保存行程）."""
 
     def test_order_scenic_stops_keeps_exact_selection_and_rejects_unverified_points(self):
         from fastapi.testclient import TestClient
@@ -475,7 +457,6 @@ class TestSaveContract(unittest.TestCase):
             json={"daysCount": 2, "maxBudget": 1500, "pois": pois},
         ).json()["data"]
 
-        # 落库别名与主字段一致
         self.assertEqual(data["estimatedCost"], data["budgetSummary"]["estimatedTotalCost"])
         self.assertEqual(data["totalBudget"], data["budgetSummary"]["totalBudget"])
         self.assertEqual(data["daysCount"], len(data["days"]))
@@ -483,7 +464,6 @@ class TestSaveContract(unittest.TestCase):
         self.assertEqual(data["saved_map_svg"], data["vectorMapSvg"])
         self.assertIn("naiveDistanceKm", data["metrics"])
 
-        # 扁平节点：带 dayIndex 与顶层经纬度，可直接写 trip_nodes
         self.assertTrue(data["nodes"])
         for node in data["nodes"]:
             self.assertIn("dayIndex", node)
@@ -491,7 +471,6 @@ class TestSaveContract(unittest.TestCase):
             self.assertIsNotNone(node.get("lat"))
             self.assertIsInstance(node.get("nextRoute"), dict)
 
-        # 直接交给 D 的保存契约校验
         model = SaveTripRequest(
             title="契约校验行程",
             daysCount=data["daysCount"],

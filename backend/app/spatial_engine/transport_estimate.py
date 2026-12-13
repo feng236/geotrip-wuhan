@@ -1,5 +1,3 @@
-"""交通费用规划口径。金额为行程估算，不是运营方报价。"""
-
 from math import ceil, isfinite
 
 

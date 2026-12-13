@@ -1,5 +1,3 @@
-"""B模块地点核验适配器；复用A的客户端，不改动空间引擎。"""
-
 import asyncio
 import math
 import re
@@ -33,7 +31,6 @@ def _external_match(name, candidates):
                 (candidate.startswith(query) and len(candidate) - len(query) <= 6) or
                 (candidate.endswith(query) and len(candidate) - len(query) <= 3)):
             continue
-        # 一条街不能因为店名的地址后缀命中就变成一家餐馆。
         if name.endswith(("街", "路")) and str(poi.get("typecode", "")).startswith(("05", "10")):
             continue
         if poi.get("cityname") and "武汉" not in poi["cityname"]:
@@ -51,7 +48,6 @@ def _external_match(name, candidates):
     best = matches[0]
     if any(score == best[0] and abs(best[2] - lng) + abs(best[3] - lat) > 0.005
            for score, _, lng, lat in matches[1:]):
-        # 地图接口可能先返回同一馆的相邻重复点，再返回另一处同名地点。
         return None
     _, poi, lng, lat = best
     return {"name": poi["name"], "amap_poi_id": poi.get("id", ""), "lng": lng, "lat": lat,
@@ -65,7 +61,6 @@ async def resolve_places(mentions):
     client = AmapClient()
     resolved, unresolved, transit = [], [], []
     seen = set()
-    # 限制一次请求的外部核验总耗时，不逐地点叠加8秒。
     cache = {}
     unknown = list(dict.fromkeys(m.name for m in mentions if m.role != "transit" and not _seed_match(m.name, seeds)))
 
@@ -117,7 +112,6 @@ async def resolve_places(mentions):
 
 
 async def resolve_trip_endpoints(intent):
-    """原文地点走已有 POI 核验，起终点相同时只查询一次。"""
     cache = {}
     async def locate(name):
         if name not in cache:
@@ -172,7 +166,6 @@ def append_trip_destination(raw_days, intent):
 
 
 async def prepare_route_details(raw_days, intent, warnings):
-    """复用 A 的限流/缓存/公交解析，保留部分成功路段，剩余由组装层估算。"""
     days = [[dict(node) for node in day] for day in raw_days]
     client = AmapClient()
     if not client.api_key:

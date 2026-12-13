@@ -45,7 +45,6 @@ let pointer = null
 let pinchDistance = 0
 let suppressClick = false
 
-// Keep the original SVG and its event targets intact while panning or zooming.
 const renderedSvg = computed(() => props.svg)
 function syncViewBox() {
   surface.value?.querySelector('svg')?.setAttribute('viewBox', vectorViewBox(view.value).join(' '))

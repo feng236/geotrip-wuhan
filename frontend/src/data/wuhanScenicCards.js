@@ -1,8 +1,3 @@
-/**
- * 武汉八大地标真实美景卡片 + 预置 3 日行程与离线矢量成图工具
- * 图片源自 Wikimedia Commons 开放共享摄影作品（带像素梯度兜底底图）
- */
-
 export const WUHAN_SCENIC_CARDS = [
   {
     id: 'yellow-crane',
@@ -531,7 +526,7 @@ const ZONES = [
 ]
 const YANGTZE = [[114.168, 30.449], [114.236, 30.498], [114.282, 30.543], [114.293, 30.563], [114.316, 30.586], [114.365, 30.632], [114.407, 30.680]]
 const HAN = [[114.184, 30.585], [114.236, 30.571], [114.267, 30.566], [114.293, 30.563]]
-// Artwork for an itinerary overview. This is generalized, not a survey shoreline.
+
 const EAST_LAKE = [[114.372, 30.554], [114.382, 30.553], [114.387, 30.559],
   [114.399, 30.555], [114.405, 30.548], [114.414, 30.545], [114.418, 30.550],
   [114.411, 30.555], [114.415, 30.563], [114.425, 30.557], [114.435, 30.560],
@@ -700,9 +695,6 @@ const SVG_TYPE_STYLE = {
   HOTEL: { fill: '#7C5CFC', prefix: '住·' },
 }
 
-/**
- * 武汉行程离线示意图。路线来自行程，水系与片区是简化图形，不提供路网导航。
- */
 export function buildWuhanMapSvg(trip, { focusDayIndex = null, selectedKey = '', pendingPick = null, showMapKey = true } = {}) {
   const w = VECTOR_MAP_WIDTH
   const h = VECTOR_MAP_HEIGHT

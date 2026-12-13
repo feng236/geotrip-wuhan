@@ -1,12 +1,12 @@
 <template>
   <div class="login-page dot-grid">
-    <!-- 左上角 Ren 标志性橙色 navigate 胶囊 -->
+
     <div class="login-nav-anchor">
       <NavigatePill label="菜单" :items="navItems" @select="onNavSelect" />
     </div>
 
     <div class="login-split">
-      <!-- ==================== 左侧：波浪点阵字 + 账密登录盒 ==================== -->
+
       <section class="login-left">
         <div class="brand-wrap">
           <DottedBrandCanvas top-text="GEOTRIP" bottom-text="WUHAN" />
@@ -64,7 +64,6 @@
         </div>
       </section>
 
-      <!-- ==================== 右侧：8 张武汉美景 3D 堆叠卡片墙 ==================== -->
       <section
         ref="rightStageRef"
         class="login-right"
@@ -117,7 +116,6 @@
 
         <div ref="floorShadowRef" class="floor-shadow"></div>
 
-        <!-- 右侧竖排 SCROLL 与 8 个指示圆点 -->
         <div ref="pagerRef" class="pager">
           <div class="pager-scroll-col">
             <span>↑</span>
@@ -139,7 +137,6 @@
       </section>
     </div>
 
-    <!-- 全屏武汉风景鉴赏 Popup -->
     <div v-if="popupCard" class="popup-root" role="dialog" aria-modal="true">
       <div class="popup-backdrop" @click="popupCard = null"></div>
       <div class="popup-panel">
@@ -161,7 +158,6 @@
       </div>
     </div>
 
-    <!-- 登录过场 Pixel Loader -->
     <PixelLoader :visible="showLoader" text="ENTERING WUHAN" />
   </div>
 </template>
@@ -180,7 +176,6 @@ import DottedBrandCanvas from '../components/common/DottedBrandCanvas.vue'
 const router = useRouter()
 const authStore = useAuthStore()
 
-// ======================== 左侧登录状态 ========================
 const authMode = ref('login')
 const submitting = ref(false)
 const showLoader = ref(false)
@@ -261,7 +256,6 @@ function enterAsGuest() {
   proceedToWorkspace()
 }
 
-// ======================== 右侧 3D 武汉美景卡片栈 ========================
 const scenicCards = WUHAN_SCENIC_CARDS
 const N = scenicCards.length
 const brokenImgs = reactive({})
@@ -599,7 +593,6 @@ onBeforeUnmount(() => {
   gap: clamp(58px, 8vw, 118px);
 }
 
-/* 左侧品牌点阵 + 登录表单 */
 .login-left {
   min-width: 0;
   display: flex;
@@ -686,7 +679,6 @@ onBeforeUnmount(() => {
   text-decoration: underline;
 }
 
-/* 右侧 3D 武汉美景堆叠栈 */
 .login-right {
   width: 100%;
   height: clamp(540px, 69vh, 680px);
@@ -899,7 +891,6 @@ onBeforeUnmount(() => {
   transform: scale(1.45);
 }
 
-/* 全屏大图 Popup */
 .popup-root {
   position: fixed;
   inset: 0;

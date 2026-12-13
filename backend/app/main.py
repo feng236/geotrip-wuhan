@@ -1,5 +1,3 @@
-"""「智迹·武汉（GeoTrip-Wuhan）」FastAPI 入口（成员 D 负责）."""
-
 import time
 import uuid
 from fastapi import FastAPI, Request
@@ -50,7 +48,6 @@ app.include_router(trips.router)
 
 @app.get("/api/health", tags=["系统健康检查"])
 async def health_check() -> dict:
-    """检查服务存活与 PostGIS 连接状态."""
     postgis_version = "disconnected"
     try:
         async with AsyncSessionLocal() as session:

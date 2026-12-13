@@ -1,5 +1,3 @@
-"""时段感知顺路餐饮挂载与地理重心酒店推荐器（成员 A 负责）."""
-
 from typing import Any, Dict, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,12 +18,11 @@ async def mount_meals_for_day(
     day_nodes: List[Dict[str, Any]],
     include_breakfast: bool = True,
 ) -> List[Dict[str, Any]]:
-    """围绕单日景点时间线，在 08:00 挂载武汉过早、在 12:00/18:00 挂载 1km 缓冲顺路餐饮."""
     if not day_nodes:
         return []
 
     timeline: List[Dict[str, Any]] = []
-    current_min = 9 * 60  # 09:00 开始游览
+    current_min = 9 * 60
 
     if include_breakfast and db is not None:
         first = day_nodes[0]
@@ -59,7 +56,7 @@ async def mount_meals_for_day(
         item["startTime"] = _format_time(current_min)
         duration = int(item.get("durationMin") or 90)
         timeline.append(item)
-        current_min += duration + 25  # 预留约 25 分钟市内通勤
+        current_min += duration + 25
 
         if not lunch_mounted and current_min >= 11 * 60 + 30 and db is not None:
             lunches = await find_nearby_food_postgis(
@@ -86,7 +83,6 @@ async def mount_meals_for_day(
                 current_min += 75
             lunch_mounted = True
 
-    # 统一补全高德 URI 与 OTA 订票深链
     for order, node in enumerate(timeline, start=1):
         node["sortOrder"] = order
         node["navUri"] = build_amap_marker_uri(float(node["lng"]), float(node["lat"]), node["name"])
@@ -98,7 +94,6 @@ async def mount_meals_for_day(
 async def recommend_trip_hotel(
     db: AsyncSession, trip_id: int, max_hotel_price: float = 500.0
 ) -> Optional[Dict[str, Any]]:
-    """基于 PostGIS 景点地理重心推荐距地铁 <= 600m 的住宿酒店."""
     hotels = await find_centroid_hotels_postgis(db, trip_id, max_hotel_price=max_hotel_price, limit=1)
     if not hotels:
         return None

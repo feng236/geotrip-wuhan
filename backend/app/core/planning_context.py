@@ -1,5 +1,3 @@
-"""B 生成与 D 存档共用的规划上下文，随现有 metrics JSON 保存。"""
-
 from datetime import date
 from typing import Any, Literal
 
@@ -47,7 +45,6 @@ def read_context(metrics: dict[str, Any]) -> PlanningContext | None:
     try:
         return PlanningContext.model_validate(metrics.get("_planningContext"))
     except ValidationError:
-        # 兼容旧档及不合法的客户端元数据，不影响原有行程读取。
         return None
 
 

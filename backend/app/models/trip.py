@@ -1,5 +1,3 @@
-"""行程主表与行程节点表 ORM 定义（成员 D 负责）."""
-
 from datetime import datetime
 from typing import Any, Dict, List
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, Numeric, String, Text, func
@@ -10,7 +8,6 @@ from app.database import Base
 
 
 class Trip(Base):
-    """行程主表 (`trips`)."""
 
     __tablename__ = "trips"
 
@@ -37,7 +34,6 @@ class Trip(Base):
 
 
 class TripNode(Base):
-    """行程节点表 (`trip_nodes`)."""
 
     __tablename__ = "trip_nodes"
 

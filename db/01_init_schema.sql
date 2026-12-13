@@ -1,10 +1,5 @@
--- =====================================================================
--- 「智迹·武汉（GeoTrip-Wuhan）」PostgreSQL 16 + PostGIS 3.4 建表脚本（6 张表）
--- =====================================================================
-
 CREATE EXTENSION IF NOT EXISTS postgis;
 
--- 1. 用户表
 CREATE TABLE IF NOT EXISTS users (
     id              BIGSERIAL PRIMARY KEY,
     username        VARCHAR(64)  NOT NULL UNIQUE,
@@ -13,7 +8,6 @@ CREATE TABLE IF NOT EXISTS users (
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- 2. 武汉三镇与功能片区边界表（支撑内置矢量底图与防跨江判定）
 CREATE TABLE IF NOT EXISTS wuhan_zones (
     id              SERIAL PRIMARY KEY,
     zone_code       VARCHAR(32)  NOT NULL UNIQUE,
@@ -23,7 +17,6 @@ CREATE TABLE IF NOT EXISTS wuhan_zones (
 );
 CREATE INDEX IF NOT EXISTS idx_wuhan_zones_geom ON wuhan_zones USING GIST (geom);
 
--- 3. 武汉景点/餐饮/酒店空间节点表（地理位置 + 门票费 + 游览时长 + 攻略建议文字）
 CREATE TABLE IF NOT EXISTS wuhan_pois (
     id                  BIGSERIAL PRIMARY KEY,
     amap_poi_id         VARCHAR(64)   UNIQUE,
@@ -50,7 +43,6 @@ CREATE INDEX IF NOT EXISTS idx_wuhan_pois_category ON wuhan_pois (category);
 CREATE INDEX IF NOT EXISTS idx_wuhan_pois_zone     ON wuhan_pois (zone_code);
 CREATE INDEX IF NOT EXISTS idx_wuhan_pois_tags     ON wuhan_pois USING GIN (tags);
 
--- 4. 武汉攻略模板表
 CREATE TABLE IF NOT EXISTS guide_templates (
     id              SERIAL PRIMARY KEY,
     title           VARCHAR(128) NOT NULL UNIQUE,
@@ -61,7 +53,6 @@ CREATE TABLE IF NOT EXISTS guide_templates (
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- 5. 行程主表（含攻略全文与保存的内置矢量成图 SVG）
 CREATE TABLE IF NOT EXISTS trips (
     id               BIGSERIAL PRIMARY KEY,
     user_id          BIGINT        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -78,7 +69,6 @@ CREATE TABLE IF NOT EXISTS trips (
 );
 CREATE INDEX IF NOT EXISTS idx_trips_user_id ON trips (user_id);
 
--- 6. 行程节点表
 CREATE TABLE IF NOT EXISTS trip_nodes (
     id                  BIGSERIAL PRIMARY KEY,
     trip_id             BIGINT        NOT NULL REFERENCES trips(id) ON DELETE CASCADE,

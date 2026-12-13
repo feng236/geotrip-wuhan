@@ -1,5 +1,3 @@
-"""内置矢量地图、多目标路径规划与高德行动路线路由（成员 A 负责）."""
-
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -10,19 +8,19 @@ _ROOT = Path(__file__).resolve().parents[3]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from db.coord_transform import haversine_km  # noqa: E402
-from db.seed_helper import load_seed_pois, load_seed_templates  # noqa: E402
-from db.poi_review import with_route_access  # noqa: E402
-from app.agent_service.planner_service import _assemble_formatted_days  # noqa: E402
-from app.core.deeplink import build_amap_marker_uri  # noqa: E402
-from app.database import get_db  # noqa: E402
-from app.schemas.common import ApiResponse  # noqa: E402
-from app.schemas.spatial import AmapRouteRequest, PlanRouteRequest, ScenicLoopRequest  # noqa: E402
-from app.spatial_engine.amap_client import AmapClient  # noqa: E402
-from app.spatial_engine.scheduler import order_fixed_stops, plan_multi_day_trip  # noqa: E402
-from app.spatial_engine.transport_estimate import estimate_transport_cost  # noqa: E402
-from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg  # noqa: E402
-from app.spatial_engine.wuhan_geo import build_zone_summary, count_cross_river  # noqa: E402
+from db.coord_transform import haversine_km
+from db.seed_helper import load_seed_pois, load_seed_templates
+from db.poi_review import with_route_access
+from app.agent_service.planner_service import _assemble_formatted_days
+from app.core.deeplink import build_amap_marker_uri
+from app.database import get_db
+from app.schemas.common import ApiResponse
+from app.schemas.spatial import AmapRouteRequest, PlanRouteRequest, ScenicLoopRequest
+from app.spatial_engine.amap_client import AmapClient
+from app.spatial_engine.scheduler import order_fixed_stops, plan_multi_day_trip
+from app.spatial_engine.transport_estimate import estimate_transport_cost
+from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg
+from app.spatial_engine.wuhan_geo import build_zone_summary, count_cross_river
 from app.spatial_engine.zone_service import (
     detect_zone_postgis,
     find_indoor_replacement_postgis,
@@ -32,13 +30,12 @@ from app.spatial_engine.zone_service import (
 
 router = APIRouter(prefix="/api/spatial", tags=["数据集成·内置规划·高德路线"])
 
-# 周边检索类目 → 本地种子库分类（用于高德不可用时的回落）
 NEARBY_KIND_CATEGORIES: Dict[str, List[str]] = {
     "food": ["FOOD", "BREAKFAST"],
     "hotel": ["HOTEL"],
     "scenic": ["SCENIC"],
-    "transit": [],  # 种子库不含交通站点，只能走高德
-    "parking": [],  # 种子库不含停车场
+    "transit": [],
+    "parking": [],
 }
 
 _NEARBY_NODE_TYPES = {"food": "FOOD", "hotel": "HOTEL", "transit": "TRANSIT", "parking": "PARKING", "scenic": "SCENIC"}
@@ -59,7 +56,6 @@ async def order_scenic_stops(payload: ScenicLoopRequest, request: Request) -> Ap
 
 
 def _to_nearby_item(row: Dict[str, Any], kind: str) -> Dict[str, Any]:
-    """把 PostGIS 种子查询行转换成与高德结果一致的扁平结构（前端无需分支处理）."""
     lng = float(row.get("lng") or 0.0)
     lat = float(row.get("lat") or 0.0)
     return {
@@ -80,7 +76,6 @@ def _to_nearby_item(row: Dict[str, Any], kind: str) -> Dict[str, Any]:
     }
 
 
-
 def _use_catalog_entrances(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     catalog = {p["amap_poi_id"]: p["poiFacts"] for p in load_seed_pois()}
     return [with_route_access(node, catalog[node["poiId"]]) if node.get("poiId") in catalog else node
@@ -88,7 +83,6 @@ def _use_catalog_entrances(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def _apply_zone_summary(assembled: Dict[str, Any]) -> None:
-    """把分天结果里的片区摘要改写为中文片区名 + 当日跨江次数（收口在 A 侧，不改 B 的组装模块）."""
     summary_lines: List[str] = []
     for day in assembled.get("days", []):
         nodes = day.get("nodes", [])
@@ -101,7 +95,6 @@ def _apply_zone_summary(assembled: Dict[str, Any]) -> None:
 
 @router.get("/vector-map", response_model=ApiResponse[Dict[str, Any]])
 async def get_vector_map(request: Request) -> ApiResponse[Dict[str, Any]]:
-    """获取武汉内置矢量地图 GeoJSON、景点空间节点与攻略模板."""
     pois = load_seed_pois()
     templates = load_seed_templates()
     geojson = build_wuhan_vector_geojson(pois)
@@ -116,12 +109,6 @@ async def get_vector_map(request: Request) -> ApiResponse[Dict[str, Any]]:
 
 
 def _with_save_aliases(data: Dict[str, Any]) -> Dict[str, Any]:
-    """补齐与 trips / trip_nodes 落库契约同名的别名字段，供 D 的保存接口直接取用.
-
-    - 驼峰别名对齐 schemas.trip.SaveTripRequest：estimatedCost / totalBudget / metrics /
-      savedMapSvg / daysCount / planMode / nodes
-    - 下划线别名对齐建表字段：estimated_cost / total_budget / metrics_json / saved_map_svg
-    """
     days = data.get("days", [])
     budget = data.get("budgetSummary") or {}
     metrics = data.get("optimizationMetrics", {})
@@ -137,10 +124,8 @@ def _with_save_aliases(data: Dict[str, Any]) -> Dict[str, Any]:
         for node in day.get("nodes", []):
             item = dict(node)
             loc = item.get("location") or {}
-            # SaveNodeInput 要求顶层 lng/lat，这里从 location 里摊平
             item["lng"] = item.get("lng", loc.get("lng"))
             item["lat"] = item.get("lat", loc.get("lat"))
-            # 末站 nextRoute 为 None，落库 schema 要求 dict，统一成空对象
             item["nextRoute"] = item.get("nextRoute") or {}
             item["bookingLinks"] = item.get("bookingLinks") or []
             item["dayIndex"] = day.get("dayIndex", 1)
@@ -168,7 +153,6 @@ def _with_save_aliases(data: Dict[str, Any]) -> Dict[str, Any]:
 
 @router.post("/plan-route", response_model=ApiResponse[Dict[str, Any]])
 async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
-    """内置多目标路径规划：综合距离、时间、成本与个人偏好权重 + 聚类 TSP."""
     raw_pois = _use_catalog_entrances([p.model_dump() for p in payload.pois])
     planned = plan_multi_day_trip(
         raw_pois,
@@ -207,7 +191,6 @@ async def plan_route(payload: PlanRouteRequest, request: Request) -> ApiResponse
 
 @router.post("/amap-route", response_model=ApiResponse[Dict[str, Any]])
 async def amap_auto_route(payload: AmapRouteRequest, request: Request) -> ApiResponse[Dict[str, Any]]:
-    """接入高德地图 API 自动规划行动路线，返回真实道路 polyline 折线与耗时距离."""
     amap = AmapClient()
     nodes = _use_catalog_entrances([n.model_dump() for n in payload.nodes])
     speed_kmh = {"walking": 4.5, "transit": 24.0, "driving": 32.0}.get(payload.transportMode, 24.0)
@@ -228,7 +211,6 @@ async def amap_auto_route(payload: AmapRouteRequest, request: Request) -> ApiRes
             cur["navUri"] = build_amap_marker_uri(node["lng"], node["lat"], access["label"])
         if i < len(nodes) - 1:
             nxt = nodes[i + 1]
-            # 真实高德路径规划：拿到道路折线、距离与耗时；失败时无缝降级为测地线估算
             route = await amap.get_route(
                 (node["lng"], node["lat"]),
                 (nxt["lng"], nxt["lat"]),
@@ -303,13 +285,6 @@ async def search_nearby(
     source: str = Query(default="auto", pattern="^(auto|amap|local)$"),
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[Dict[str, Any]]:
-    """周边设施检索（餐饮/住宿/交通站点/停车场）.
-
-    数据源策略：
-    - auto（默认）：高德 place/around 实时检索（带评分、人均、营业时间）→ 失败回落 PostGIS 种子库
-    - amap：只走高德，失败返回空并附失败原因
-    - local：只走本地 PostGIS，不消耗高德配额
-    """
     amap = AmapClient()
     items: List[Dict[str, Any]] = []
     data_source = "amap"
@@ -332,7 +307,6 @@ async def search_nearby(
     elif not items:
         data_source = "empty"
 
-    # 餐饮/住宿按「评分优先、距离次之」；交通/停车按距离优先
     if kind in ("food", "hotel"):
         items.sort(key=lambda i: (-(i.get("rating") or 0), i.get("distance") if i.get("distance") is not None else 10**9))
     else:
@@ -358,10 +332,6 @@ async def get_weather(
     date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     adcode: str = Query(default="420100", pattern=r"^\d{6}$"),
 ) -> ApiResponse[Dict[str, Any]]:
-    """武汉未来天气（用于雨天室内替补提示）.
-
-    高德免费预报只覆盖未来 3~4 天，超出范围时返回最近一天并置 `dateMatched=false`。
-    """
     amap = AmapClient()
     data = await amap.get_weather(adcode=adcode, target_date=date)
     return ApiResponse(data=data, requestId=getattr(request.state, "request_id", ""))
@@ -377,7 +347,6 @@ async def indoor_alternatives(
     limit: int = Query(default=3, ge=1, le=10),
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[Dict[str, Any]]:
-    """雨天室内替补：同片区、室内、离原景点最近的候选景点（PostGIS GIST 最近邻）."""
     zone_code = zoneCode
     river_bank = ""
     if not zone_code:

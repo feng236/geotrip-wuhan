@@ -1,5 +1,3 @@
-"""认证与登录路由（成员 C 负责）."""
-
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession

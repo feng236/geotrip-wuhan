@@ -1,14 +1,3 @@
-"""「两江三镇」多目标路径规划与聚类 TSP 优化引擎（成员 A 负责）.
-
-综合考量四个核心维度：
-1. 距离成本（高德道路距离或 1.35 倍测地线估算）
-2. 时间预算（游览时长 + 市内通勤时间）
-3. 门票成本（ticketPrice / estimatedCost 约束）
-4. 个人偏好与推荐程度（rating 评分与标签匹配度加权筛选）
-
-跨江次数仅作为统计指标输出（metrics / 导出报告），不再参与路径惩罚。
-"""
-
 import itertools
 import math
 import sys
@@ -19,10 +8,10 @@ _ROOT = Path(__file__).resolve().parents[3]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from db.coord_transform import haversine_km  # noqa: E402
-from app.spatial_engine.metrics import build_optimization_metrics, split_naive_days  # noqa: E402
-from app.spatial_engine.transport_estimate import estimate_transport_cost  # noqa: E402
-from app.spatial_engine.wuhan_geo import infer_wuhan_zone_fallback  # noqa: E402
+from db.coord_transform import haversine_km
+from app.spatial_engine.metrics import build_optimization_metrics, split_naive_days
+from app.spatial_engine.transport_estimate import estimate_transport_cost
+from app.spatial_engine.wuhan_geo import infer_wuhan_zone_fallback
 
 
 def score_and_filter_pois(
@@ -32,7 +21,6 @@ def score_and_filter_pois(
     weights: Optional[Dict[str, float]] = None,
     max_items: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
-    """根据距离/时间/成本/个人偏好与推荐度四维权重，对候选景点进行综合打分排序."""
     if not pois:
         return []
 
@@ -70,7 +58,6 @@ def _build_distance_matrix(
     pois: List[Dict[str, Any]],
     road_factor: float = 1.35,
 ) -> List[List[float]]:
-    """构建 N x N 距离相异度矩阵（道路距离按测地线 1.35 倍估算）."""
     n = len(pois)
     matrix = [[0.0] * n for _ in range(n)]
     for i in range(n):
@@ -81,7 +68,6 @@ def _build_distance_matrix(
 
 
 def _agglomerative_cluster(dist_matrix: List[List[float]], k: int) -> List[List[int]]:
-    """基于预计算相异度矩阵的 Average-Linkage 凝聚层次聚类."""
     n = len(dist_matrix)
     k = max(1, min(k, n))
     clusters: List[List[int]] = [[i] for i in range(n)]
@@ -106,7 +92,6 @@ def _agglomerative_cluster(dist_matrix: List[List[float]], k: int) -> List[List[
 
 
 def _size_bounds(total_n: int, k: int) -> Tuple[int, int]:
-    """每天景点数的允许区间 (min_size, max_size)，均衡与精修共用同一口径."""
     if k <= 0:
         return (1, max(total_n, 1))
     return (max(1, total_n // k), math.ceil(total_n / k) + 1)
@@ -115,7 +100,6 @@ def _size_bounds(total_n: int, k: int) -> Tuple[int, int]:
 def _balance_clusters(
     clusters: List[List[int]], dist_matrix: List[List[float]], total_n: int
 ) -> List[List[int]]:
-    """簇规模均衡微调：把每天点数拉进允许区间，搬点时同时看「离开原簇省多少」."""
     k = len(clusters)
     if k <= 1 or total_n <= k:
         return clusters
@@ -131,9 +115,6 @@ def _balance_clusters(
         if big_idx == small_idx or len(clusters[big_idx]) <= min_size:
             break
 
-        # 净增量 = 加入小簇新增的距离 - 离开大簇省下的距离，越小越划算。
-        # 旧实现只看「到小簇的平均距离」，会把大簇里最靠近小簇的点挖走，
-        # 哪怕这个点正是大簇的核心（搬走后大簇反而更松）。
         best_node = None
         best_delta = float("inf")
         for node in clusters[big_idx]:
@@ -152,7 +133,6 @@ def _balance_clusters(
 
 
 def _cluster_path_cost(nodes: List[int], dist_matrix: List[List[float]]) -> float:
-    """单日最优游览路径长度（≤5 点精确枚举，更多走 solve_day_tsp 的最近邻 + 2-Opt）."""
     m = len(nodes)
     if m <= 1:
         return 0.0
@@ -172,14 +152,6 @@ def _refine_clusters(
     max_size: int,
     max_passes: int = 12,
 ) -> List[List[int]]:
-    """按「单日实际路径长度」做局部搜索：换点 / 搬点，直到总里程不再下降.
-
-    均衡微调只保证人数落进区间，不保证这种分法更省路——3/3/3 可能是纯按人数凑出来的。
-    本步的目标函数就是用户真正会走的里程（solve_day_tsp 的路径长度），
-    而不是「簇内两两距离之和」——后者是常见但会误导的代理指标，
-    实测按它优化会出现「指标变好、实际路线变长」。
-    人数已均匀时单点搬迁会被区间卡住，因此必须同时提供交换（人数不变）。
-    """
     out = [list(c) for c in clusters]
     k = len(out)
     if k <= 1:
@@ -199,7 +171,6 @@ def _refine_clusters(
         best_gain = 1e-9
         best_move: Optional[Tuple[str, int, int, int, Optional[int]]] = None
 
-        # ① 单点搬迁 a -> b（仅在人数区间允许时）
         for a in range(k):
             for b in range(k):
                 if a == b or len(out[a]) - 1 < min_size or len(out[b]) + 1 > max_size:
@@ -212,7 +183,6 @@ def _refine_clusters(
                         best_gain = gain
                         best_move = ("move", a, b, x, None)
 
-        # ② 交换 a <-> b（人数不变，人数已均匀时唯一可动的形态）
         for a in range(k):
             for b in range(a + 1, k):
                 for x in out[a]:
@@ -244,7 +214,6 @@ def _refine_clusters(
 def solve_day_tsp(
     indices: List[int], raw_dist: List[List[float]], exact_limit: int = 7
 ) -> List[int]:
-    """求解单日开环最短游览顺序（点数 <= exact_limit 精确枚举，否则最近邻 + 2-Opt）."""
     m = len(indices)
     if m <= 2:
         return list(indices)
@@ -282,7 +251,6 @@ def solve_day_tsp(
 
 
 def _enrich_zones(pois: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """补全片区与江岸属性."""
     enriched: List[Dict[str, Any]] = []
     for poi in pois:
         item = dict(poi)
@@ -295,7 +263,6 @@ def _enrich_zones(pois: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def order_fixed_stops(nodes, origin=None, destination=None):
-    """在既有地理分组内比较带固定端点的顺序，不把车站当游览点。"""
     if not nodes:
         return []
     def distance(a, b):
@@ -354,7 +321,6 @@ def _constrain_days(ordered, days, constraints, origin, destination, transport_m
         for node in route:
             duration = _visit_minutes(node)
             arrival = cursor + travel(previous, node)
-            # 午餐与 B 的自理餐歇一致，避免半天容量仍按全天塞点。
             if cursor < 12 * 60 + 30 and arrival + duration > 12 * 60 + 30 and start < 11 * 60 + 45:
                 arrival = max(cursor, 11 * 60 + 45) + 35 + travel(previous, node)
             if arrival + duration + travel(node, end) <= finish and visit + duration <= visit_limit:
@@ -381,26 +347,16 @@ def plan_multi_day_trip(
     origin: Optional[Dict[str, Any]] = None,
     destination: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """多目标规划：四维打分 + 单日时间/总预算约束选点 + 聚类分天 + 单日 TSP.
-
-    约束：
-    1. 单日可用时长 max_daily_visit_min（默认 540 分钟，即 09:00-18:00 减去两餐）；
-    2. 总预算 max_budget 覆盖 门票 + 餐饮（每天两餐）+ 住宿（按夜）+ 市内交通估算；
-    3. 每天打点数不超过按平均游览时长推算的配额；
-    4. 分天按地理距离聚类 + 人数均衡 + 按真实里程精修（不再施加跨江惩罚，跨江次数仅作为统计指标保留）。
-    """
     if not pois:
         return {"days": [], "optimizationMetrics": {}, "selectionSummary": {}}
 
     scenic_pool, breakfast_pool, food_pool, hotel_pool = _split_kinds(pois)
 
-    # 1. 四维打分（偏好/评分、成本、时长、距离）
     ranked = score_and_filter_pois(
         scenic_pool, preferences=preferences, max_budget=max_budget, weights=weights
     )
     enriched_pool = _enrich_zones(ranked)
 
-    # 2. 单日时长配额
     day_cap = _cap_per_day(enriched_pool, max_daily_visit_min)
     kept, ticket_used, ticket_budget = _select_within_budget(
         enriched_pool, days, day_cap, max_budget, breakfast_pool, food_pool, hotel_pool,
@@ -412,11 +368,9 @@ def plan_multi_day_trip(
         ticket_used = sum(_ticket_price(p) for p in kept)
     days = days if day_constraints or origin or destination else max(1, min(days, len(kept)))
 
-    # 3. 距离矩阵与聚类分天
     min_keep = max(days, 1)
 
     def build(selected: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """对给定入选景点集合跑一遍 聚类分天 + TSP + 餐饮住宿挂载 + 成本核算."""
         penalty_matrix = _build_distance_matrix(selected)
         clusters = _agglomerative_cluster(penalty_matrix, min(days, len(selected)))
         clusters = _balance_clusters(clusters, penalty_matrix, len(selected))
@@ -468,7 +422,6 @@ def plan_multi_day_trip(
                                include_hotel=include_hotel_in_budget, day_constraints=day_constraints),
         }
 
-    # 4. 预算修复循环：超标则淘汰「分数低且开销高」的景点，直到达标或只剩每天一个点
     built = build(kept)
     guard = 0
     while built["cost"]["total"] > float(max_budget) and len(kept) > min_keep and guard < 60:
@@ -494,7 +447,6 @@ def plan_multi_day_trip(
     hotel = built["hotel"]
     cost = built["cost"]
 
-    # 5. 指标对比（基线：同一批入选景点按输入顺序均分）
     naive_days = split_naive_days(_enrich_zones(kept), len(ordered_days))
     metrics = build_optimization_metrics(
         naive_days,
@@ -537,11 +489,8 @@ def plan_multi_day_trip(
     }
 
 
-# ====================================================================== #
-# 约束求解辅助：分类拆分 / 时长配额 / 预算裁剪 / 餐饮住宿挂载
-# ====================================================================== #
 DAY_START_MIN = 9 * 60
-DEFAULT_TRANSIT_MIN = 22            # 站间平均通勤分钟
+DEFAULT_TRANSIT_MIN = 22
 MEAL_BREAKFAST_MIN = 40
 MEAL_LUNCH_MIN = 55
 DEFAULT_BREAKFAST_COST = 25.0
@@ -551,7 +500,6 @@ DEFAULT_DAILY_TRANSPORT_COST = 45.0
 
 
 def _kind(node: Dict[str, Any]) -> str:
-    """节点类型，兼容 nodeType 与 category（过早归一为 FOOD）."""
     kind = str(node.get("nodeType") or node.get("category") or "SCENIC").upper()
     return "FOOD" if kind == "BREAKFAST" else kind
 
@@ -579,11 +527,6 @@ def _node_cost(node: Dict[str, Any]) -> float:
 def _split_kinds(
     pois: List[Dict[str, Any]]
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """把候选点拆为 景点 / 过早 / 正餐 / 住宿 四类.
-
-    前端通常只回传景点候选，此时餐饮与住宿池自动回落到内置 50 条空间节点库，
-    保证预算里的「吃住」不是空的，也无需依赖 PostGIS。
-    """
     scenic: List[Dict[str, Any]] = []
     breakfasts: List[Dict[str, Any]] = []
     foods: List[Dict[str, Any]] = []
@@ -601,7 +544,7 @@ def _split_kinds(
 
     if not (breakfasts and foods and hotels):
         try:
-            from db.seed_helper import load_seed_pois  # 延迟导入，避免循环依赖
+            from db.seed_helper import load_seed_pois
 
             seed = load_seed_pois()
             if not breakfasts:
@@ -610,19 +553,17 @@ def _split_kinds(
                 foods = [p for p in seed if p.get("category") == "FOOD"]
             if not hotels:
                 hotels = [p for p in seed if p.get("category") == "HOTEL"]
-        except Exception:  # 种子库不可用时静默降级，仅靠估算默认值
+        except Exception:
             pass
 
     return (scenic or list(pois), breakfasts, foods, hotels)
 
 
 def _cap_per_day(scenic: List[Dict[str, Any]], max_daily_visit_min: int) -> int:
-    """按单日可用时长推算每天最多几个景点（先扣掉过早与午餐时间）."""
     usable = max(180, int(max_daily_visit_min) - MEAL_BREAKFAST_MIN - MEAL_LUNCH_MIN)
     if not scenic:
         return 3
     avg_slot = sum(_visit_minutes(p) + DEFAULT_TRANSIT_MIN for p in scenic) / len(scenic)
-    # 四舍五入到最近整数，避免 3.9 个位置被截成 3 个
     return max(2, int(usable / max(avg_slot, 30.0) + 0.25))
 
 
@@ -646,7 +587,6 @@ def _select_within_budget(
     mount_meals: bool = True,
     day_constraints: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict[str, Any]], float, float]:
-    """预算与配额双重裁剪：先按天数×每日配额截断，再按「预算-刚性开销」保留门票可承受的点."""
     quota = max(days * day_cap, days)
     fixed = _estimate_fixed_cost(days, breakfasts, foods, _pick_hotel(hotels, [], days),
                                  people=people, transport_mode=transport_mode, include_hotel=include_hotel,
@@ -661,7 +601,6 @@ def _select_within_budget(
         if price <= 0 or spent + price <= ticket_budget:
             kept.append(poi)
             spent += price
-    # 预算过紧时保证每天至少一个点
     if len(kept) < days:
         kept = ranked[:days]
         spent = sum(_ticket_price(p) * people for p in kept)
@@ -675,7 +614,6 @@ def _enforce_daily_cap(
     scenic: List[Dict[str, Any]],
     dist_matrix: Optional[List[List[float]]] = None,
 ) -> List[List[int]]:
-    """硬性保证每天打点数 ≤ cap：超员的点搬到最空的一天，无处可放则淘汰分数最低者."""
     out = [list(c) for c in clusters]
     while len(out) < days:
         out.append([])
@@ -686,8 +624,6 @@ def _enforce_daily_cap(
             break
         big = max(over, key=lambda i: len(out[i]))
         worst = min(out[big], key=lambda i: float(scenic[i].get("compositeScore", 0.0)))
-        # 优先搬去「离它最近」且还有余额的一天；距离相同时再看哪天更空。
-        # 旧实现只按人数最少挑目标，完全不看地理，会把点搬到江对岸去。
         candidates = [i for i in range(len(out)) if i != big and len(out[i]) < cap]
         if not candidates:
             out[big].remove(worst)
@@ -716,7 +652,6 @@ def _estimate_fixed_cost(
     mount_meals: bool = True,
     day_constraints: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, float]:
-    """门票之外的刚性开销估算：每天两餐 + 住宿(按夜) + 市内交通."""
     breakfast_unit = _median([_node_cost(b) for b in breakfasts], DEFAULT_BREAKFAST_COST)
     lunch_unit = _median([_node_cost(f) for f in foods], DEFAULT_LUNCH_COST)
     meal_per_day = (breakfast_unit + lunch_unit) * people if mount_meals else 0
@@ -737,7 +672,6 @@ def _estimate_fixed_cost(
 def _estimated_daily_transport(mode, days, people):
     if mode == "walking":
         return 0.0
-    # Use a representative two short rides until the exact route is assembled.
     return round(estimate_transport_cost(mode, 5000, people)["estimatedCost"] * 2 * days, 2)
 
 
@@ -747,7 +681,6 @@ def _trip_cost(
     *, transport_mode: str = "transit", people: int = 1, include_hotel: bool = True,
     day_constraints: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """按与组装层一致的口径核算行程成本：门票 + 餐饮 + 住宿 + 市内交通."""
     breakdown = {"scenic": 0.0, "food": 0.0, "hotel": 0.0, "transport": 0.0}
     meal_nodes = 0
     charged_hotels = set()
@@ -791,7 +724,6 @@ def _pick_hotel(
     meal_total: float = 0.0,
     transport_total: float = 0.0,
 ) -> Optional[Dict[str, Any]]:
-    """住宿推荐：优先与行程主片区同江岸的酒店，但必须在剩余预算内住得起（按夜计）."""
     if not hotels or days <= 1:
         return None
 
@@ -819,7 +751,6 @@ def _pick_hotel(
         affordable = [h for h in candidate_pool if price_cap is None or unit(h) <= price_cap]
         if affordable:
             return affordable[0]
-    # 预算实在住不起任何候选酒店：退化为最低价，并在 selectionSummary 里如实标记超预算
     return pool[0] if pool else None
 
 
@@ -828,7 +759,6 @@ def _pick_nearest(
     anchor: Dict[str, Any],
     used: set,
 ) -> Optional[Dict[str, Any]]:
-    """在餐饮池中找离 anchor 最近且未被用过的一家（异地行程也总能挂上一个）."""
     if not pool:
         return None
     best: Optional[Dict[str, Any]] = None
@@ -853,7 +783,6 @@ def _mount_day_extras(
     is_last_day: bool,
     mount_meals: bool,
 ) -> List[Dict[str, Any]]:
-    """在单日时间线里挂上过早、午餐，并在非返程日末尾挂住宿节点."""
     nodes = [dict(n) for n in day_nodes]
     if not nodes:
         return nodes

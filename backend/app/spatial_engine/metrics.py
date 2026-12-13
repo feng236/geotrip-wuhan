@@ -1,10 +1,3 @@
-"""空间排程优化对比指标计算器（成员 A 负责）.
-
-定量统计「未优化基线顺序」与「地理聚类 + TSP 优化后」的总路程（km）、
-跨江总次数以及里程降幅百分比，直接写入 trips.metrics_json 与个人报告实验。
-跨江次数仅作观测指标，不参与路径惩罚。
-"""
-
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -13,13 +6,12 @@ _ROOT = Path(__file__).resolve().parents[3]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from db.coord_transform import haversine_km  # noqa: E402
+from db.coord_transform import haversine_km
 
 
 def compute_sequence_stats(
     days_pois: List[List[Dict[str, Any]]], road_factor: float = 1.35
 ) -> Dict[str, float]:
-    """计算给定分天序列的总估算路程（km）和总跨江次数."""
     total_km = 0.0
     cross_river_count = 0
 
@@ -38,7 +30,6 @@ def compute_sequence_stats(
 
 
 def split_naive_days(pois: List[Dict[str, Any]], days: int) -> List[List[Dict[str, Any]]]:
-    """构造未优化基线：按原始输入顺序直接均分为 K 天."""
     buckets: List[List[Dict[str, Any]]] = [[] for _ in range(days)]
     for idx, poi in enumerate(pois):
         day_idx = min(days - 1, idx * days // max(len(pois), 1))
@@ -51,7 +42,6 @@ def build_optimization_metrics(
     optimized_days: List[List[Dict[str, Any]]],
     algorithm_name: str = "ZoneConstrainedClustering + 2Opt-TSP",
 ) -> Dict[str, Any]:
-    """对比基线方案与优化方案，生成标准 optimizationMetrics 字段."""
     naive = compute_sequence_stats(naive_days)
     opt = compute_sequence_stats(optimized_days)
 

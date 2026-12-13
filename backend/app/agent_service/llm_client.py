@@ -1,5 +1,3 @@
-"""兼容 OpenAI 协议的结构化客户端，校验后返回，有限重试。"""
-
 import asyncio
 import json
 import time
@@ -38,7 +36,6 @@ class LlmClient:
         self.api_key = settings.LLM_API_KEY
         self.base_url = settings.LLM_BASE_URL
         self.model = settings.LLM_MODEL_NAME
-        # 每次结构化调用及其重试共用配置时限；路由另有整体截止时间。
         self.timeout = float(settings.LLM_TIMEOUT_SECONDS)
 
     def is_configured(self):
@@ -118,5 +115,4 @@ class LlmClient:
         raise LlmUnavailableError(reason)
 
     async def generate_ai_poster_url(self, title: str, highlights: List[str]) -> Optional[str]:
-        """AI绘图扩展位；默认交付内置SVG，不虚构图片URL。"""
         return None

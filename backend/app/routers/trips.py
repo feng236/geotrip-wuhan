@@ -1,5 +1,3 @@
-"""行程保存、读取、删除与多格式导出路由（成员 D 负责）."""
-
 from math import isclose, isfinite
 from datetime import timedelta
 from typing import Any, Dict, List
@@ -67,7 +65,6 @@ def _build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
     try:
         if raw_budget is not None:
             budget = TripBudgetSnapshot.model_validate(raw_budget).model_dump(exclude_none=True)
-            # 用户另改总预算或人数后，不能恢复与当前金额矛盾的旧人均标签。
             if budget.get("budgetBasis") == "per_person" and not isclose(
                     budget["perPersonBudget"] * budget["people"], float(trip.total_budget),
                     rel_tol=0, abs_tol=0.02):
@@ -272,7 +269,6 @@ async def save_trip(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ApiResponse[TripSummaryDTO]:
-    """一键保存当前生成的行程、节点、攻略文字与内置矢量成图到 PostgreSQL."""
     trip = Trip(
         user_id=current_user.id,
         title=payload.title,
@@ -386,7 +382,6 @@ async def export_trip_plan(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
-    """导出表格 Excel (.xlsx) / 攻略文本 (.txt) / 内置矢量路线成图 (.svg)."""
     trip = await _get_owned_trip(db, trip_id, current_user.id)
     nodes = (await db.execute(select(TripNode).where(TripNode.trip_id == trip.id))).scalars().all()
     trip_data = _build_trip_payload(trip, list(nodes))

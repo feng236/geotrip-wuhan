@@ -1,5 +1,3 @@
-"""游记实体抽取：原文定位、分日顺序、别名消歧和活动有效期。"""
-
 import re
 from functools import lru_cache
 from typing import Literal, Optional
@@ -85,7 +83,6 @@ _REQUIRED_VISIT = r"(?:必须|务必|一定要|必去)"
 
 
 def _nearby_clock(before):
-    # A clock attaches to the immediately following stop, not to every stop on the same line.
     tail = re.split(r"[，,。；;！？!?\n]|然后|再去|随后|接着|最后", before)[-1]
     for m in reversed(list(_CLOCK.finditer(tail))):
         if not re.fullmatch(r"\s*(?:(?:左右|前后|之前|前|集合)\s*)?(?:[：:]\s*)?(?:" + _REQUIRED_VISIT + r"\s*)?(?:(?:去|到|在|逛|参观|游览|打卡|抵达|前往|进入|吃|看)\s*)?", tail[m.end():]):
@@ -122,7 +119,6 @@ def expired_activities(text, today=None):
 
 
 def _mention(text, raw, start, name=None, *, distinguish_areas=False):
-    # 游记里「粮道街赵师傅」用街名定位餐馆，不是两个独立停留点。
     if raw == "粮道街" and re.match(r"(?:的)?(?:天天红油)?赵师傅", text[start + len(raw):]):
         return None
     markers = [day for pos, day in day_markers(text) if pos <= start]
@@ -177,7 +173,6 @@ def unverified_activities(text, excluded):
 
 
 def extract_place_mentions(text: str, *, distinguish_areas=False):
-    """最长匹配优先；tips只作备注，站点只作交通线索。"""
     body = _body(text)
     pattern = "|".join(re.escape(name) for name in sorted(_names(), key=len, reverse=True))
     mentions = []
@@ -187,7 +182,6 @@ def extract_place_mentions(text: str, *, distinguish_areas=False):
         mention = _mention(body, match[0], match.start(), _names()[match[0]], distinguish_areas=distinguish_areas)
         if mention:
             mentions.append(mention)
-    # 无模型时也保留明显的库外实体，交给核验器处理，而不是换成推荐景点。
     for match in re.finditer(r"(?:去|到|逛|参观|游览|打卡)(?:一下|了)?([\u4e00-\u9fff]{2,18}?(?:公园|博物馆|美术馆|剧场|酒店|宾馆|码头|寺))", body):
         start, end = match.span(1)
         if _inside_title(body, start, end):
@@ -209,8 +203,6 @@ def excluded_place_names(text):
 
 
 def mention_from_keyword(text, keyword, *, distinguish_areas=False):
-    """模型关键词仍需经过与规则实体相同的原文、否定和交通语境检查。"""
-    # 城市是旅行目的地，不是一个待定位的景点；泛化需求应继续推荐候选点。
     if compact(keyword) in {"武汉", "武汉市"}:
         return None
     start = _body(text).find(keyword)

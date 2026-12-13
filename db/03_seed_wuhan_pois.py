@@ -1,9 +1,3 @@
-"""武汉核心空间节点（含地理位置、门票费、游览时长、攻略建议文字）与攻略模板入库脚本（成员 A 负责）.
-
-运行方式：
-    python db/03_seed_wuhan_pois.py
-"""
-
 import json
 import os
 import sys
@@ -13,9 +7,8 @@ from typing import Any, Dict, List
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
-from db.coord_transform import is_in_wuhan_bbox  # noqa: E402
+from db.coord_transform import is_in_wuhan_bbox
 
-# 50 条多源整理（高德/美团/携程/百度/大众点评）的武汉核心 POI 空间节点
 WUHAN_SEED_POIS: List[Dict[str, Any]] = [
     {
         "amap_poi_id": "WH_SEED_001",
@@ -511,7 +504,6 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "lng": 114.264500,
         "lat": 30.560500,
     },
-    # ===== 2026-12-05 扩充：汉阳 · 硚口 · 江汉 · 东湖 片区景点 =====
     {
         "amap_poi_id": "WH_SEED_027",
         "name": "汉阳造艺术区",
@@ -664,7 +656,6 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "lng": 114.434450,
         "lat": 30.560568,
     },
-    # ===== 2026-12-05 扩充：过早（BREAKFAST） =====
     {
         "amap_poi_id": "WH_SEED_035",
         "name": "蔡林记（户部巷店）",
@@ -741,7 +732,6 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "lng": 114.293621,
         "lat": 30.585488,
     },
-    # ===== 2026-12-05 扩充：正餐（FOOD） =====
     {
         "amap_poi_id": "WH_SEED_039",
         "name": "四季美汤包（户部巷店）",
@@ -875,7 +865,6 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
         "lng": 114.322612,
         "lat": 30.544349,
     },
-    # ===== 2026-12-05 扩充：住宿（HOTEL） =====
     {
         "amap_poi_id": "WH_SEED_046",
         "name": "武汉万达瑞华酒店",
@@ -1486,7 +1475,6 @@ WUHAN_SEED_POIS: List[Dict[str, Any]] = [
     },
 ]
 
-# 6 条整合自高德/美团/携程/小红书的武汉经典攻略模板
 WUHAN_GUIDE_TEMPLATES: List[Dict[str, Any]] = [
     {
         "title": "武汉3日带父母舒心文化过早游",

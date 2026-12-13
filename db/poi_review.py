@@ -1,5 +1,3 @@
-"""逐字段记录 POI 核验结果。未经核实的零值不等于免费。"""
-
 from functools import lru_cache
 from datetime import date
 import json
@@ -14,7 +12,6 @@ def _read_review():
 
 
 def resolve_review_window(fact, source, today):
-    """过期资料保留证据，但不继续把零价称作免费或沿用预约结论。"""
     data = {**fact, "source": dict(source) if source else None}
     until = fact.get("validUntil") or (source or {}).get("validUntil")
     if until and today > date.fromisoformat(until):
@@ -63,7 +60,6 @@ def attach_poi_facts(poi):
 
 
 def with_route_access(poi, facts=None):
-    """只用身份匹配的目录入口，不把任意地点名猜成景区入口。"""
     verified = facts or poi.get("poiFacts") or poi_facts(poi)
     access = verified["access"]
     result = {**poi, "poiFacts": verified}

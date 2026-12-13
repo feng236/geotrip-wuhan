@@ -1,5 +1,3 @@
-"""行程保存、读取、删除与多格式导出契约（成员 D 负责）."""
-
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 from app.agent_service.intent_service import DayConstraint
@@ -60,7 +58,6 @@ class LegacyBudgetOrigin(BaseModel):
 
 
 class SaveTripRequest(BaseModel):
-    """一键保存当前完整行程（含节点、攻略全文与矢量图）."""
 
     title: str = Field(..., min_length=1, max_length=128)
     daysCount: int = Field(default=3, ge=1, le=7)

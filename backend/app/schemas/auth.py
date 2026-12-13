@@ -1,5 +1,3 @@
-"""认证与用户模块请求/响应契约（成员 C 负责）."""
-
 from pydantic import BaseModel, Field
 
 

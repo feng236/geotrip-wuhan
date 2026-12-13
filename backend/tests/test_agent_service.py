@@ -1,5 +1,3 @@
-"""B模块回归：真实攻略、核验边界、预算、双模式和接口异常。无外部API调用。"""
-
 import asyncio
 import json
 import sys
@@ -997,7 +995,6 @@ class TestAiRouter(unittest.TestCase):
         cases = [("全程步行", {}, "walking"), ("全程自驾", {}, "driving"),
                  ("", {}, "transit"), ("全程步行", {"transportMode": "transit"}, "transit"),
                  ("全程自驾", {"transportMode": "walking"}, "walking"),
-                 # 地名后缀「步行街」不代表出行方式，不能误判成 walking
                  ("去江汉路步行街逛", {}, "transit")]
         with patch.object(service.LlmClient, "is_configured", return_value=False), \
              patch("app.agent_service.travel_tools.AmapClient", return_value=SimpleNamespace(api_key="")):
@@ -1057,7 +1054,6 @@ class TestAiRouter(unittest.TestCase):
         self.assertEqual(response.json()["code"], 40001)
 
     def test_direct_plan_returns_classified_fallback_and_local_points_on_rate_limit(self):
-        # A limit during intent parsing must not spend a second upstream request.
         provider = FakeLlm([LlmUnavailableError("LLM_RATE_LIMIT")], configured=True)
         with patch.object(service, "LlmClient", return_value=provider):
             response = self.client.post("/api/ai/generate-guide", json={

@@ -1,5 +1,3 @@
-"""「智迹·武汉（GeoTrip-Wuhan）」零外部依赖核心模块单元测试."""
-
 import sys
 import unittest
 from pathlib import Path
@@ -10,16 +8,16 @@ for p in (str(ROOT_DIR), str(BACKEND_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from db.coord_transform import gcj02_to_wgs84, haversine_km, is_in_wuhan_bbox, wgs84_to_gcj02  # noqa: E402
-from db.seed_helper import load_seed_pois  # noqa: E402
-from app.agent_service.travelogue_extractor import (  # noqa: E402
+from db.coord_transform import gcj02_to_wgs84, haversine_km, is_in_wuhan_bbox, wgs84_to_gcj02
+from db.seed_helper import load_seed_pois
+from app.agent_service.travelogue_extractor import (
     extract_alias_candidates_fallback,
     normalize_wuhan_place_name,
 )
-from app.core.deeplink import build_amap_marker_uri, build_amap_nav_uri, build_ota_booking_links  # noqa: E402
-from app.core.exporter import export_trip_to_svg, export_trip_to_text  # noqa: E402
-from app.spatial_engine.scheduler import plan_multi_day_trip, score_and_filter_pois  # noqa: E402
-from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg  # noqa: E402
+from app.core.deeplink import build_amap_marker_uri, build_amap_nav_uri, build_ota_booking_links
+from app.core.exporter import export_trip_to_svg, export_trip_to_text
+from app.spatial_engine.scheduler import plan_multi_day_trip, score_and_filter_pois
+from app.spatial_engine.vector_map import build_wuhan_vector_geojson, render_route_svg
 
 
 class TestCoreStandalone(unittest.TestCase):

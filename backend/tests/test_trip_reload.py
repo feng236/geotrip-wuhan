@@ -338,7 +338,6 @@ class TestPlanningSaveRoundTrip(unittest.IsolatedAsyncioTestCase):
                 start_date="2026-12-12", origin={"lng": 114.3, "lat": 30.5, "name": "地图选点"},
                 destination={"lng": 114.4243, "lat": 30.6069, "name": "武汉站"})
         budget = generated["budgetSummary"]
-        # 使用当前前端已有的保存形状，地点 location 展平，元数据随 metrics 透传。
         payload = SaveTripRequest(title=generated["title"], daysCount=len(generated["days"]),
             planMode=generated["planMode"], transportMode=generated["transportMode"],
             totalBudget=budget["totalBudget"], estimatedCost=budget["estimatedTotalCost"],

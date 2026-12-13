@@ -1,9 +1,3 @@
-"""周边检索（餐饮/住宿/交通/停车）、天气与雨天室内替补的单元测试.
-
-独立成文件，避免与 test_a_spatial.py 产生合并冲突。
-运行：python -m unittest discover -s backend/tests -v
-"""
-
 import sys
 import unittest
 from pathlib import Path
@@ -16,8 +10,8 @@ for p in (str(ROOT_DIR), str(BACKEND_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from app.routers.spatial import _to_nearby_item  # noqa: E402
-from app.spatial_engine.amap_client import (  # noqa: E402
+from app.routers.spatial import _to_nearby_item
+from app.spatial_engine.amap_client import (
     AmapClient,
     NEARBY_KIND_SPECS,
     parse_nearby_poi,
@@ -29,7 +23,6 @@ def _settings():
 
 
 class TestParseNearbyPoi(unittest.TestCase):
-    """高德 biz_ext 字段类型不统一，解析必须逐字段容错."""
 
     def test_rating_cost_open_time_from_biz_ext(self):
         poi = {
@@ -54,7 +47,6 @@ class TestParseNearbyPoi(unittest.TestCase):
         self.assertEqual(item["location"], {"lng": 114.3051, "lat": 30.5472})
 
     def test_empty_list_fields_become_none_not_zero(self):
-        """高德用空列表表示无值；不能把「没有房价」解析成 0 元."""
         poi = {
             "id": "B0FFTEST02",
             "name": "某酒店",
@@ -101,7 +93,7 @@ class TestNearbyKindQuery(unittest.IsolatedAsyncioTestCase):
                         _c.update(params)
                         return {"status": "1", "pois": []}
 
-                    client._request = fake_request  # type: ignore[assignment]
+                    client._request = fake_request
                     await client.search_nearby_kind(114.3025, 30.5446, kind=kind, radius_m=1200, limit=6)
                     self.assertEqual(captured["types"], expected_types)
                     self.assertEqual(captured["radius"], 1200)
@@ -120,7 +112,7 @@ class TestNearbyKindQuery(unittest.IsolatedAsyncioTestCase):
                 captured.update(params)
                 return {"status": "1", "pois": []}
 
-            client._request = fake_request  # type: ignore[assignment]
+            client._request = fake_request
             await client.search_nearby_kind(114.3025, 30.5446, kind="food", meal_slot="BREAKFAST")
             self.assertEqual(captured.get("keywords"), "热干面")
             await client.search_nearby_kind(114.3025, 30.5446, kind="food", meal_slot="LUNCH")
@@ -134,7 +126,7 @@ class TestNearbyKindQuery(unittest.IsolatedAsyncioTestCase):
                 client.last_error = "AMAP_RATE_LIMIT"
                 return None
 
-            client._request = fake_request  # type: ignore[assignment]
+            client._request = fake_request
             self.assertEqual(await client.search_nearby_kind(114.3, 30.5, kind="food"), [])
             self.assertEqual(client.last_error, "AMAP_RATE_LIMIT")
 
@@ -156,7 +148,7 @@ class TestWeather(unittest.IsolatedAsyncioTestCase):
             async def fake_request(path, params):
                 return {"status": "1", "forecasts": [{"city": "武汉市", "casts": self.CASTS}]}
 
-            client._request = fake_request  # type: ignore[assignment]
+            client._request = fake_request
             data = await client.get_weather(target_date="2026-12-10")
             self.assertEqual(data["source"], "amap")
             self.assertTrue(data["dateMatched"])
@@ -172,7 +164,7 @@ class TestWeather(unittest.IsolatedAsyncioTestCase):
             async def fake_request(path, params):
                 return {"status": "1", "forecasts": [{"casts": self.CASTS}]}
 
-            client._request = fake_request  # type: ignore[assignment]
+            client._request = fake_request
             data = await client.get_weather(target_date="2026-12-09")
             self.assertTrue(data["isRainy"])
             self.assertEqual(data["today"]["dayWeather"], "小雨")
@@ -184,7 +176,7 @@ class TestWeather(unittest.IsolatedAsyncioTestCase):
             async def fake_request(path, params):
                 return {"status": "1", "forecasts": [{"casts": self.CASTS}]}
 
-            client._request = fake_request  # type: ignore[assignment]
+            client._request = fake_request
             data = await client.get_weather(target_date="2026-12-20")
             self.assertFalse(data["dateMatched"])
             self.assertEqual(data["today"]["date"], "2026-12-09")
@@ -198,7 +190,7 @@ class TestWeather(unittest.IsolatedAsyncioTestCase):
                 client.last_error = "AMAP_RATE_LIMIT"
                 return None
 
-            client._request = fake_request  # type: ignore[assignment]
+            client._request = fake_request
             data = await client.get_weather()
             self.assertEqual(data["source"], "fallback")
             self.assertEqual(data["casts"], [])

@@ -1,9 +1,3 @@
-"""导出武汉内置矢量地图 GeoJSON 文件（db/wuhan_vector_map.geojson，成员 A 负责）.
-
-无需连数据库也可直接基于种子空间节点与武汉五片区多边形生成，运行命令：
-    python db/export_vector_map.py
-"""
-
 import json
 import sys
 from pathlib import Path
@@ -14,8 +8,8 @@ for p in (str(ROOT_DIR), str(BACKEND_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from db.seed_helper import load_seed_pois  # noqa: E402
-from app.spatial_engine.vector_map import build_wuhan_vector_geojson  # noqa: E402
+from db.seed_helper import load_seed_pois
+from app.spatial_engine.vector_map import build_wuhan_vector_geojson
 
 
 def main() -> Path:

@@ -1,13 +1,3 @@
-/**
- * 日程天气：按“某一天的日期”取高德预报（经后端 /api/spatial/weather 代理）。
- *
- * 约定：
- * - 行程设置了出发日期时，第 N 天的日期 = 出发日期 + (N-1) 天；
- * - 未设置出发日期时，以“今天”为第 1 天（默认当前）；
- * - 高德免费预报只覆盖未来 3~4 天，超出范围时后端会回落最近一天并置 dateMatched=false，
- *   这里据此显示“暂无预报”，避免把别的日期天气错标到当天。
- */
-
 const CACHE_TTL_MS = 10 * 60 * 1000
 const cache = new Map()
 
@@ -25,7 +15,6 @@ export function todayIso() {
   return toIsoDate(new Date())
 }
 
-/** 解析 YYYY-MM-DD，非法或不存在（如 2026-02-31）时返回 null */
 function parseIsoDate(value) {
   const match = String(value || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
   if (!match) return null
@@ -37,10 +26,6 @@ function parseIsoDate(value) {
   return date
 }
 
-/**
- * 行程第 dayIndex 天的真实日期。
- * startDate 为空/非法时以今天为基准，保证“没设置就用当前时间”。
- */
 export function resolveDayIso(startDate, dayIndex = 1) {
   const offset = Math.max(0, Math.round(Number(dayIndex) || 1) - 1)
   const base = parseIsoDate(startDate) || new Date()
@@ -65,7 +50,6 @@ const WEEK_NAMES = {
   '7': '周日',
 }
 
-/** 高德 weatherInfo 返回的 week 通常为 "1"~"7"，统一格式化为中文星期 */
 export function formatWeekLabel(week) {
   const raw = String(week || '').trim()
   if (!raw) return ''
@@ -88,10 +72,6 @@ export function isRainyCast(cast) {
   return /雨|雪|雷/.test(text)
 }
 
-/**
- * 取某一天的天气。同一日期 10 分钟内复用缓存（后端另有 10 分钟缓存，这里省一次往返）。
- * 仅缓存有效预报（避免把未配 Key 或短暂故障的 fallback 结果锁死 10 分钟）。
- */
 export async function fetchDayWeather(isoDate, { force = false } = {}) {
   const key = isoDate || todayIso()
   if (!force) {

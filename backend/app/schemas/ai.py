@@ -1,5 +1,3 @@
-"""AI 一句话生成攻略（双模式）与小红书文案成图接口契约（成员 B 负责）."""
-
 from typing import List, Literal
 from datetime import date
 from pydantic import BaseModel, Field
@@ -9,7 +7,6 @@ from app.agent_service.intent_service import StartLocation, TripDestination, Day
 
 
 class GenerateGuideRequest(BaseModel):
-    """AI 一句话生成游玩攻略请求."""
 
     prompt: str = Field(..., min_length=2, max_length=1000)
     planMode: Literal["ai_direct", "spatial_algo"] = "spatial_algo"
@@ -24,7 +21,6 @@ class GenerateGuideRequest(BaseModel):
 
 
 class XiaohongshuToMapRequest(BaseModel):
-    """小红书/游记文案成图请求."""
 
     rawText: str = Field(..., min_length=4, max_length=8000)
     daysCount: int = Field(default=2, ge=1, le=7)
@@ -38,7 +34,6 @@ class XiaohongshuToMapRequest(BaseModel):
 
 
 class ParsedIntent(BaseModel):
-    """大模型结构化需求解析中间格式."""
 
     days: int = Field(default=3, ge=1, le=7)
     budget: float = Field(default=2000.0, ge=0.0)

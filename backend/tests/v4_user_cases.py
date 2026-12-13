@@ -1,5 +1,3 @@
-"""Generate repeatable natural-language cases and run their deterministic assertions."""
-
 import argparse
 import csv
 import json

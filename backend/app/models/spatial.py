@@ -1,5 +1,3 @@
-"""武汉三镇边界面、景点空间节点与攻略模板 ORM 定义（成员 A 负责）."""
-
 from datetime import datetime
 from typing import Any, List
 from geoalchemy2 import Geometry
@@ -11,7 +9,6 @@ from app.database import Base
 
 
 class WuhanZone(Base):
-    """武汉三镇与功能片区边界表 (`wuhan_zones`)."""
 
     __tablename__ = "wuhan_zones"
 
@@ -25,7 +22,6 @@ class WuhanZone(Base):
 
 
 class WuhanPoi(Base):
-    """武汉景点/餐饮/酒店空间节点表 (`wuhan_pois`)."""
 
     __tablename__ = "wuhan_pois"
 
@@ -55,7 +51,6 @@ class WuhanPoi(Base):
 
 
 class GuideTemplate(Base):
-    """武汉攻略模板表 (`guide_templates`)."""
 
     __tablename__ = "guide_templates"
 

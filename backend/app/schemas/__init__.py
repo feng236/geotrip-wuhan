@@ -1,5 +1,3 @@
-"""全系统接口契约 Pydantic Schemas（成员 D 牵头冻结）."""
-
 from app.schemas.ai import GenerateGuideRequest, ParsedIntent, XiaohongshuToMapRequest
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
 from app.schemas.common import ApiResponse

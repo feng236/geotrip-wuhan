@@ -1,5 +1,3 @@
-"""SQLAlchemy 异步数据库会话与连接池管理（成员 C 负责）."""
-
 from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
@@ -24,11 +22,10 @@ AsyncSessionLocal = async_sessionmaker(
 
 
 class Base(DeclarativeBase):
-    """ORM 实体基类."""
+    pass
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI 依赖注入：按请求生命周期获取异步数据库会话."""
     async with AsyncSessionLocal() as session:
         try:
             yield session

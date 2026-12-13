@@ -1,5 +1,3 @@
-"""多格式行程成果导出器（Excel 表格 / 纯攻略文本 TXT / 内置矢量路线成图 SVG，成员 D 负责）."""
-
 from io import BytesIO
 from typing import Any, Dict
 
@@ -39,7 +37,6 @@ def _budget_lines(trip_data: Dict[str, Any]) -> list[tuple[str, Any]]:
 
 
 def export_trip_to_xlsx(trip_data: Dict[str, Any]) -> BytesIO:
-    """导出结构化单表 Excel (.xlsx) 行程计划表（含门票费、游览时长、攻略建议与高德链接）."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -163,7 +160,6 @@ def _route_text(route: Dict[str, Any]) -> str:
 
 
 def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
-    """导出可保存分享的结构化中文攻略文本 (.txt)."""
     lines = [
         f"==========================================",
         f"  {trip_data.get('title', '智迹·武汉 旅游攻略')}",
@@ -229,7 +225,6 @@ def export_trip_to_text(trip_data: Dict[str, Any]) -> BytesIO:
 
 
 def export_trip_to_svg(trip_data: Dict[str, Any]) -> BytesIO:
-    """导出或保存内置矢量地图路线成图 (.svg)."""
     svg_content = trip_data.get("savedMapSvg") or render_route_svg(
         trip_data.get("days", []),
         title=trip_data.get("title", "智迹·武汉 矢量路线成图"),

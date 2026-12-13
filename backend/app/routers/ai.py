@@ -1,5 +1,3 @@
-"""AI 一句话生成攻略（双模式）与小红书文案成图路由（成员 B 负责）."""
-
 import asyncio
 from typing import Any, Dict
 from fastapi import APIRouter, Request
@@ -10,7 +8,6 @@ from app.schemas.common import ApiResponse
 from app.agent_service.intent_service import UnsupportedDestinationError, TravelConstraintError
 
 router = APIRouter(prefix="/api/ai", tags=["AI 攻略生成与小红书成图"])
-# 为前端 65 秒超时预留返回错误响应的时间。
 REQUEST_TIMEOUT_SECONDS = 55
 
 
@@ -31,7 +28,6 @@ async def _run(operation, request):
 async def generate_guide(
     payload: GenerateGuideRequest, request: Request
 ) -> ApiResponse[Dict[str, Any]]:
-    """一句话生成游玩攻略：支持 ai_direct（AI 直接排线）与 spatial_algo（内置算法排线）."""
     return await _run(generate_guide_by_prompt(
         prompt=payload.prompt,
         plan_mode=payload.planMode,
@@ -51,7 +47,6 @@ async def generate_guide(
 async def xiaohongshu_to_map(
     payload: XiaohongshuToMapRequest, request: Request
 ) -> ApiResponse[Dict[str, Any]]:
-    """小红书文案成图：抽取地名 + 消歧校验 + 排程 + 输出表格/文本/内置矢量图与高德连接."""
     return await _run(convert_xiaohongshu_to_map(
         raw_text=payload.rawText,
         days_count=payload.daysCount,

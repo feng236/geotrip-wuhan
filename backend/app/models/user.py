@@ -1,5 +1,3 @@
-"""用户实体 ORM 定义（成员 C 负责）."""
-
 from datetime import datetime
 from sqlalchemy import BigInteger, DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -8,7 +6,6 @@ from app.database import Base
 
 
 class User(Base):
-    """系统注册用户表 (`users`)."""
 
     __tablename__ = "users"
 

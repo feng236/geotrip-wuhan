@@ -1,5 +1,3 @@
-"""武汉 PostGIS 空间查询与离线片区判定服务（成员 A 负责）."""
-
 from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +8,6 @@ from app.spatial_engine.wuhan_geo import infer_wuhan_zone_fallback
 async def detect_zone_postgis(
     db: AsyncSession, lng: float, lat: float
 ) -> Tuple[str, str]:
-    """SQL 1：利用 PostGIS ST_Contains 判断 POI 所属武汉三镇片区与江岸分组."""
     sql = text(
         """
         SELECT zone_code, river_bank
@@ -33,7 +30,6 @@ async def find_nearby_food_postgis(
     radius_m: int = 1000,
     limit: int = 5,
 ) -> List[Dict[str, Any]]:
-    """SQL 2：1 km 缓冲区时段感知（过早/正餐）综合评分排序查询."""
     sql = text(
         """
         SELECT
@@ -84,11 +80,6 @@ async def find_nearby_by_category_postgis(
     *,
     distance_first: bool = False,
 ) -> List[Dict[str, Any]]:
-    """SQL 2b：按类目检索周边种子 POI（高德不可用时的回落数据源）.
-
-    与 SQL 2 的区别：不区分过早/正餐，按评分优先 + 距离次之排序，
-    用于酒店、景点等非餐饮类目的周边检索降级。
-    """
     sql = text(
         """
         SELECT
@@ -131,7 +122,6 @@ async def find_centroid_hotels_postgis(
     max_hotel_price: float = 500.0,
     limit: int = 5,
 ) -> List[Dict[str, Any]]:
-    """SQL 3：计算多日景点地理重心（ST_Centroid）并筛选距地铁 <= 600m 的酒店."""
     sql = text(
         """
         WITH centroid AS (
@@ -173,7 +163,6 @@ async def find_indoor_replacement_postgis(
     exclude_poi_ids: Optional[List[str]] = None,
     limit: int = 3,
 ) -> List[Dict[str, Any]]:
-    """SQL 4：雨天同片区室内替补点 K 最近邻查询（走 GIST `<->` 运算符）."""
     sql = text(
         """
         SELECT amap_poi_id, name, zone_code, address, avg_cost, rating,

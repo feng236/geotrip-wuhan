@@ -4,7 +4,7 @@ export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const HHMM_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
 export function rebuildEditedDay(previous, next) {
-  // A route belongs to an ordered pair, not to its departure node alone.
+
   const routeByPair = new Map(previous.slice(0, -1).map((from, i) => [from, {
     to: previous[i + 1],
     route: from.nextRoute,
@@ -317,7 +317,7 @@ export function chinaTodayIso() {
     const d = parts.find((p) => p.type === 'day')?.value
     if (y && m && d) return `${y}-${m}-${d}`
   } catch {
-    // 降级本地时钟
+
   }
   const now = new Date()
   const y = now.getFullYear()

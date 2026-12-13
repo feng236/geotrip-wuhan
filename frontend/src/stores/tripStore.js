@@ -99,7 +99,7 @@ export const useTripStore = defineStore('trip', {
         this.poiCatalog = Array.isArray(data?.pois) ? data.pois : []
         this.enrichPresets()
       } catch {
-        // Preset plans remain available even if the backend is offline.
+
       }
     },
     catalogEntry(node) {
@@ -115,7 +115,7 @@ export const useTripStore = defineStore('trip', {
         return next
       }
       this.savedTrips = this.savedTrips.map((trip) => trip.id?.startsWith('preset-') ? enrich(trip) : trip)
-      // Adding catalog facts to the same template must not reset the user's map viewport.
+
       if (!this.isDirty && this.currentTrip.id?.startsWith('preset-')) Object.assign(this.currentTrip, enrich(this.currentTrip))
     },
     resetSession() {

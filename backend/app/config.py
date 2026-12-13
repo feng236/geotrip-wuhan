@@ -1,11 +1,8 @@
-"""全局配置加载模块（成员 C 负责）."""
-
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """系统运行期配置，自动从 .env 读取并校验."""
 
     APP_NAME: str = "智迹·武汉 GeoTrip-Wuhan API"
     APP_VERSION: str = "1.0.0"
@@ -35,5 +32,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """返回单例配置对象."""
     return Settings()

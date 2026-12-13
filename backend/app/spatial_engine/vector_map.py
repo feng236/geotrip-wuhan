@@ -1,16 +1,8 @@
-"""武汉内置矢量地图生成器（GeoJSON 与可保存路线成图 SVG，成员 A 负责）.
-
-纯 Python 标准库实现，零外部重型依赖：
-1. build_wuhan_vector_geojson: 融合武汉 5 大片区边界面与景点空间节点，输出标准 GeoJSON FeatureCollection；
-2. render_route_svg: 将多日路线绘制到内置武汉三镇矢量底图上，返回可直接展示与保存下载的 SVG 字符串。
-"""
-
 import html
 from typing import Any, Dict, List, Tuple
 
 DAY_COLORS = ["#1890FF", "#52C41A", "#FA8C16", "#722ED1", "#EB2F96", "#13C2C2", "#F5222D"]
 
-# 武汉 5 大片区简化矢量多边形（GCJ-02 基准）
 WUHAN_ZONE_POLYGONS: List[Dict[str, Any]] = [
     {
         "zoneCode": "WUCHANG",
@@ -64,7 +56,6 @@ WUHAN_ZONE_POLYGONS: List[Dict[str, Any]] = [
     },
 ]
 
-# 长江与汉江主干流简化矢量折线（用于内置矢量图地理参考）
 YANGTZE_RIVER_COORDS = [
     [114.245, 30.490], [114.283, 30.545], [114.292, 30.562],
     [114.315, 30.585], [114.348, 30.618], [114.395, 30.648],
@@ -75,7 +66,6 @@ HAN_RIVER_COORDS = [
 
 
 def build_wuhan_vector_geojson(pois: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """生成武汉内置矢量地图标准 GeoJSON（包含三镇多边形、水系线与景点空间节点）."""
     features: List[Dict[str, Any]] = []
 
     for zone in WUHAN_ZONE_POLYGONS:
@@ -138,7 +128,6 @@ def _project_point(
     height: int,
     pad: int = 58,
 ) -> Tuple[float, float]:
-    """将 GCJ-02 经纬度线性投影至 SVG 画布平面坐标."""
     min_lng, max_lng, min_lat, max_lat = bounds
     span_x = max(max_lng - min_lng, 0.02)
     span_y = max(max_lat - min_lat, 0.02)
@@ -153,14 +142,12 @@ def render_route_svg(
     width: int = 860,
     height: int = 580,
 ) -> str:
-    """将多日行程路线叠加到武汉内置矢量地图（片区轮廓+两江水系）上，生成可保存 SVG."""
     all_pts: List[Tuple[float, float]] = []
     for day in days_schedule:
         for node in day.get("nodes", []):
             loc = node.get("location") or node
             all_pts.append((float(loc["lng"]), float(loc["lat"])))
 
-    # 取景范围必须同时包含底图片区与两江水系，否则只按景点算会把底图裁到画布外
     zone_pts: List[Tuple[float, float]] = [
         (float(pt[0]), float(pt[1]))
         for zone in WUHAN_ZONE_POLYGONS
@@ -186,7 +173,6 @@ def render_route_svg(
         '<rect width="100%" height="100%" fill="#F8FAFC"/>',
     ]
 
-    # 1. 绘制武汉五片区矢量多边形底图
     for zone in WUHAN_ZONE_POLYGONS:
         ring = zone["coords"][0]
         pts_str = " ".join(
@@ -205,7 +191,6 @@ def render_route_svg(
             f'{html.escape(zone["zoneName"])}</text>'
         )
 
-    # 2. 绘制长江与汉江矢量示意线
     for river_coords in (YANGTZE_RIVER_COORDS, HAN_RIVER_COORDS):
         r_pts = " ".join(
             f"{_project_point(pt[0], pt[1], bounds, width, height)[0]},"
@@ -217,12 +202,10 @@ def render_route_svg(
             'stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>'
         )
 
-    # 3. 标题栏
     svg_parts.append(
         f'<text x="26" y="34" font-size="17" font-weight="bold" fill="#0F172A">{html.escape(title)}</text>'
     )
 
-    # 4. 分日彩色路线与带序号景点标注
     legend_x = 26
     legend_y = height - 22
     for d_idx, day in enumerate(days_schedule):
@@ -230,7 +213,6 @@ def render_route_svg(
         color = day.get("dayColor") or DAY_COLORS[d_idx % len(DAY_COLORS)]
         nodes = day.get("nodes", [])
 
-        # 若节点带高德 polyline 则按折线点绘制，否则连直段
         route_pts: List[str] = []
         for idx, node in enumerate(nodes):
             loc = node.get("location") or node

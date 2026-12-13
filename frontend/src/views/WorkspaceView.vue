@@ -1,6 +1,6 @@
 <template>
   <div class="workspace dot-grid">
-    <!-- 顶部 Ren Halloway 风格导航条 -->
+
     <header class="top-bar">
       <div class="brand-cluster">
         <NavigatePill label="菜单" :items="navItems" compact @select="onNavAction" />
@@ -80,10 +80,9 @@
       </div>
     </header>
 
-    <!-- 左控右图工作台主体 -->
     <main class="main-split">
       <aside class="left-panel" :class="{ 'is-planning': activeTab === 'ai' }">
-        <!-- 左侧正上方双核心功能卡片切换栏 -->
+
         <nav class="left-mode-switcher" aria-label="工作台视图">
           <button
             type="button"
@@ -189,7 +188,6 @@
       </section>
     </main>
 
-    <!-- 像素导出预览模态框（无后端时仍可完整导出查看） -->
     <div v-if="exportPreview.open" class="modal-mask" @click.self="exportPreview.open = false">
       <div class="modal-box px-card">
         <div class="modal-head">
@@ -223,7 +221,6 @@ const router = useRouter()
 const tripStore = useTripStore()
 const authStore = useAuthStore()
 
-// 进入主工作台默认直接展示每日日程
 const activeTab = ref('schedule')
 const tripSections = [{ key: 'schedule', label: '日程' }, { key: 'lodging', label: '住宿' }, { key: 'meals', label: '餐饮' }]
 async function returnToSchedule() {
@@ -626,8 +623,6 @@ function downloadLocalFile() {
   color: var(--ink);
   background: #FFFBE6;
 }
-
-/* ---- 天气胶囊与雨天替补已迁到日程卡（TripSchedulePanel）按天展示 ---- */
 
 .actions-cluster {
   display: flex;

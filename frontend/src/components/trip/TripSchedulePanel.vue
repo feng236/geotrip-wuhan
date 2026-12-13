@@ -107,7 +107,6 @@
       </div>
     </section>
 
-    <!-- 顶部多天彩标页签 + 当天主题标题与日期/高德重算 -->
     <div class="day-nav-header">
       <div class="day-pills-row" role="group" aria-label="选择行程日期，可横向滑动">
         <button
@@ -182,7 +181,6 @@
       </div>
     </div>
 
-    <!-- 武汉天气预报与雨天室内替补：内联展开，避免浮层被卡片容器裁剪 -->
     <div v-if="rainPanelOpen" class="day-rain-panel">
       <div class="drp-head">
         <strong>武汉天气 &amp; 室内替补</strong>
@@ -265,7 +263,6 @@
       </details>
     </div>
 
-    <!-- 中央微叠卡片堆舞台 + 右侧竖排 SCROLL 指示器 -->
     <div class="deck-stage">
       <div ref="deckScrollRef" class="deck-scroll-wrap px-scroll">
         <section v-if="activeDay.transitReferences?.length" class="day-stations" aria-label="当天交通站">
@@ -279,7 +276,7 @@
           </ul>
         </section>
         <div :key="dayAnimKey" class="deck-list">
-          <!-- 首日出发起点接驳卡（非可拖拽景点，展示从确认起点前往第 1 站的交通衔接） -->
+
           <div v-if="activeDay.dayIndex === 1 && tripOrigin" class="origin-route-card">
             <div class="origin-card-top">
               <div class="origin-title-wrap">
@@ -300,8 +297,6 @@
                 </button>
               </div>
             </div>
-
-
 
             <div v-if="activeDay.nodes?.length" class="origin-leg-body">
               <template v-if="activeDay.originRoute">
@@ -364,7 +359,7 @@
             @drop.prevent="onDrop(idx)"
             @dragend="onDragEnd"
           >
-            <!-- 默认态清晰露出的卡片头部（序号 + 完整景点名 + 时间门票 + 编辑与拖拽手柄） -->
+
             <div class="spot-head">
               <div class="spot-head-left">
                 <span
@@ -432,10 +427,9 @@
               </div>
             </div>
 
-            <!-- 可用空间不足时才折叠详情 -->
             <div class="spot-details-grid">
               <div class="spot-details-inner" :inert="!isExpanded(idx)">
-                <!-- 内联编辑表单 -->
+
                 <div v-if="editingIdx === idx" class="spot-edit-form" @click.stop>
                   <div class="edit-grid">
                     <label class="span-2">
@@ -481,7 +475,6 @@
                   </div>
                 </div>
 
-                <!-- 正常展示态 -->
                 <template v-else>
                   <div v-if="node.specialtyDishes" class="specialty-tag">
                     特色推荐：{{ node.specialtyDishes }}
@@ -667,7 +660,6 @@ const dayDateInfo = (dayIndex) => {
 }
 const activeDayDate = computed(() => dayDateInfo(activeDay.value?.dayIndex))
 
-/* ---------- 当天天气：日期与「出发」保持一致，未设置出发日期时默认当前 ---------- */
 const weatherState = ref(null)
 const weatherLoading = ref(false)
 const weatherError = ref('')
@@ -724,7 +716,7 @@ const dayWeatherChip = computed(() => {
   const requested = data.requestedDate || ''
   const matched = !requested || data.dateMatched !== false
   if (!matched) {
-    // 高德免费预报只有 3~4 天，超出范围时后端会回落最近一天：这里不冒充当天天气
+
     const casts = data.casts || []
     const first = casts[0]
     return {
@@ -767,7 +759,6 @@ function pickAnchorNode(day) {
   return null
 }
 
-// 替补锚点：优先当天第一个有坐标的景点，没有则回落到整条行程（片区由后端 ST_Contains 判定）
 const activeRainAnchor = computed(() => {
   const current = pickAnchorNode(activeDay.value)
   if (current) return current
@@ -1110,9 +1101,6 @@ const activeDay = computed(
   () => daysList.value[currentSlot.value] || daysList.value[0] || { dayIndex: 1, nodes: [] }
 )
 
-// 切换天数 / 改出发日期 / 换行程存档时，天气随日期刷新。
-// 必须放在 activeDay 之后：activeDayIso 依赖 activeDay，immediate 的 watch 在 setup 阶段同步执行，
-// 提前定义会在 activeDay 初始化前取值，抛 "Cannot access 'activeDay' before initialization" 导致整页空白。
 watch(
   () => [activeDayIso.value, tripStore.currentTrip.id],
   () => {
@@ -1340,7 +1328,6 @@ watch(
   }
 )
 
-// ======================== 左键按住拖拽直接交换位置 ========================
 function onDragStart(e, idx) {
   if (editingIdx.value === idx) {
     e.preventDefault()
@@ -1460,7 +1447,6 @@ watch(
   gap: 8px;
 }
 
-/* 顶部摘要与防拥挤预算计算器 */
 .summary-strip {
   padding: 11px 14px;
   flex-shrink: 0;
@@ -1597,7 +1583,6 @@ watch(
   transition: width 0.3s ease;
 }
 
-/* 顶部多天页签与标题 */
 .day-nav-header {
   display: flex;
   flex-direction: column;
@@ -1692,7 +1677,6 @@ watch(
   flex-shrink: 0;
 }
 
-/* 微叠卡舞台与右侧圆点指示 */
 .deck-stage {
   flex: 1;
   min-height: 0;
@@ -1716,7 +1700,6 @@ watch(
   gap: 10px;
 }
 
-/* 单张景点叠层卡片 */
 .spot-card {
   position: relative;
   background: #FFFFFF;
@@ -1775,7 +1758,6 @@ watch(
   background: #F4F9FF;
 }
 
-/* 当前展开卡：放大跃出突出展示 */
 .spot-card.is-expanded {
   background: #FFFFFF;
   opacity: 1;
@@ -1794,14 +1776,12 @@ watch(
   font-size: 17px;
 }
 
-/* 正在拖拽的原卡 */
 .spot-card.is-dragging {
   opacity: 0.45;
   cursor: grabbing;
   transform: scale(0.98);
 }
 
-/* 拖拽落点高亮 */
 .spot-card.is-drop-target {
   background: #FFFBE6;
   border-color: #FF8A3D;
@@ -1888,7 +1868,6 @@ watch(
 .date-inline-picker { display: inline-flex; align-items: center; gap: 4px; border: 2px solid var(--ink); border-radius: 10px; background: #FFFBE6; padding: 3px 7px; font-size: var(--text-detail); font-weight: 700; color: var(--ink); }
 .date-input { border: 0; background: transparent; color: var(--ink); font-size: var(--text-detail); font-weight: 700; font-family: inherit; padding: 0; }
 
-/* 当天天气胶囊：日期与「出发」联动 */
 .day-weather-pill { display: inline-flex; align-items: center; gap: 5px; font-family: inherit; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 10px; border: 2px solid var(--ink); background: #FFF7E6; color: #92400E; cursor: pointer; transition: transform 0.12s ease, box-shadow 0.12s ease; }
 .day-weather-pill:hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
 .day-weather-pill.is-rainy { background: #E0F2FE; color: #075985; }
@@ -1898,7 +1877,6 @@ watch(
 .dw-temp { font-style: normal; font-size: 12px; opacity: 0.72; }
 .dw-badge { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 9999px; background: var(--ink); color: #fff; }
 
-/* 雨天室内替补（内联展开） */
 .day-rain-panel { margin: 6px 4px 8px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 12px; background: #F0F9FF; }
 .drp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .drp-head strong { font-size: 13px; }
@@ -2167,7 +2145,6 @@ watch(
   padding-left: 2px;
 }
 
-/* CSS Grid 平滑展开全部信息 */
 .spot-details-grid {
   display: grid;
   grid-template-rows: 0fr;
@@ -2299,7 +2276,6 @@ watch(
   background: #E9E0FF;
 }
 
-/* 卡片内联编辑表单 */
 .spot-edit-form {
   padding: 10px;
   border-top: 2px dashed rgba(16, 34, 63, 0.2);
@@ -2367,7 +2343,6 @@ watch(
   color: var(--muted);
 }
 
-/* 右侧竖排 SCROLL 指示器 */
 .day-pager {
   position: absolute;
   right: 0;

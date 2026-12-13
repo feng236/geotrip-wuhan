@@ -1,4 +1,3 @@
-"""Fixed seed corpus with distinct authored situations and balanced scenario combinations."""
 import json
 import random
 from itertools import combinations
@@ -121,8 +120,6 @@ def diverse_cases():
         pools[int(left % 10 >= 8 and right % 10 >= 8)].append((left, right))
     for pool in pools:
         rng.shuffle(pool)
-    # Holdout contains authored phrasings absent from development, plus fresh
-    # combinations involving them. No numeric or place-name substitution.
     dev = [(i,) for i in range(100) if i % 10 < 8]
     hold = [(i,) for i in range(100) if i % 10 >= 8]
     dev_pool = [p for p in pools[0] if all(i % 10 < 8 for i in p)]

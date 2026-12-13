@@ -135,7 +135,6 @@ button, input, select, textarea {
   color: #FFFFFF;
 }
 
-/* 像素滚动条 */
 .px-scroll::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -151,7 +150,6 @@ button, input, select, textarea {
   background: var(--ink);
 }
 
-/* Element Plus 统一融合 Ren Halloway 粗边风格 */
 .el-input__wrapper,
 .el-textarea__inner {
   border: 2px solid var(--ink) !important;

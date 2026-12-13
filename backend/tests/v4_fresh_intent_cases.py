@@ -1,4 +1,3 @@
-"""Independent challenge set. Authors, wording and combinations differ from the 1,000-case set."""
 from collections import defaultdict
 from itertools import combinations
 import json

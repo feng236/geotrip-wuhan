@@ -1,5 +1,3 @@
-"""B 模块需求解析：人数和预算口径由代码计算。"""
-
 import re
 from app.agent_service.llm_client import llm_failure_label, llm_failure_reason
 from datetime import date, datetime, timedelta, timezone
@@ -9,7 +7,7 @@ from pydantic import BaseModel, Field
 
 
 class UnsupportedDestinationError(ValueError):
-    """可直接向用户展示的目的地范围错误。"""
+    pass
 
 
 class StartLocation(BaseModel):
@@ -34,10 +32,9 @@ class DayConstraint(BaseModel):
 
 
 class TravelConstraintError(ValueError):
-    """输入中明确的旅行条件无法落地时，返回具体原因。"""
+    pass
 
 
-# 常见无“市”后缀的城市名用于离线识别；其余显式“目的地/城市”及“X市”也校验。
 _CITY_NAMES = ("北京 天津 上海 重庆 南京 苏州 杭州 宁波 合肥 福州 厦门 南昌 济南 青岛 "
                "郑州 长沙 广州 深圳 珠海 南宁 海口 三亚 成都 昆明 贵阳 拉萨 西安 兰州 "
                "西宁 银川 乌鲁木齐 呼和浩特 太原 石家庄 沈阳 大连 长春 哈尔滨 "
@@ -45,7 +42,6 @@ _CITY_NAMES = ("北京 天津 上海 重庆 南京 苏州 杭州 宁波 合肥 �
 
 
 def validate_destination(prompt, model_city=None):
-    """区分出发城市与目的地；出现武汉不能掩盖随后明确的外地目的地。"""
     cities = "|".join(sorted(_CITY_NAMES, key=len, reverse=True))
     pattern = rf"(?:{cities})(?:市)?|[\u4e00-\u9fff]{{2,6}}市"
     for match in re.finditer(pattern, prompt):
@@ -64,7 +60,6 @@ def validate_destination(prompt, model_city=None):
                        or prompt.strip() == city)
         if destination and city.removesuffix("市") != "武汉":
             raise UnsupportedDestinationError(f"目前仅支持武汉市内旅行，暂不支持以{city}为目的地。")
-    # 覆盖不在简表里的“去 X 玩/旅游”，仍保留具体库外景点给地点核验器处理。
     for match in re.finditer(r"(?:去|到|前往|目的地[为是：:]?)([\u4e00-\u9fff]{2,8}?)(?=玩|旅游|旅行|游玩|自由行|\d+[天日])", prompt):
         place = match[1]
         if re.search(r"不(?:想|要)?$", prompt[max(0, match.start()-3):match.start()]):
@@ -78,7 +73,6 @@ def validate_destination(prompt, model_city=None):
             continue
         raise UnsupportedDestinationError(f"目前仅支持武汉市内旅行，请确认“{place}”是否为武汉具体地点。")
     if model_city and model_city in prompt and model_city.removesuffix("市") != "武汉":
-        # 模型补充只接受原文明示的目的地字段，避免误把出发城市当作目的地。
         if re.search(r"(?:目的地|旅游城市)[为是：:\s]*" + re.escape(model_city), prompt):
             raise UnsupportedDestinationError("目前仅支持武汉市内旅行，请修改目的地。")
 
@@ -175,7 +169,6 @@ def explicit_trip_constraints(prompt: str, days: int) -> dict:
             "打车", "出租车", "网约车", "自驾", "开车"} else "transit"
         for day in selected:
             constraints.setdefault(day, {"dayIndex": day})["transportMode"] = value
-    # 抵达时间只来自原文，不将“下午三点到站”当成景点的游览时刻。
     arrival = re.search(r"(?:(上午|下午|晚上|中午|凌晨))?([零一二两三四五六七八九十\d]+)"
         r"(?:[:：]([0-5]\d)|点(?:(半)|([零一二两三四五六七八九十\d]+)分?)?)"
         r"(?:左右)?(?:到达|抵达|到)(?:武汉|汉口|武昌|站|机场)", prompt)
@@ -199,7 +192,6 @@ _BREAKFAST = r"(?:过早|早餐|早饭)"
 
 
 def explicit_breakfast(prompt: str) -> dict:
-    """Only override model breakfast fields for a clearly stated user preference."""
     negative = rf"(?:别|不要|不用|不需要|不想|不|无需|免去|跳过|省略)\s*(?:再|给我们|给我|帮我)?\s*(?:安排|预留|准备|吃)?\s*{_BREAKFAST}|{_BREAKFAST}\s*(?:不用安排|不安排|不要安排|别安排|跳过|不吃)"
     own = rf"{_BREAKFAST}\s*(?:自己解决|自行解决|自己安排|自带|自理)|(?:自带|自备)\s*{_BREAKFAST}"
     positive = (rf"(?:想|想要|需要|要|安排|预留|推荐|找|吃|去|计划|希望)[^，,。；;！？!?\n]{{0,10}}{_BREAKFAST}"
@@ -262,7 +254,6 @@ def explicit_intent(prompt: str) -> dict:
             result.update(budget_amount=money(match[1], match[2]),
                           budget_basis="per_person" if re.match(r"\s*(?:元)?\s*(?:/人|每人)", prompt[match.end():]) else "total",
                           budget_provided=True)
-    # 「江汉路步行街」「光谷步行街」是地名后缀，不代表选择步行出行。
     if re.search(r"步行(?!街|区|道)|徒步", prompt) and not re.search(r"不(?:想|要)?步行", prompt):
         result["transport_mode"] = "walking"
     elif re.search(r"自驾|开车|打车|出租车|网约车", prompt):
@@ -344,7 +335,6 @@ INTENT_OUTPUT_SCHEMA = _strict_object({
 
 
 def normalize_model_intent(value):
-    """Model-facing null means unspecified, not an itinerary override."""
     return {key: item for key, item in value.items() if item is not None}
 
 
@@ -375,7 +365,6 @@ async def parse_intent(prompt, llm, transport_mode="transit", *,
     else:
         failure_reason = "LLM_NOT_CONFIGURED"
         warnings.append("未配置大模型，当前使用规则解析和空间算法。")
-    # 模型负责语义理解；规则补足确定值，不再用空规则结果抹掉模型解析。
     model_constraints = data.get("day_constraints") or []
     data = {"transport_mode": transport_mode, **data, **explicit}
     validate_destination(prompt, data.get("destination_city"))
@@ -392,7 +381,6 @@ async def parse_intent(prompt, llm, transport_mode="transit", *,
     data["destination"] = destination
     if day_constraints is not None:
         data["day_constraints"] = day_constraints
-    # 每日时长只接受原文中的明确上限，模型猜测不能变成算法硬约束。
     data["max_daily_visit_min"] = explicit.get("max_daily_visit_min")
     if total_budget is not None:
         data.update(budget_amount=total_budget, budget_basis="total", budget_provided=True)

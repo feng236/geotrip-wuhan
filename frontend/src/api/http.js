@@ -123,7 +123,7 @@ http.interceptors.response.use(
           if (msg) error.apiMessage = msg
         }
       } catch {
-        // 非 JSON Blob 错误体时继续走状态码兜底文案
+
       }
     }
     if (error.response?.status === 401) expireSession(error.config)

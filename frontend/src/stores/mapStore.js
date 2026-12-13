@@ -6,9 +6,6 @@ import { normalizeOrigin } from '../data/tripEdits'
 
 export const DAY_COLORS = DAY_PALETTE
 
-/**
- * 地图视图与覆盖物状态管理（支持真实高德在线地图与内置像素矢量图双模式）
- */
 export const useMapStore = defineStore('map', {
   state: () => ({
     mapMode: 'vector',
@@ -40,7 +37,7 @@ export const useMapStore = defineStore('map', {
           this.hotelOverlayGroup.clearOverlays?.()
           map?.remove(this.hotelOverlayGroup)
         } catch {
-          // 忽略地图销毁期异常
+
         }
         this.hotelOverlayGroup = null
       }
@@ -48,7 +45,7 @@ export const useMapStore = defineStore('map', {
         try {
           map?.remove(this.hotelRadiusCircle)
         } catch {
-          // 忽略地图销毁期异常
+
         }
         this.hotelRadiusCircle = null
       }
@@ -85,7 +82,7 @@ export const useMapStore = defineStore('map', {
         try {
           map?.remove(this.pendingPickMarker)
         } catch {
-          // 忽略地图销毁期异常
+
         }
         this.pendingPickMarker = null
       }
@@ -121,7 +118,7 @@ export const useMapStore = defineStore('map', {
         try {
           this.mapInstance?.remove(this.pendingPickMarker)
         } catch {
-          // 忽略地图销毁期异常
+
         }
         this.pendingPickMarker = null
       }

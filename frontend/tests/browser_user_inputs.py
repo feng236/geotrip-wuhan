@@ -1,5 +1,3 @@
-"""Exercise natural language inputs through the browser and the live local planning API."""
-
 import asyncio
 import json
 

@@ -1,4 +1,3 @@
-"""Exercise live Amap point-to-point directions in the guest workspace."""
 import asyncio
 
 from websockets.asyncio.client import connect

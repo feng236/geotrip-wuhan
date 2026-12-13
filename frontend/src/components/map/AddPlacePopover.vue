@@ -53,7 +53,6 @@
       >搜索地点</button>
     </div>
 
-    <!-- Tab 1: 武汉交通枢纽 -->
     <div v-if="activeTab === 'hub'" class="pop-body">
       <div class="hub-filter-row">
         <button
@@ -86,7 +85,6 @@
       </div>
     </div>
 
-    <!-- Tab 2: 我的位置 / 地图点击选点 -->
     <div v-else-if="activeTab === 'pick'" class="pop-body">
       <div class="pick-actions-bar">
         <button
@@ -114,7 +112,6 @@
         {{ locateError }}
       </div>
 
-      <!-- 待确认选点表单 -->
       <div v-if="mapStore.pendingPick" class="pending-pick-card">
         <div class="pending-pick-head">
           <strong>当前已选位置</strong>
@@ -191,7 +188,6 @@
       </details>
     </div>
 
-    <!-- Tab 3: 搜索地点 -->
     <div v-else class="pop-body">
       <div class="search-bar-row">
         <input

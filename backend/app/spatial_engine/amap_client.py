@@ -1,5 +1,3 @@
-"""高德 Web 服务 API 异步代理客户端（含令牌桶限流与二级 LRU 缓存，成员 A 负责）."""
-
 import asyncio
 import re
 import time
@@ -11,12 +9,10 @@ from app.config import get_settings
 
 
 def _as_text(value: Any) -> str:
-    """高德对无值字段返回空列表 []，统一安全转换为字符串."""
     return value if isinstance(value, str) else ""
 
 
 def _to_int(value: Any, default: int = 0) -> int:
-    """高德数字字段可能是字符串，安全转为整数."""
     try:
         return int(float(_as_text(value) or value))
     except (TypeError, ValueError):
@@ -31,7 +27,6 @@ def _to_float(value: Any, default: float = 0.0) -> float:
 
 
 def _optional_float(value: Any) -> Optional[float]:
-    """高德数值字段可能是字符串、空列表或缺失，无值时返回 None（区别于 0）."""
     if isinstance(value, list):
         value = value[0] if value else None
     if value is None or value == "":
@@ -43,13 +38,11 @@ def _optional_float(value: Any) -> Optional[float]:
 
 
 def _clean_text(value: Any) -> str:
-    """高德字符串字段常以空列表 [] 表示无值."""
     if isinstance(value, list):
         return str(value[0]).strip() if value else ""
     return str(value).strip() if value not in (None, "[]") else ""
 
 
-# 周边检索类目 → 高德 typecode（v3 place/around 支持用 | 合并多个类型）
 NEARBY_KIND_SPECS: Dict[str, Dict[str, str]] = {
     "food": {"types": "050000", "keywords": "", "nodeType": "FOOD", "label": "餐饮"},
     "hotel": {"types": "100000", "keywords": "", "nodeType": "HOTEL", "label": "住宿"},
@@ -59,11 +52,6 @@ NEARBY_KIND_SPECS: Dict[str, Dict[str, str]] = {
 
 
 def parse_nearby_poi(poi: Dict[str, Any], kind: str) -> Optional[Dict[str, Any]]:
-    """把高德 place/around 单条 POI 规整成前端可直接渲染的扁平结构.
-
-    关键点：评分/人均/营业时间藏在 `biz_ext` 里，且类型不统一
-    （字符串 "4.4"、空列表 []、缺失），必须逐字段容错。
-    """
     if not isinstance(poi, dict):
         return None
     name = _clean_text(poi.get("name"))
@@ -106,7 +94,6 @@ def parse_nearby_poi(poi: Dict[str, Any], kind: str) -> Optional[Dict[str, Any]]
 
 
 def _append_polyline(target: List[str], polyline: Any) -> None:
-    """把高德 'lng,lat;lng,lat' 折线串追加到目标点列，并去掉相邻重复点."""
     text = _as_text(polyline)
     if not text:
         return
@@ -119,7 +106,6 @@ def _append_polyline(target: List[str], polyline: Any) -> None:
 
 
 def _collect_walking_points(walking: Dict[str, Any], points: List[str]) -> None:
-    """公交方案中的步行段（含步行导航步骤折线）."""
     steps = walking.get("steps") or []
     for step in steps:
         if isinstance(step, dict):
@@ -129,14 +115,12 @@ def _collect_walking_points(walking: Dict[str, Any], points: List[str]) -> None:
 
 
 def _collect_bus_points(bus: Dict[str, Any], points: List[str]) -> None:
-    """公交/地铁乘车段：取第一条（推荐）线路的站点折线."""
     lines = bus.get("buslines") or []
     if lines and isinstance(lines[0], dict):
         _append_polyline(points, lines[0].get("polyline"))
 
 
 def _collect_railway_points(railway: Dict[str, Any], points: List[str]) -> None:
-    """城际铁路段：用上/下车站坐标衔接."""
     for key in ("dep_station", "arr_station"):
         station = railway.get(key)
         if isinstance(station, dict):
@@ -144,7 +128,6 @@ def _collect_railway_points(railway: Dict[str, Any], points: List[str]) -> None:
 
 
 def _transit_line_name(segment: Dict[str, Any]) -> str:
-    """提取公交方案内的线路名，用于生成「地铁2号线 → 402路」式摘要."""
     bus = segment.get("bus")
     if isinstance(bus, dict):
         lines = bus.get("buslines") or []
@@ -159,11 +142,6 @@ def _transit_line_name(segment: Dict[str, Any]) -> str:
 
 
 def parse_route_response(data: Optional[Dict[str, Any]], mode: str) -> Optional[Dict[str, Any]]:
-    """解析高德路径规划响应，输出统一结构（真实道路折线 polyline + 距离耗时）.
-
-    步行/驾车：拼接 route.paths[0].steps[].polyline；
-    公交：在 route.transits 中择优（耗时最短），依序拼接步行段、乘车段与铁路段折线。
-    """
     if not isinstance(data, dict) or data.get("status") != "1":
         return None
     route = data.get("route")
@@ -255,7 +233,6 @@ def parse_route_response(data: Optional[Dict[str, Any]], mode: str) -> Optional[
 
 
 class _TokenBucketLimiter:
-    """简单异步令牌桶限流器，防止并发请求触发高德 QPS 上限."""
 
     def __init__(self, qps: int = 3) -> None:
         self._interval = 1.0 / max(qps, 1)
@@ -272,7 +249,6 @@ class _TokenBucketLimiter:
 
 
 class AmapClient:
-    """高德地图 Web 服务 API 异步代理，内置 LRU 缓存与本地降级能力."""
 
     BASE_URL = "https://restapi.amap.com/v3"
 
@@ -282,7 +258,6 @@ class AmapClient:
         self._limiter = _TokenBucketLimiter(settings.AMAP_QPS_LIMIT)
         self._cache: OrderedDict[str, Any] = OrderedDict()
         self._max_cache_size = max_cache_size
-        # 记录最近一次失败原因，供接口层做降级说明（如 INVALID_USER_KEY / 限流超时）
         self.last_error: str = ""
 
     def _get_cache(self, key: str) -> Optional[Any]:
@@ -339,7 +314,6 @@ class AmapClient:
         return None
 
     async def search_poi(self, keywords: str, city: str = "武汉", limit: int = 5) -> List[Dict[str, Any]]:
-        """关键字搜索真实 POI."""
         data = await self._request(
             "/place/text",
             {"keywords": keywords, "city": city, "citylimit": "true", "offset": limit},
@@ -349,7 +323,6 @@ class AmapClient:
     async def search_around(
         self, lng: float, lat: float, keywords: str = "", radius_m: int = 1000, limit: int = 5
     ) -> List[Dict[str, Any]]:
-        """周边缓冲区搜索真实餐饮/酒店 POI（原始高德结构，保留向后兼容）."""
         data = await self._request(
             "/place/around",
             {"location": f"{lng:.6f},{lat:.6f}", "keywords": keywords, "radius": radius_m, "offset": limit},
@@ -365,11 +338,6 @@ class AmapClient:
         limit: int = 8,
         meal_slot: str = "LUNCH",
     ) -> List[Dict[str, Any]]:
-        """按类目检索周边设施，返回已解析 biz_ext（评分/人均/营业时间）的扁平结构.
-
-        kind: food | hotel | transit | parking
-        过早（BREAKFAST）没有独立高德类目，用「热干面」关键词命中早餐店。
-        """
         spec = NEARBY_KIND_SPECS.get(kind) or NEARBY_KIND_SPECS["food"]
         keywords = spec["keywords"]
         if kind == "food" and meal_slot == "BREAKFAST":
@@ -380,7 +348,6 @@ class AmapClient:
             "types": spec["types"],
             "offset": max(1, min(int(limit), 25)),
             "extensions": "all",
-            # 餐饮/住宿按综合权重排序，交通/停车按距离排序
             "sortrule": "weight" if kind in ("food", "hotel") else "distance",
         }
         if keywords:
@@ -391,11 +358,6 @@ class AmapClient:
         return [item for item in items if item]
 
     async def get_weather(self, adcode: str = "420100", target_date: Optional[str] = None) -> Dict[str, Any]:
-        """获取武汉市（adcode=420100）预报天气，无 Key 或失败时返回安全默认结构.
-
-        target_date（YYYY-MM-DD）用于取行程首日天气；不传则取预报第一天。
-        高德 weatherInfo 免费版只给未来 3~4 天，超出范围时回落为最近一天并标注。
-        """
         data = await self._request("/weather/weatherInfo", {"city": adcode, "extensions": "all"})
         casts: List[Dict[str, Any]] = []
         if isinstance(data, dict) and data.get("forecasts"):
@@ -452,7 +414,6 @@ class AmapClient:
     async def get_route_raw(
         self, origin: Tuple[float, float], destination: Tuple[float, float], mode: str = "transit"
     ) -> Optional[Dict[str, Any]]:
-        """调用高德路径规划 API 返回原始响应（未配 Key 或限流时返回 None 交由上层估算）."""
         orig_str = f"{origin[0]:.6f},{origin[1]:.6f}"
         dest_str = f"{destination[0]:.6f},{destination[1]:.6f}"
         endpoint_map = {
@@ -469,9 +430,5 @@ class AmapClient:
     async def get_route(
         self, origin: Tuple[float, float], destination: Tuple[float, float], mode: str = "transit"
     ) -> Optional[Dict[str, Any]]:
-        """返回解析后的真实道路路线：距离、耗时与拼接好的高德 polyline 折线.
-
-        结构：{mode, source, distanceMeters, durationSec, durationMin, polyline, pointCount, transit?}
-        """
         raw = await self.get_route_raw(origin, destination, mode=mode)
         return parse_route_response(raw, mode)

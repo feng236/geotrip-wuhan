@@ -1,5 +1,3 @@
-"""输出待核实或超过复核周期的 POI 字段，不联网，也不自动修改数据。"""
-
 import argparse
 from datetime import date, timedelta
 

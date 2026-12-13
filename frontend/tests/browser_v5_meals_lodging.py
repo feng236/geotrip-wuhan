@@ -1,4 +1,3 @@
-"""Exercise meal and lodging date selection against real local nearby results."""
 import asyncio
 
 from browser_v4_support import Tab, base, browser, connect, wait_devtools

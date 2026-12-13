@@ -1,5 +1,3 @@
-"""种子数据加载辅助模块（供建库与离线矢量地图共享读取）."""
-
 import importlib.util
 from pathlib import Path
 from types import ModuleType

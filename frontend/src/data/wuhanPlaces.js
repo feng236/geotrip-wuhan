@@ -91,7 +91,7 @@ export function buildAmapMarkerUri(lng, lat, name = '') {
 }
 
 const RAW_HUBS = [
-  // hub: 机场 · 火车站
+
   {
     poiId: 'WH_HUB_TIANHE',
     name: '武汉天河国际机场（T3）',
@@ -142,7 +142,7 @@ const RAW_HUBS = [
     zoneCode: 'HONGSHAN',
     location: { lng: 114.444965, lat: 30.483619 },
   },
-  // ferry: 轮渡码头
+
   {
     poiId: 'WH_FERRY_ZHONGHUALU',
     name: '中华路1号码头',
@@ -163,7 +163,7 @@ const RAW_HUBS = [
     zoneCode: 'HANKOU',
     location: { lng: 114.293297, lat: 30.576293 },
   },
-  // metro: 核心地铁换乘站
+
   {
     poiId: 'WH_METRO_SIMENKOU',
     name: '司门口黄鹤楼地铁站',
@@ -384,10 +384,6 @@ export function searchLocalPlaces(keyword, extraCatalog = []) {
     .slice(0, 12)
 }
 
-// ── WGS-84 → GCJ-02 ────────────────────────────────────────────────
-// 浏览器 navigator.geolocation 返回 WGS-84 原始坐标，而高德底图与全系统
-// 业务数据统一为 GCJ-02（见 db/coord_transform.py）。直接混用会偏移约 590 米，
-// 因此定位结果必须先纠偏再落图。
 const GCJ_A = 6378245.0
 const GCJ_EE = 0.00669342162296594323
 

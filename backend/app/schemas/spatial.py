@@ -1,11 +1,8 @@
-"""空间算法、高德路径与内置矢量地图接口契约（成员 A 负责）."""
-
 from typing import List, Optional
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class RouteWeights(BaseModel):
-    """内置路径规划四维权重配置."""
 
     distance: float = Field(default=0.35, ge=0.0, le=1.0)
     time: float = Field(default=0.25, ge=0.0, le=1.0)
@@ -14,12 +11,6 @@ class RouteWeights(BaseModel):
 
 
 class PoiNodeInput(BaseModel):
-    """候选空间节点入参.
-
-    同时兼容两种命名：接口契约的驼峰（ticketPrice）与
-    `/api/spatial/vector-map` 原样返回的下划线结构（ticket_price），
-    避免前端把地图点位直接回传到 /plan-route 时门票、时长、分类被静默丢弃。
-    """
 
     model_config = ConfigDict(populate_by_name=True, extra="ignore")
 
@@ -44,7 +35,6 @@ class PoiNodeInput(BaseModel):
 
 
 class PlanRouteRequest(BaseModel):
-    """内置多目标路径规划请求."""
 
     daysCount: int = Field(default=3, ge=1, le=7)
     maxBudget: float = Field(default=2000.0, ge=0.0)
@@ -62,7 +52,6 @@ class ScenicLoopRequest(BaseModel):
 
 
 class AmapRouteRequest(BaseModel):
-    """高德地图 API 自动路线规划请求（单日节点序列）."""
 
     dayIndex: int = Field(default=1, ge=1)
     transportMode: str = Field(default="transit", pattern="^(transit|driving|walking)$")

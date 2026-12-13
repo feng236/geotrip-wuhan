@@ -1,5 +1,3 @@
-"""B模块编排：理解需求、核验实体、受约束排程、统一输出。"""
-
 import asyncio
 import json
 import math
@@ -164,7 +162,6 @@ def _lunch_position(timed, n_nodes):
             candidates.append((max(end, 11 * 60 + 45), index + 1))
     if candidates:
         return min(candidates, key=lambda item: abs(item[0] - 12 * 60))[1]
-    # 若一场长活动直接跨过午餐窗口，把午餐放在该活动之前。
     return next((index for index, _, start, duration, _ in timed
                  if start + duration >= 12 * 60 + 30), n_nodes)
 
@@ -204,7 +201,6 @@ def _assemble_formatted_days(raw_days, transport_mode="transit", people=1, warni
             not_before = max(not_before or 0, 8 * 60 + 40)
         timed, omitted, meal_breaks = _schedule_day(nodes, speed, not_before=not_before, not_after=not_after)
         if initial_route and timed and timed[0][1] is not nodes[0]:
-            # 首站因容量被跳过时，不能沿用指向被跳过地点的高德路线。
             nodes = [entry[1] for entry in timed]
             initial_route = _origin_leg(origin, nodes[0], transport_mode, people)
             not_before = int(origin.departureTime[:2]) * 60 + int(origin.departureTime[3:]) + initial_route["durationMin"]
@@ -236,8 +232,6 @@ def _assemble_formatted_days(raw_days, transport_mode="transit", people=1, warni
             if facts:
                 state = facts["ticket"]["status"]
                 if state in {"verified", "free", "reference"}:
-                    # When the seed's average duplicates a stale ticket, use the reviewed ticket
-                    # for both. A distinct consumption estimate remains separate.
                     if cost == ticket:
                         cost = facts["ticket"]["amount"]
                     ticket = facts["ticket"]["amount"]
@@ -258,7 +252,6 @@ def _assemble_formatted_days(raw_days, transport_mode="transit", people=1, warni
             if (ticket is None and (not facts or facts["ticket"]["status"] != "not_applicable")) or cost is None:
                 unknown.append(node["name"])
             if kind == "HOTEL":
-                # 种子房费按每间每晚计；相同酒店在行程中重复出现不重复计费。
                 identifier = node.get("poiId", node["name"])
                 if identifier not in charged_hotels:
                     breakdown[category] += known * math.ceil(people / 2) * max(len(raw_days) - 1, 0)
@@ -276,7 +269,6 @@ def _assemble_formatted_days(raw_days, transport_mode="transit", people=1, warni
                               "durationMin": minutes, "source": "estimate", **route_cost,
                               "polyline": f"{lng:.6f},{lat:.6f};{float(nxt['lng']):.6f},{float(nxt['lat']):.6f}"}
                 if node.get("_routeDestination") == (nxt["lng"], nxt["lat"]):
-                    # 替换同一路段的估算费用；A 的公交线路与票价证据原样保留。
                     breakdown["transport"] -= route_cost["estimatedCost"]
                     next_route = dict(node["_nextRoute"])
                     breakdown["transport"] += next_route["estimatedCost"]
@@ -327,7 +319,6 @@ def _metrics(raw_days, algorithm):
 
 
 def _spatial(pois, intent, weights, warnings):
-    # 算法内部用0作为未知费用的评分占位；对外仍保留None和不完整费用标志。
     prepared = [dict(p, ticketPrice=_money(p.get("ticket_price")) or 0,
                      estimatedCost=_money(p.get("avg_cost")) or 0) for p in pois]
     time_options = ({"max_daily_visit_min": intent.max_daily_visit_min}
@@ -346,7 +337,6 @@ def _spatial(pois, intent, weights, warnings):
                                      p.get("category", p.get("nodeType")) == "HOTEL" for p in prepared
                                  ), mount_meals=any(p.get("category", p.get("nodeType")) in {"FOOD", "BREAKFAST"}
                                                    for p in prepared), **time_options)
-    # A新版会额外挂载吃住。B只接受本次已经确认的候选，避免“只去X”被扩成推荐游。
     allowed = {p["name"]: p for p in pois}
     days = [[_enrich({**allowed[p["name"]], **p}) for p in day if p["name"] in allowed]
             for day in result["days"]]
@@ -360,7 +350,6 @@ def _spatial(pois, intent, weights, warnings):
         kind = poi.get("category", poi.get("nodeType", "SCENIC"))
         if poi.get("optionalCandidate"):
             continue
-        # A可能按景点数缩短行程，从而不再挂住宿；B仍保留请求天数及已确认的吃住。
         if kind in {"FOOD", "BREAKFAST", "HOTEL"} or poi.get("requiredVisit"):
             if kind != "HOTEL" or intent.days > 1:
                 target = min((day for day in days if day), default=days[0], key=lambda day:
@@ -467,7 +456,6 @@ def _validate_ai_plan(data, pois, intent, visit_order=()):
 
 def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, **extra):
     start_date = intent.start_date or china_today()
-    # 分天后再核验票价与预约资料；跨有效期的行程不能共用最后一天的事实。
     raw_days = [[dict(node, poiFacts=poi_facts(node, today=start_date + timedelta(days=index)))
                  for node in day] for index, day in enumerate(raw_days)]
     assembled = _assemble_formatted_days(raw_days, intent.transport_mode, intent.people, warnings,
@@ -531,7 +519,6 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
 
 
 def _nearby_candidates(resolved, intent, prompt, warnings, *, automatic=False):
-    """保留指定游览点，以已定位的中心补充可选景点，排程仍由现有引擎选择。"""
     visits = [p for p in resolved if p.get("planningRole") != "area"]
     if not intent.recommend_nearby:
         return visits
@@ -623,22 +610,18 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                                          destination=destination, day_constraints=day_constraints)
     await resolve_trip_endpoints(intent)
     mentions = extract_place_mentions(prompt, distinguish_areas=True)
-    # 模型给出的关键词必须在原文出现，不能成为虚构POI的入口。
     for keyword in intent.keywords + intent.nearby_anchor_names:
         if keyword in prompt and not any(m.name == normalize_wuhan_place_name(keyword) for m in mentions):
             mention = mention_from_keyword(prompt, keyword, distinguish_areas=True)
             if mention:
                 mention.source_order = len(mentions) + 1
                 mentions.append(mention)
-    # 端点可以是车站、酒店或其他地点，不能占用游览候选池。
     endpoint_names = {normalize_wuhan_place_name(n) for n in (intent.origin_name, intent.destination_name) if n}
     for mention in mentions:
         if mention.name in endpoint_names:
             mention.role = "transit"
     visits = {m.name for m in mentions if m.role == "visit"}
     named_visits = sorted((m for m in mentions if m.role == "visit"), key=lambda mention: mention.start)
-    # The parser deduplicates a POI. A later “先去 A 再去 B” still imposes an order
-    # when the same POIs were first mentioned as an unordered list.
     occurrences = sorted((match.start(), match.end(), mention.source_order)
                          for mention in named_visits if mention.raw_name
                          for match in re.finditer(re.escape(mention.raw_name), prompt))
@@ -650,7 +633,6 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
     mentions = [m for m in mentions if m.role != "area" or m.name not in visits]
     generic = not visits
     if generic and not intent.recommend_nearby:
-        # 一句话泛化规划允许推荐；攻略复制和明确但无法核验的地点绝不走此分支。
         seeds = [p for p in load_seed_pois() if p["category"] == "SCENIC"]
         offset = len(mentions)
         mentions.extend(PlaceMention(raw_name=p["name"], name=p["name"], source_order=offset+i+1) for i, p in enumerate(seeds))
@@ -674,10 +656,8 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
     automatic_nearby = (1 <= named_scenics < intent.days and not unresolved
                         and "recommend_nearby" not in intent.model_fields_set)
     if automatic_nearby:
-        # 多日旅行中点名的景点是行程锚点。仅在没有要求限制范围时补充候选。
         intent = intent.model_copy(update={"recommend_nearby": True})
     pois = _nearby_candidates(pois, intent, prompt, warnings, automatic=automatic_nearby)
-    # 候选阶段先提供出发日资料，最终输出按实际分配的日期重新核验。
     pois = list({p["poiId"]: _enrich(p, for_date=intent.start_date) for p in pois}.values())
     required_orders = {m.source_order for m in mentions if m.role == "visit" and
         re.search(r"(?:必须|务必|一定要|必去)\s*(?:去|到|逛|参观|游览|打卡|前往)?\s*$",
@@ -809,9 +789,7 @@ async def convert_xiaohongshu_to_map(raw_text: str, days_count=2, transport_mode
     elif pois:
         raw_days, metrics = _spatial(pois, intent, None, warnings)
         for day in raw_days:
-            # 未分天的游记在地理分组后，已核验的早餐先于当天游览。
             day.sort(key=lambda p: 0 if p.get("category", p.get("nodeType")) == "BREAKFAST" else 1)
-        # 仍用空间算法的原始对照基线，更新重排后的实测部分。
         after = _metrics(raw_days, metrics.get("algorithm", "MultiObjective"))
         for key in ("optimizedDistanceKm", "optimizedCrossRiverCount"):
             if key in after:

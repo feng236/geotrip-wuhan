@@ -1,4 +1,3 @@
-"""Browser regression for map picks and confirmed scenic day replacement."""
 import asyncio
 from browser_v4_support import Tab,base,browser,wait_devtools,connect
 async def run():

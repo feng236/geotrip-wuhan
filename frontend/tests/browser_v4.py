@@ -1,4 +1,3 @@
-"""Run the v4.0 guest UI checks against the running local frontend in Edge."""
 import asyncio
 import base64
 import json

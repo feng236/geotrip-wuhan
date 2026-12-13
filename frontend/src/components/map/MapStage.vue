@@ -1,6 +1,6 @@
 <template>
   <div class="map-stage px-card">
-    <!-- 顶部悬浮像素控制栏 -->
+
     <div class="stage-toolbar">
       <div class="toolbar-group">
         <button
@@ -89,7 +89,6 @@
         @close="mapStore.openAddPlacePanel(false)"
       />
 
-      <!-- 模式 A：高德在线地图（带离线无 Key 互动兜底示意） -->
       <div v-show="mapStore.mapMode === 'amap'" class="map-canvas-wrap">
         <div v-if="canLoadAmap && !amapError" ref="amapRef" class="amap-real-box"></div>
         <div v-else class="svg-preview-box">
@@ -109,7 +108,6 @@
         <span v-if="canLoadAmap && !amapError && !amapReady" class="amap-key-pill">正在加载高德底图…</span>
       </div>
 
-      <!-- 模式 B：内置矢量地图成图 -->
       <div v-show="mapStore.mapMode === 'vector'" class="svg-preview-box">
         <VectorViewport
           v-if="mapStore.mapMode === 'vector'"
@@ -136,7 +134,6 @@
       </label>
     </div>
 
-    <!-- 底部选中景点像素详情浮窗（含高德 1km 周边酒店） -->
     <div v-if="selectedNodeInfo" class="node-detail-float px-card-sm px-scroll">
       <div class="detail-head">
         <div class="detail-title-row">
@@ -217,7 +214,6 @@
         </button>
       </div>
 
-      <!-- 周围 1km 周边扩展检索区（酒店 / 地铁公交站 / 美食） -->
       <div class="nearby-hotels-box" :style="{ '--nearby-accent': activeCategoryMeta.color }">
         <div class="nearby-head">
           <div class="nearby-tabs-row" role="tablist" aria-label="周边设施检索类别">
@@ -840,7 +836,7 @@ function isCurrentAttempt(attempt) {
 
 function failAmap(attempt, message) {
   if (!isCurrentAttempt(attempt)) return
-  // Ignore a late result or error from the attempt we are abandoning.
+
   loadAttempt++
   clearTimeout(loadTimer)
   initPending = false
@@ -924,7 +920,7 @@ async function initAmap() {
 
 function retryAmap() {
   clearTimeout(loadTimer)
-  // The SDK loader caches a failed state. Reset it before requesting the script again.
+
   resetFailedSdk()
   amapError.value = ''
   amapReady.value = false
@@ -1183,7 +1179,6 @@ watch(
   text-decoration: none;
 }
 
-/* 周围 1km 酒店面板 */
 .nearby-hotels-box {
   margin-top: 2px;
   padding: 10px 12px;
