@@ -1,0 +1,2141 @@
+[
+  {
+    "amap_poi_id": "WH_SEED_001",
+    "name": "黄鹤楼公园",
+    "category": "SCENIC",
+    "tags": [
+      "历史文化",
+      "地标",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "美团"
+    ],
+    "ticket_price": 70.0,
+    "visit_duration_min": 120,
+    "guide_text": "建议上午入园避开旅行团，西门进可乘电梯登楼，俯瞰长江大桥与武昌古城全景。",
+    "is_indoor": false,
+    "avg_cost": 70.0,
+    "rating": 4.8,
+    "open_hours": "08:30-18:00",
+    "nearest_subway": "司门口黄鹤楼站",
+    "subway_dist_m": 420,
+    "address": "武汉市武昌区蛇山西山坡特1号",
+    "lng": 114.302556,
+    "lat": 30.544639
+  },
+  {
+    "amap_poi_id": "WH_SEED_002",
+    "name": "湖北省博物馆",
+    "category": "SCENIC",
+    "tags": [
+      "历史文化",
+      "室内",
+      "雨天备选",
+      "免费预约"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "百度"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 150,
+    "guide_text": "必提前 3 天预约！重点看越王勾践剑、曾侯乙编钟（可购编钟演出票），周一闭馆。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.9,
+    "open_hours": "09:00-17:00",
+    "nearest_subway": "省博湖北日报站",
+    "subway_dist_m": 380,
+    "address": "武汉市武昌区东湖路160号",
+    "lng": 114.36531,
+    "lat": 30.56122
+  },
+  {
+    "amap_poi_id": "WH_SEED_003",
+    "name": "武汉大学（樱花大道）",
+    "category": "SCENIC",
+    "tags": [
+      "高校",
+      "赏樱",
+      "人文",
+      "拍照"
+    ],
+    "source_platforms": [
+      "高德",
+      "百度",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 120,
+    "guide_text": "樱花季需在公众号实名预约入校；日常可从凌波门或牌坊游览老斋舍与行政楼。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.9,
+    "open_hours": "08:00-18:00",
+    "nearest_subway": "街道口站",
+    "subway_dist_m": 850,
+    "address": "武汉市武昌区八一路299号",
+    "lng": 114.3645,
+    "lat": 30.5363
+  },
+  {
+    "amap_poi_id": "WH_SEED_004",
+    "name": "昙华林历史文化街区",
+    "category": "SCENIC",
+    "tags": [
+      "街区",
+      "拍照",
+      "文艺"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "百年老建筑与文艺小店聚集地，傍晚登上城墙观景台可拍武昌夜景。",
+    "is_indoor": false,
+    "avg_cost": 30.0,
+    "rating": 4.6,
+    "open_hours": "全天",
+    "nearest_subway": "昙华林武胜门站",
+    "subway_dist_m": 240,
+    "address": "武汉市武昌区昙华林路",
+    "lng": 114.3078,
+    "lat": 30.5536
+  },
+  {
+    "amap_poi_id": "WH_SEED_005",
+    "name": "天天红油赵师傅热干面（粮道街店）",
+    "category": "BREAKFAST",
+    "tags": [
+      "过早",
+      "热干面",
+      "油饼包烧麦",
+      "粮道街"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 45,
+    "guide_text": "武汉过早顶流，招牌油饼包烧麦配红油热干面，建议 8 点前到店避开长队。",
+    "is_indoor": true,
+    "avg_cost": 25.0,
+    "rating": 4.7,
+    "open_hours": "06:00-14:00",
+    "nearest_subway": "螃蟹岬站",
+    "subway_dist_m": 450,
+    "address": "武汉市武昌区粮道街139号",
+    "lng": 114.310654,
+    "lat": 30.54712
+  },
+  {
+    "amap_poi_id": "WH_SEED_006",
+    "name": "户部巷美食街",
+    "category": "FOOD",
+    "tags": [
+      "过早",
+      "小吃",
+      "热干面"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "携程"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "紧邻黄鹤楼与中华路码头，可顺路打卡糊汤粉、鲜鱼糊汤粉与烤面筋。",
+    "is_indoor": false,
+    "avg_cost": 45.0,
+    "rating": 4.2,
+    "open_hours": "06:30-22:00",
+    "nearest_subway": "司门口黄鹤楼站",
+    "subway_dist_m": 320,
+    "address": "武汉市武昌区自由路户部巷",
+    "lng": 114.2999,
+    "lat": 30.5482
+  },
+  {
+    "amap_poi_id": "WH_SEED_007",
+    "name": "楚河汉街商业街",
+    "category": "FOOD",
+    "tags": [
+      "正餐",
+      "夜景",
+      "鄂菜",
+      "雨天备选"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "距省博和东湖很近，晚餐可选来菜/夏氏砂锅吃正宗湖北莲藕排骨汤。",
+    "is_indoor": false,
+    "avg_cost": 85.0,
+    "rating": 4.6,
+    "open_hours": "10:00-22:30",
+    "nearest_subway": "楚河汉街站",
+    "subway_dist_m": 150,
+    "address": "武汉市武昌区松竹路楚河汉街",
+    "lng": 114.3422,
+    "lat": 30.5561
+  },
+  {
+    "amap_poi_id": "WH_SEED_008",
+    "name": "湖北美术馆",
+    "category": "SCENIC",
+    "tags": [
+      "艺术",
+      "室内",
+      "雨天备选",
+      "免费"
+    ],
+    "source_platforms": [
+      "高德",
+      "百度"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "就在湖北省博物馆正对面，免费免预约或现场扫码入馆，适合逛完省博顺路游览。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.8,
+    "open_hours": "09:00-17:00",
+    "nearest_subway": "省博湖北日报站",
+    "subway_dist_m": 410,
+    "address": "武汉市武昌区东湖路三官殿1号",
+    "lng": 114.3672,
+    "lat": 30.5628
+  },
+  {
+    "amap_poi_id": "WH_SEED_009",
+    "name": "武汉楚河汉街地铁站亚朵酒店",
+    "category": "HOTEL",
+    "tags": [
+      "舒适型",
+      "近地铁",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "携程",
+      "美团",
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 30,
+    "guide_text": "位于武昌几何重心且紧邻 4 号线地铁口，去省博、黄鹤楼、东湖均十分便捷。",
+    "is_indoor": true,
+    "avg_cost": 390.0,
+    "rating": 4.8,
+    "open_hours": "24小时",
+    "nearest_subway": "楚河汉街站",
+    "subway_dist_m": 310,
+    "address": "武汉市武昌区中北路109号",
+    "lng": 114.343512,
+    "lat": 30.556891
+  },
+  {
+    "amap_poi_id": "WH_SEED_010",
+    "name": "中华路轮渡码头",
+    "category": "SCENIC",
+    "tags": [
+      "轮渡",
+      "跨江体验",
+      "夜景"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团"
+    ],
+    "ticket_price": 1.5,
+    "visit_duration_min": 40,
+    "guide_text": "刷公交卡或扫码 1.5 元乘武中线轮渡直达汉口武汉关，日落前乘船风景绝佳。",
+    "is_indoor": false,
+    "avg_cost": 1.5,
+    "rating": 4.7,
+    "open_hours": "06:30-20:00",
+    "nearest_subway": "司门口黄鹤楼站",
+    "subway_dist_m": 580,
+    "address": "武汉市武昌区临江大道中华路1号码头",
+    "lng": 114.2948,
+    "lat": 30.5506
+  },
+  {
+    "amap_poi_id": "WH_SEED_011",
+    "name": "东湖生态旅游风景区（听涛景区）",
+    "category": "SCENIC",
+    "tags": [
+      "湖泊",
+      "绿道",
+      "骑行",
+      "自然风光"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "百度"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 150,
+    "guide_text": "此行程点定位在听涛景区梨园大门旁的观光车站。可从地铁 8 号线梨园站步行前往，再从入口沿湖游览。",
+    "is_indoor": false,
+    "avg_cost": 20.0,
+    "rating": 4.8,
+    "open_hours": "全天",
+    "nearest_subway": "梨园站",
+    "subway_dist_m": 500,
+    "address": "东湖听涛景区梨园大门旁（观光车站）",
+    "lng": 114.376195,
+    "lat": 30.573833
+  },
+  {
+    "amap_poi_id": "WH_SEED_012",
+    "name": "东湖磨山樱花园",
+    "category": "SCENIC",
+    "tags": [
+      "赏樱",
+      "自然风光",
+      "拍照"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "携程"
+    ],
+    "ticket_price": 60.0,
+    "visit_duration_min": 120,
+    "guide_text": "世界三大赏樱胜地之一，3 月中下旬可看夜樱灯光秀，建议从听涛坐电瓶车抵达。",
+    "is_indoor": false,
+    "avg_cost": 60.0,
+    "rating": 4.8,
+    "open_hours": "07:00-21:00",
+    "nearest_subway": "梨园站",
+    "subway_dist_m": 3200,
+    "address": "武汉市洪山区东湖风景区鲁磨路665号",
+    "lng": 114.4121,
+    "lat": 30.5468
+  },
+  {
+    "amap_poi_id": "WH_SEED_013",
+    "name": "光谷步行街",
+    "category": "SCENIC",
+    "tags": [
+      "商圈",
+      "夜景",
+      "美食"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "西班牙风情街与意大利教堂广场适合夜晚拍照逛吃，餐饮选择极多。",
+    "is_indoor": false,
+    "avg_cost": 60.0,
+    "rating": 4.5,
+    "open_hours": "10:00-22:30",
+    "nearest_subway": "光谷广场站",
+    "subway_dist_m": 180,
+    "address": "武汉市洪山区珞喻路726号",
+    "lng": 114.4018,
+    "lat": 30.5048
+  },
+  {
+    "amap_poi_id": "WH_SEED_014",
+    "name": "光谷空轨旅游线（九峰山站）",
+    "category": "SCENIC",
+    "tags": [
+      "科技",
+      "地标",
+      "室内观光"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程"
+    ],
+    "ticket_price": 30.0,
+    "visit_duration_min": 60,
+    "guide_text": "全国首条悬挂式空轨列车，车厢底部透明玻璃俯瞰光谷绿廊，科技感拉满。",
+    "is_indoor": true,
+    "avg_cost": 30.0,
+    "rating": 4.7,
+    "open_hours": "09:00-19:00",
+    "nearest_subway": "光谷四路站",
+    "subway_dist_m": 400,
+    "address": "武汉市东湖新技术开发区高新大道",
+    "lng": 114.482,
+    "lat": 30.491
+  },
+  {
+    "amap_poi_id": "WH_SEED_015",
+    "name": "古德寺",
+    "category": "SCENIC",
+    "tags": [
+      "建筑",
+      "拍照",
+      "宗教文化"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "百度"
+    ],
+    "ticket_price": 13.0,
+    "visit_duration_min": 75,
+    "guide_text": "融合哥特式与东南亚风格的独一无二建筑，需在门口购买香火券（或免票预约），上午光线最出片。",
+    "is_indoor": false,
+    "avg_cost": 13.0,
+    "rating": 4.8,
+    "open_hours": "08:30-16:30",
+    "nearest_subway": "头道街站",
+    "subway_dist_m": 620,
+    "address": "武汉市江岸区工农兵路74号",
+    "lng": 114.294312,
+    "lat": 30.61845
+  },
+  {
+    "amap_poi_id": "WH_SEED_016",
+    "name": "汉口江滩公园",
+    "category": "SCENIC",
+    "tags": [
+      "江景",
+      "夜景",
+      "散步",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "高德",
+      "百度"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 100,
+    "guide_text": "两江四岸灯光秀最佳观赏地，平坦开阔非常适合饭后带长辈散步吹江风。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.8,
+    "open_hours": "全天",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 750,
+    "address": "武汉市江岸区沿江大道",
+    "lng": 114.30711,
+    "lat": 30.58821
+  },
+  {
+    "amap_poi_id": "WH_SEED_017",
+    "name": "江汉路步行街",
+    "category": "SCENIC",
+    "tags": [
+      "百年老街",
+      "商圈",
+      "夜景"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "携程"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "百年民国建筑与现代商业交织，可一路走到江汉关大楼与水塔美食街。",
+    "is_indoor": false,
+    "avg_cost": 50.0,
+    "rating": 4.7,
+    "open_hours": "全天",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 80,
+    "address": "武汉市江汉区江汉路",
+    "lng": 114.2875,
+    "lat": 30.5821
+  },
+  {
+    "amap_poi_id": "WH_SEED_018",
+    "name": "黎黄陂路历史风貌街",
+    "category": "SCENIC",
+    "tags": [
+      "租界建筑",
+      "咖啡",
+      "拍照"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "武汉街头博物馆，巴公房子打卡必去，沿街咖啡馆密度极高。",
+    "is_indoor": false,
+    "avg_cost": 40.0,
+    "rating": 4.7,
+    "open_hours": "全天",
+    "nearest_subway": "大智路站",
+    "subway_dist_m": 650,
+    "address": "武汉市江岸区黎黄陂路",
+    "lng": 114.2995,
+    "lat": 30.592
+  },
+  {
+    "amap_poi_id": "WH_SEED_019",
+    "name": "武汉美术馆（汉口馆）",
+    "category": "SCENIC",
+    "tags": [
+      "艺术",
+      "室内",
+      "雨天备选",
+      "免费"
+    ],
+    "source_platforms": [
+      "高德",
+      "百度"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "金城银行旧址改建，建筑中庭极富空间美感，雨天绝佳室内去处。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.8,
+    "open_hours": "09:00-17:00",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 380,
+    "address": "武汉市江岸区保华街2号",
+    "lng": 114.2923,
+    "lat": 30.5815
+  },
+  {
+    "amap_poi_id": "WH_SEED_020",
+    "name": "江汉关博物馆",
+    "category": "SCENIC",
+    "tags": [
+      "历史文化",
+      "室内",
+      "雨天备选"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "武汉百年开埠历史地标，整点钟楼钟声回荡江面，免费领票参观。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.8,
+    "open_hours": "09:00-17:00",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 490,
+    "address": "武汉市江岸区沿江大道129号",
+    "lng": 114.2975,
+    "lat": 30.5768
+  },
+  {
+    "amap_poi_id": "WH_SEED_021",
+    "name": "山海关路过早美食街（老字号集群）",
+    "category": "BREAKFAST",
+    "tags": [
+      "过早",
+      "豆皮",
+      "鸡冠饺",
+      "牛肉面"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 50,
+    "guide_text": "本地人最爱的汉口过早街，汪记鲜鱼糊汤粉、李氏酥饺、毛氏汽水包一条街吃齐。",
+    "is_indoor": false,
+    "avg_cost": 30.0,
+    "rating": 4.7,
+    "open_hours": "06:00-12:00",
+    "nearest_subway": "黄浦路站",
+    "subway_dist_m": 480,
+    "address": "武汉市江岸区山海关路",
+    "lng": 114.3035,
+    "lat": 30.6062
+  },
+  {
+    "amap_poi_id": "WH_SEED_022",
+    "name": "水塔街美食街（三鲜豆皮/藕汤）",
+    "category": "FOOD",
+    "tags": [
+      "过早",
+      "正餐",
+      "豆皮",
+      "鄂菜"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "江汉路正中心，中午或晚上逛街顺路吃严老幺烧麦、三鲜豆皮或正宗鄂菜。",
+    "is_indoor": false,
+    "avg_cost": 55.0,
+    "rating": 4.6,
+    "open_hours": "07:00-22:30",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 260,
+    "address": "武汉市江汉区前进五路水塔街",
+    "lng": 114.2862,
+    "lat": 30.5842
+  },
+  {
+    "amap_poi_id": "WH_SEED_023",
+    "name": "全季酒店（武汉江汉路步行街地铁站店）",
+    "category": "HOTEL",
+    "tags": [
+      "舒适型",
+      "近地铁"
+    ],
+    "source_platforms": [
+      "携程",
+      "美团",
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 30,
+    "guide_text": "位于 2/6 号线交汇处，汉口住这里逛江汉路、黎黄陂路、古德寺和坐轮渡最省心。",
+    "is_indoor": true,
+    "avg_cost": 340.0,
+    "rating": 4.7,
+    "open_hours": "24小时",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 220,
+    "address": "武汉市江汉区江汉二路153号",
+    "lng": 114.2869,
+    "lat": 30.5831
+  },
+  {
+    "amap_poi_id": "WH_SEED_024",
+    "name": "晴川阁",
+    "category": "SCENIC",
+    "tags": [
+      "历史文化",
+      "江景",
+      "拍照"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "免费开放的楚天第一名楼，与对岸黄鹤楼隔江相望，拍摄武汉长江大桥全景绝佳机位。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.7,
+    "open_hours": "09:00-17:00",
+    "nearest_subway": "钟家村站",
+    "subway_dist_m": 1100,
+    "address": "武汉市汉阳区洗马长街86号",
+    "lng": 114.2798,
+    "lat": 30.5572
+  },
+  {
+    "amap_poi_id": "WH_SEED_025",
+    "name": "归元禅寺",
+    "category": "SCENIC",
+    "tags": [
+      "寺庙",
+      "文化",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "携程"
+    ],
+    "ticket_price": 10.0,
+    "visit_duration_min": 90,
+    "guide_text": "汉阳清净古刹，罗汉堂闻名全国，非常适合陪同父母祈福游览，门口素面不错。",
+    "is_indoor": false,
+    "avg_cost": 10.0,
+    "rating": 4.8,
+    "open_hours": "08:00-17:00",
+    "nearest_subway": "钟家村站",
+    "subway_dist_m": 560,
+    "address": "武汉市汉阳区归元寺路20号",
+    "lng": 114.2638,
+    "lat": 30.5489
+  },
+  {
+    "amap_poi_id": "WH_SEED_026",
+    "name": "琴台大剧院",
+    "category": "SCENIC",
+    "tags": [
+      "建筑",
+      "室内",
+      "雨天备选"
+    ],
+    "source_platforms": [
+      "高德",
+      "百度"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "月湖公园旁的现代文化地标，紧邻古琴台，适合下午散步赏月湖。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.7,
+    "open_hours": "09:30-21:00",
+    "nearest_subway": "琴台站",
+    "subway_dist_m": 320,
+    "address": "武汉市汉阳区知音大道7号",
+    "lng": 114.2645,
+    "lat": 30.5605
+  },
+  {
+    "amap_poi_id": "WH_SEED_027",
+    "name": "汉阳造艺术区",
+    "category": "SCENIC",
+    "tags": [
+      "艺术",
+      "拍照",
+      "文艺",
+      "免费"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "小红书"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "旧兵工厂改造的文创园，红砖厂房与涂鸦墙好出片；周末有市集，园区咖啡店适合歇脚。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "全天开放（店铺 10:00-22:00）",
+    "nearest_subway": "琴台站",
+    "subway_dist_m": 210,
+    "address": "武汉市汉阳区龟山北路1号",
+    "lng": 114.268372,
+    "lat": 30.556515
+  },
+  {
+    "amap_poi_id": "WH_SEED_028",
+    "name": "龟山风景区",
+    "category": "SCENIC",
+    "tags": [
+      "登高",
+      "长江大桥",
+      "父母友好",
+      "免费"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "百度"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "登顶电视塔平台可同框长江大桥与两江交汇，坡度平缓适合长辈；建议傍晚看日落。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.6,
+    "open_hours": "06:00-21:00",
+    "nearest_subway": "琴台站",
+    "subway_dist_m": 850,
+    "address": "武汉市汉阳区龟山北路5号",
+    "lng": 114.275707,
+    "lat": 30.555045
+  },
+  {
+    "amap_poi_id": "WH_SEED_029",
+    "name": "武汉美术馆（琴台馆）",
+    "category": "SCENIC",
+    "tags": [
+      "艺术",
+      "室内",
+      "雨天备选",
+      "免费预约"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "小红书"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "月湖畔的清水混凝土美术馆，需公众号预约；与琴台大剧院、古琴台同一片区可串联。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.7,
+    "open_hours": "09:00-17:00（周一闭馆）",
+    "nearest_subway": "琴台站",
+    "subway_dist_m": 900,
+    "address": "武汉市汉阳区知音大道77号",
+    "lng": 114.253764,
+    "lat": 30.561369
+  },
+  {
+    "amap_poi_id": "WH_SEED_030",
+    "name": "武汉园博园",
+    "category": "SCENIC",
+    "tags": [
+      "园林",
+      "亲子",
+      "室外",
+      "拍照"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "美团"
+    ],
+    "ticket_price": 60.0,
+    "visit_duration_min": 180,
+    "guide_text": "园区极大，建议从北门进租电瓶车；春季花海与城市展园区最值得看，半天起步。",
+    "is_indoor": false,
+    "avg_cost": 60.0,
+    "rating": 4.6,
+    "open_hours": "08:30-17:00",
+    "nearest_subway": "园博园北站",
+    "subway_dist_m": 500,
+    "address": "武汉市硚口区园博园南路",
+    "lng": 114.218047,
+    "lat": 30.623962
+  },
+  {
+    "amap_poi_id": "WH_SEED_031",
+    "name": "汉口里",
+    "category": "SCENIC",
+    "tags": [
+      "民国风情",
+      "拍照",
+      "小吃",
+      "亲子"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "小红书"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "园博园东门的仿老汉口街区，青砖里份与老字号小吃集中，适合傍晚逛吃拍照。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.4,
+    "open_hours": "10:00-22:00",
+    "nearest_subway": "园博园北站",
+    "subway_dist_m": 700,
+    "address": "武汉市硚口区园博园东路",
+    "lng": 114.224815,
+    "lat": 30.619782
+  },
+  {
+    "amap_poi_id": "WH_SEED_032",
+    "name": "武汉博物馆",
+    "category": "SCENIC",
+    "tags": [
+      "历史文化",
+      "室内",
+      "雨天备选",
+      "免费预约"
+    ],
+    "source_platforms": [
+      "高德",
+      "百度",
+      "携程"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "免费预约入馆，武汉地方史与历代文物是主线；紧邻汉口火车站，适合到发日顺路安排。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.6,
+    "open_hours": "09:00-17:00（周一闭馆）",
+    "nearest_subway": "范湖站",
+    "subway_dist_m": 400,
+    "address": "武汉市江汉区青年路373号",
+    "lng": 114.256463,
+    "lat": 30.611407
+  },
+  {
+    "amap_poi_id": "WH_SEED_033",
+    "name": "中国科学院武汉植物园",
+    "category": "SCENIC",
+    "tags": [
+      "植物",
+      "亲子",
+      "室外",
+      "科普"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "美团"
+    ],
+    "ticket_price": 35.0,
+    "visit_duration_min": 150,
+    "guide_text": "磨山脚下的老牌植物园，温室与水生植物区适合带孩子；可与东湖绿道骑行串联。",
+    "is_indoor": false,
+    "avg_cost": 35.0,
+    "rating": 4.7,
+    "open_hours": "08:00-17:30",
+    "nearest_subway": "光谷广场站",
+    "subway_dist_m": 8200,
+    "address": "武汉市武昌区鲁磨路特1号",
+    "lng": 114.423278,
+    "lat": 30.544563
+  },
+  {
+    "amap_poi_id": "WH_SEED_034",
+    "name": "东湖落雁景区",
+    "category": "SCENIC",
+    "tags": [
+      "湿地",
+      "观鸟",
+      "亲子",
+      "免费"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "小红书"
+    ],
+    "ticket_price": 13.0,
+    "visit_duration_min": 120,
+    "guide_text": "东湖最东端的湿地秘境，人少景野，芦苇荡与落雁岛适合慢走；建议自驾或打车前往。",
+    "is_indoor": false,
+    "avg_cost": 13.0,
+    "rating": 4.6,
+    "open_hours": "08:00-18:00",
+    "nearest_subway": "光谷广场站",
+    "subway_dist_m": 9500,
+    "address": "武汉市洪山区青王公路旁",
+    "lng": 114.43445,
+    "lat": 30.560568
+  },
+  {
+    "amap_poi_id": "WH_SEED_035",
+    "name": "蔡林记（户部巷店）",
+    "category": "BREAKFAST",
+    "tags": [
+      "过早",
+      "热干面",
+      "老字号"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "大众点评"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 40,
+    "guide_text": "百年热干面招牌，芝麻酱偏浓可要「少酱」；8 点前排队短，配蛋酒更地道。",
+    "is_indoor": true,
+    "avg_cost": 25.0,
+    "rating": 4.5,
+    "open_hours": "06:30-14:00",
+    "nearest_subway": "司门口黄鹤楼站",
+    "subway_dist_m": 500,
+    "address": "武汉市武昌区民主路69号附4号",
+    "lng": 114.297921,
+    "lat": 30.547035
+  },
+  {
+    "amap_poi_id": "WH_SEED_036",
+    "name": "大成路王记鲜鱼糊汤粉",
+    "category": "BREAKFAST",
+    "tags": [
+      "过早",
+      "糊汤粉",
+      "本地",
+      "平价"
+    ],
+    "source_platforms": [
+      "高德",
+      "大众点评",
+      "小红书"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 35,
+    "guide_text": "鱼汤熬到浓稠，配油条蘸着吃是武汉过早的隐藏吃法；只做早市，11 点后常收摊。",
+    "is_indoor": true,
+    "avg_cost": 15.0,
+    "rating": 4.6,
+    "open_hours": "05:30-11:30",
+    "nearest_subway": "司门口黄鹤楼站",
+    "subway_dist_m": 700,
+    "address": "武汉市武昌区大成路14号附1号",
+    "lng": 114.295741,
+    "lat": 30.543204
+  },
+  {
+    "amap_poi_id": "WH_SEED_037",
+    "name": "三镇民生甜食馆（总店）",
+    "category": "BREAKFAST",
+    "tags": [
+      "过早",
+      "豆皮",
+      "甜食",
+      "老字号"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "大众点评"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 40,
+    "guide_text": "本地人排队的过早铺子，豆皮外脆内糯、糊米酒甜香；翻台快，适合赶行程。",
+    "is_indoor": true,
+    "avg_cost": 20.0,
+    "rating": 4.5,
+    "open_hours": "06:00-13:30",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 800,
+    "address": "武汉市江岸区胜利街（近中山大道）",
+    "lng": 114.297607,
+    "lat": 30.587129
+  },
+  {
+    "amap_poi_id": "WH_SEED_038",
+    "name": "老通城豆皮大王（吉庆街店）",
+    "category": "BREAKFAST",
+    "tags": [
+      "过早",
+      "豆皮",
+      "老字号",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 40,
+    "guide_text": "「豆皮大王」招牌，三鲜豆皮蛋香足；吉庆街店逛完可直接接中山大道步行街。",
+    "is_indoor": true,
+    "avg_cost": 25.0,
+    "rating": 4.5,
+    "open_hours": "07:00-13:00",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 500,
+    "address": "武汉市江岸区中山大道667号吉庆民俗街",
+    "lng": 114.293621,
+    "lat": 30.585488
+  },
+  {
+    "amap_poi_id": "WH_SEED_039",
+    "name": "四季美汤包（户部巷店）",
+    "category": "FOOD",
+    "tags": [
+      "汤包",
+      "老字号",
+      "过早",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "携程"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "武汉汤包代表，先咬孔吸汤再蘸姜醋；与蔡林记同在户部巷，可一并安排过早。",
+    "is_indoor": true,
+    "avg_cost": 45.0,
+    "rating": 4.5,
+    "open_hours": "07:00-20:00",
+    "nearest_subway": "司门口黄鹤楼站",
+    "subway_dist_m": 500,
+    "address": "武汉市武昌区解放路459号户部巷",
+    "lng": 114.297816,
+    "lat": 30.546875
+  },
+  {
+    "amap_poi_id": "WH_SEED_040",
+    "name": "小桃源煨汤",
+    "category": "FOOD",
+    "tags": [
+      "煨汤",
+      "湖北菜",
+      "本地",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "高德",
+      "大众点评",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "排骨藕汤煨足数小时，粉糯藕配胡椒汤是武汉人的家常味；午市人多建议错峰。",
+    "is_indoor": true,
+    "avg_cost": 60.0,
+    "rating": 4.6,
+    "open_hours": "11:00-21:00",
+    "nearest_subway": "取水楼站",
+    "subway_dist_m": 430,
+    "address": "武汉市江汉区人智里（取水楼地铁站H口）",
+    "lng": 114.274974,
+    "lat": 30.601364
+  },
+  {
+    "amap_poi_id": "WH_SEED_041",
+    "name": "湖锦酒楼（黄鹤楼店）",
+    "category": "FOOD",
+    "tags": [
+      "湖北菜",
+      "正餐",
+      "宴请",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "高德",
+      "携程",
+      "美团"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "老牌鄂菜馆，武昌鱼与藕汤稳定；临江大道店靠窗可看长江，带父母首选且需订位。",
+    "is_indoor": true,
+    "avg_cost": 120.0,
+    "rating": 4.6,
+    "open_hours": "11:00-14:00 / 17:00-21:00",
+    "nearest_subway": "积玉桥站",
+    "subway_dist_m": 700,
+    "address": "武汉市武昌区临江大道55号",
+    "lng": 114.30591,
+    "lat": 30.562143
+  },
+  {
+    "amap_poi_id": "WH_SEED_042",
+    "name": "靓靓蒸虾（万松园店）",
+    "category": "FOOD",
+    "tags": [
+      "小龙虾",
+      "夜宵",
+      "朋友聚餐"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "小红书"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "万松园雪松路小龙虾一条街的老牌店，油焖大虾配凉面是标配；旺季需排队取号。",
+    "is_indoor": true,
+    "avg_cost": 130.0,
+    "rating": 4.6,
+    "open_hours": "16:30-次日02:00",
+    "nearest_subway": "中山公园站",
+    "subway_dist_m": 1200,
+    "address": "武汉市江汉区万松小区38-2栋",
+    "lng": 114.266438,
+    "lat": 30.591464
+  },
+  {
+    "amap_poi_id": "WH_SEED_043",
+    "name": "吉庆街夜市",
+    "category": "FOOD",
+    "tags": [
+      "夜市",
+      "大排档",
+      "民俗",
+      "夜宵"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "携程"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "老汉口宵夜江湖，民间艺人拉琴唱曲是特色；适合晚上从江汉路步行接续。",
+    "is_indoor": false,
+    "avg_cost": 80.0,
+    "rating": 4.4,
+    "open_hours": "17:00-次日02:00",
+    "nearest_subway": "江汉路站",
+    "subway_dist_m": 600,
+    "address": "武汉市江岸区吉庆街（中山大道至铭新街段）",
+    "lng": 114.288842,
+    "lat": 30.583003
+  },
+  {
+    "amap_poi_id": "WH_SEED_044",
+    "name": "武汉新天地",
+    "category": "FOOD",
+    "tags": [
+      "餐饮街区",
+      "咖啡",
+      "夜生活",
+      "拍照"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "小红书"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "老里份改造的餐饮街区，西餐与咖啡馆密集；离汉口江滩近，饭后可看江景夜景。",
+    "is_indoor": false,
+    "avg_cost": 110.0,
+    "rating": 4.5,
+    "open_hours": "10:00-23:00",
+    "nearest_subway": "黄浦路站",
+    "subway_dist_m": 230,
+    "address": "武汉市江岸区芦沟桥路28号",
+    "lng": 114.311362,
+    "lat": 30.607643
+  },
+  {
+    "amap_poi_id": "WH_SEED_045",
+    "name": "老村长·湖北菜（小东门店）",
+    "category": "FOOD",
+    "tags": [
+      "湖北菜",
+      "正餐",
+      "本地",
+      "平价"
+    ],
+    "source_platforms": [
+      "高德",
+      "美团",
+      "大众点评"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "性价比高的家常鄂菜，藕带、蒸鱼、排骨藕汤都不踩雷；靠近武昌古城便于接后半程。",
+    "is_indoor": true,
+    "avg_cost": 70.0,
+    "rating": 4.5,
+    "open_hours": "11:00-21:00",
+    "nearest_subway": "小东门站",
+    "subway_dist_m": 460,
+    "address": "武汉市武昌区紫沙路3号",
+    "lng": 114.322612,
+    "lat": 30.544349
+  },
+  {
+    "amap_poi_id": "WH_SEED_046",
+    "name": "武汉万达瑞华酒店",
+    "category": "HOTEL",
+    "tags": [
+      "高端",
+      "楚河汉街",
+      "江景",
+      "亲子"
+    ],
+    "source_platforms": [
+      "携程",
+      "美团",
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 30,
+    "guide_text": "汉街核心区高端酒店，楼下即楚河汉街与地铁口；适合预算宽裕、想少走路的家庭。",
+    "is_indoor": true,
+    "avg_cost": 900.0,
+    "rating": 4.8,
+    "open_hours": "全天",
+    "nearest_subway": "水果湖站",
+    "subway_dist_m": 110,
+    "address": "武汉市武昌区东湖路138号",
+    "lng": 114.347398,
+    "lat": 30.552464
+  },
+  {
+    "amap_poi_id": "WH_SEED_047",
+    "name": "武汉光谷凯悦酒店",
+    "category": "HOTEL",
+    "tags": [
+      "高端",
+      "光谷",
+      "商务",
+      "交通便利"
+    ],
+    "source_platforms": [
+      "携程",
+      "美团",
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 30,
+    "guide_text": "紧邻光谷大道地铁站，去光谷步行街与东湖绿道都方便；适合行程偏光谷的一天。",
+    "is_indoor": true,
+    "avg_cost": 750.0,
+    "rating": 4.7,
+    "open_hours": "全天",
+    "nearest_subway": "光谷大道站",
+    "subway_dist_m": 170,
+    "address": "武汉市洪山区珞喻路1077号",
+    "lng": 114.422806,
+    "lat": 30.507402
+  },
+  {
+    "amap_poi_id": "WH_SEED_048",
+    "name": "武汉马哥孛罗酒店",
+    "category": "HOTEL",
+    "tags": [
+      "江景",
+      "汉口江滩",
+      "高端",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "携程",
+      "美团",
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 30,
+    "guide_text": "沿江大道老牌五星，高层房间正对长江；步行可达汉口江滩与黎黄陂路，夜景一流。",
+    "is_indoor": true,
+    "avg_cost": 800.0,
+    "rating": 4.8,
+    "open_hours": "全天",
+    "nearest_subway": "三阳路站",
+    "subway_dist_m": 900,
+    "address": "武汉市江岸区沿江大道159号",
+    "lng": 114.301835,
+    "lat": 30.585467
+  },
+  {
+    "amap_poi_id": "WH_SEED_049",
+    "name": "汉庭酒店（武汉黄鹤楼红墙店）",
+    "category": "HOTEL",
+    "tags": [
+      "经济型",
+      "黄鹤楼",
+      "地铁口",
+      "平价"
+    ],
+    "source_platforms": [
+      "携程",
+      "美团",
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 20,
+    "guide_text": "出地铁步行 50 米，红墙打卡点就在门口；性价比高，适合学生与特种兵行程。",
+    "is_indoor": true,
+    "avg_cost": 260.0,
+    "rating": 4.5,
+    "open_hours": "全天",
+    "nearest_subway": "司门口黄鹤楼站",
+    "subway_dist_m": 50,
+    "address": "武汉市武昌区横街70号",
+    "lng": 114.302071,
+    "lat": 30.547508
+  },
+  {
+    "amap_poi_id": "WH_SEED_050",
+    "name": "武汉晴川假日酒店",
+    "category": "HOTEL",
+    "tags": [
+      "江景",
+      "汉阳",
+      "家庭",
+      "亲子"
+    ],
+    "source_platforms": [
+      "携程",
+      "美团",
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 30,
+    "guide_text": "汉阳江滩边，房间可望长江大桥与龟山；去晴川阁、归元寺都在 10 分钟车程内。",
+    "is_indoor": true,
+    "avg_cost": 600.0,
+    "rating": 4.6,
+    "open_hours": "全天",
+    "nearest_subway": "琴台站",
+    "subway_dist_m": 900,
+    "address": "武汉市汉阳区晴川大道3号",
+    "lng": 114.285343,
+    "lat": 30.557261
+  },
+  {
+    "amap_poi_id": "B0FFK4IHIB",
+    "name": "巴公房子",
+    "category": "SCENIC",
+    "tags": [
+      "历史建筑",
+      "街拍"
+    ],
+    "source_platforms": [
+      "高德",
+      "武汉市人民政府"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 25,
+    "guide_text": "在黎黄陂路与洞庭街交会处看红砖转角和穹顶。想拍整栋可退到街口找角度，别堵在门前拍。看完沿老街走去咸安坊，中间留时间喝杯咖啡。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江岸区洞庭街73号",
+    "lng": 114.299831,
+    "lat": 30.586141
+  },
+  {
+    "amap_poi_id": "B0FFIPHLDP",
+    "name": "咸安坊",
+    "category": "SCENIC",
+    "tags": [
+      "历史街区",
+      "里分建筑"
+    ],
+    "source_platforms": [
+      "高德",
+      "武汉市人民政府"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 45,
+    "guide_text": "从鄱阳街走进里分巷道，重点看红砖门洞和沿巷排开的老房子。和巴公房子顺路，想坐下来歇脚可以多留半小时再去江汉路。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江岸区鄱阳街21号",
+    "lng": 114.295924,
+    "lat": 30.582745
+  },
+  {
+    "amap_poi_id": "B001B1ASKL",
+    "name": "平和打包厂旧址",
+    "category": "SCENIC",
+    "tags": [
+      "工业遗产",
+      "历史建筑"
+    ],
+    "source_platforms": [
+      "高德",
+      "武汉市人民政府"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 30,
+    "guide_text": "在青岛路先看旧厂房的外墙和窗洞，再沿洞庭街去咸安坊。同一段路能连着看工业建筑和里分民居；想进展览或创意空间，先核对当天开放。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江岸区青岛路10号",
+    "lng": 114.297772,
+    "lat": 30.582585
+  },
+  {
+    "amap_poi_id": "B0L62ZO812",
+    "name": "武汉长江大桥（武昌桥头堡）",
+    "category": "SCENIC",
+    "tags": [
+      "建筑",
+      "江景",
+      "拍照"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 35,
+    "guide_text": "从武昌桥头堡看铁路与公路上下叠置的桥身，再把江面和汉阳岸一起收入画面。适合和黄鹤楼、中华路码头串着玩；风大时桥上体感更冷。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武昌区临江大道与黄鹤楼道交会处附近",
+    "lng": 114.292925,
+    "lat": 30.54693
+  },
+  {
+    "amap_poi_id": "B001B0J00B",
+    "name": "武汉革命博物馆",
+    "category": "SCENIC",
+    "tags": [
+      "历史文化",
+      "室内",
+      "雨天备选"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "从红巷进馆，沿武昌农讲所旧址一带的院落和展陈慢慢看。和粮道街、昙华林同属武昌老城，逛完顺路找午饭，不用在同一上午来回过江。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武昌区红巷13号",
+    "lng": 114.300394,
+    "lat": 30.55369
+  },
+  {
+    "amap_poi_id": "B001B0I9FF",
+    "name": "辛亥革命博物院（北区）",
+    "category": "SCENIC",
+    "tags": [
+      "历史文化",
+      "室内",
+      "雨天备选"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "在首义广场一侧先认准红楼，再看武昌起义相关展陈。地图搜索时选武珞路的北区；想看南区请另外确认地址，两个馆区不要混成一个进门点。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武昌区武珞路1号",
+    "lng": 114.305584,
+    "lat": 30.539175
+  },
+  {
+    "amap_poi_id": "B001B18NPG",
+    "name": "武汉科学技术馆",
+    "category": "SCENIC",
+    "tags": [
+      "亲子",
+      "科普",
+      "室内"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 120,
+    "guide_text": "带孩子别想着把展区扫一遍，挑两三个感兴趣的主题慢慢玩，预留两小时。看完可沿江散步，也可以折回江汉路吃饭；来前先查预约。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江岸区沿江大道91号",
+    "lng": 114.299813,
+    "lat": 30.579382
+  },
+  {
+    "amap_poi_id": "B001B0K93G",
+    "name": "湖北省图书馆",
+    "category": "SCENIC",
+    "tags": [
+      "阅读",
+      "建筑",
+      "室内"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "留一小时看建筑和公共阅读空间，适合下雨或行程想放慢时穿插。这里首先是图书馆，拍照和停留留意馆内规则，别打扰读者。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武昌区公正路25号",
+    "lng": 114.329738,
+    "lat": 30.556129
+  },
+  {
+    "amap_poi_id": "B001B0IZT0",
+    "name": "解放公园",
+    "category": "SCENIC",
+    "tags": [
+      "公园",
+      "父母友好",
+      "散步"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 65,
+    "guide_text": "从解放大道一侧进，沿树荫和湖边走一小圈就好，带长辈不用追求走完。适合和古德寺排在同半天，想歇脚就把公园放在后面。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江岸区解放大道1861号游客服务中心一侧",
+    "lng": 114.295545,
+    "lat": 30.606166
+  },
+  {
+    "amap_poi_id": "B001B00022",
+    "name": "武汉中山公园",
+    "category": "SCENIC",
+    "tags": [
+      "公园",
+      "散步",
+      "亲子"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "从解放大道一侧进，在闹市里走走绿荫和园路。长辈可安排短时散步，带孩子想玩园内项目则另外留时间，别把项目费用当门票一起算。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江汉区解放大道1265号",
+    "lng": 114.271559,
+    "lat": 30.58665
+  },
+  {
+    "amap_poi_id": "B0FFKSL4GE",
+    "name": "龙王庙法治文化园",
+    "category": "SCENIC",
+    "tags": [
+      "江景",
+      "散步",
+      "建筑"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 35,
+    "guide_text": "想看两江交汇，可先到沿河大道的江滩入口，再沿开放步道接近观景位置。遇到涨水或围挡就沿上层道路走，别把下到亲水平台写进行程。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市硚口区沿河大道246号汉江江滩内",
+    "lng": 114.285258,
+    "lat": 30.566437
+  },
+  {
+    "amap_poi_id": "B0FFF6YP9E",
+    "name": "月湖风景区",
+    "category": "SCENIC",
+    "tags": [
+      "湖景",
+      "散步",
+      "父母友好"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 65,
+    "guide_text": "把月湖和琴台美术馆安排在一块：看完展再沿湖走，脚累就挑一小段折返。日落前从岸边回望大剧院，建筑倒影比赶着打卡有意思。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市汉阳区琴台大道200号",
+    "lng": 114.25555,
+    "lat": 30.557631
+  },
+  {
+    "amap_poi_id": "B001B0J05K",
+    "name": "武汉动物园",
+    "category": "SCENIC",
+    "tags": [
+      "亲子",
+      "公园",
+      "动物"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 40.0,
+    "visit_duration_min": 180,
+    "guide_text": "建议预留半天，选孩子最想看的几处展区，中间留午餐和休息；不要再挤进两个跨江景点。动物能否看到取决于天气和现场安排。",
+    "is_indoor": false,
+    "avg_cost": 40.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市汉阳区动物园路60号",
+    "lng": 114.242265,
+    "lat": 30.541448
+  },
+  {
+    "amap_poi_id": "B001B15T7P",
+    "name": "海合安武汉极地海洋度假区",
+    "category": "SCENIC",
+    "tags": [
+      "亲子",
+      "海洋",
+      "室内为主"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 290.0,
+    "visit_duration_min": 180,
+    "guide_text": "金银潭方向的亲子半日游，可先看孩子最感兴趣的动物展区，再决定要不要等演出。园区含室外路线，演出时间和套票内容以当天公示为准。",
+    "is_indoor": true,
+    "avg_cost": 290.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市东西湖区金银潭大道96号景区入口附近",
+    "lng": 114.277401,
+    "lat": 30.664632
+  },
+  {
+    "amap_poi_id": "B001B0J1UY",
+    "name": "木兰天池",
+    "category": "SCENIC",
+    "tags": [
+      "山水",
+      "徒步",
+      "近郊"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 70.0,
+    "visit_duration_min": 210,
+    "guide_text": "导航到正门游客中心再决定走多远。想看峡谷和高处水景要预留大半天；带长辈或小朋友可走到合适位置折返，雨后把湿滑路面算进去。",
+    "is_indoor": false,
+    "avg_cost": 70.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市黄陂区长轩岭街木兰天池正门游客中心",
+    "lng": 114.285111,
+    "lat": 31.178081
+  },
+  {
+    "amap_poi_id": "B001B0B79Q",
+    "name": "武汉木兰草原",
+    "category": "SCENIC",
+    "tags": [
+      "草地",
+      "亲子",
+      "近郊"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 70.0,
+    "visit_duration_min": 210,
+    "guide_text": "开阔草地适合按半天到一天留白，先散步拍照，再按体力选项目。不要把市区博物馆硬塞进同半天，返程时间与园内活动另行确认。",
+    "is_indoor": false,
+    "avg_cost": 70.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市黄陂区王家河街武汉木兰草原游客中心",
+    "lng": 114.461814,
+    "lat": 30.955219
+  },
+  {
+    "amap_poi_id": "B0FFFWH6AT",
+    "name": "武汉姚家山风景区",
+    "category": "SCENIC",
+    "tags": [
+      "山谷",
+      "历史文化",
+      "近郊"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 70.0,
+    "visit_duration_min": 180,
+    "guide_text": "想看村落与历史展陈就把村内段作为主线，想亲水则另外留时间。离市区较远，建议专门排半天以上，返程前确认车辆和接驳。",
+    "is_indoor": false,
+    "avg_cost": 70.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市黄陂区蔡店街姚家山风景区游客中心",
+    "lng": 114.194996,
+    "lat": 31.249937
+  },
+  {
+    "amap_poi_id": "B0IBZC53AD",
+    "name": "柏泉府河湿地观鸟台",
+    "category": "SCENIC",
+    "tags": [
+      "观鸟",
+      "湿地",
+      "近郊"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "晴天带望远镜，从观鸟台和允许通行的路段远看水面。鸟况随季节变化，不追鸟、不进保护区域；低洼路段积水就折返。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市东西湖区柏泉北路与柏宋路交叉口东侧",
+    "lng": 114.148369,
+    "lat": 30.753576
+  },
+  {
+    "amap_poi_id": "B0FFI08A4G",
+    "name": "武汉花博汇",
+    "category": "SCENIC",
+    "tags": [
+      "花园",
+      "拍照",
+      "近郊"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 150,
+    "guide_text": "可沿花田和园内街区走成半日路线，适合拍照或带孩子散步。花期和活动会变，专程看某种花时先查当天园区公告。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市蔡甸区知音湖大道特1号游客中心",
+    "lng": 114.077385,
+    "lat": 30.488147
+  },
+  {
+    "amap_poi_id": "B0FFHUFAEL",
+    "name": "龙灵山生态公园",
+    "category": "SCENIC",
+    "tags": [
+      "绿道",
+      "散步",
+      "近郊"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 100,
+    "guide_text": "从北门一侧接入绿道，选一段来回比盲目绕完整园更轻松。沿途有坡度变化，带父母时预留回程体力，天气热就把停留放在上午。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武汉经开区军山街龙灵山生态公园北门停车区",
+    "lng": 114.119593,
+    "lat": 30.431281
+  },
+  {
+    "amap_poi_id": "B001B0J0B5",
+    "name": "东湖磨山景区",
+    "category": "SCENIC",
+    "tags": [
+      "东湖",
+      "湖景",
+      "徒步"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 150,
+    "guide_text": "从游客中心入区，优先挑一段湖边步道和一个观景点。磨山范围大，若计划去樱花园或乘索道再单独留时间，别重复把两个入口当两站。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市东湖风景区沿湖大道16号游客中心",
+    "lng": 114.406831,
+    "lat": 30.545385
+  },
+  {
+    "amap_poi_id": "B0FFIJLD4I",
+    "name": "盘龙城国家考古遗址公园",
+    "category": "SCENIC",
+    "tags": [
+      "考古",
+      "历史文化",
+      "遗址"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 120,
+    "guide_text": "游览时把展陈和遗址步行段分开安排：先弄清商代城址，再到现场看地形更有意思。夏季或雨天减少室外停留，馆区开放以公告为准。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市黄陂区盘龙大道特1号",
+    "lng": 114.262989,
+    "lat": 30.696758
+  },
+  {
+    "amap_poi_id": "B001B1CEBT",
+    "name": "武汉规划展示馆",
+    "category": "SCENIC",
+    "tags": [
+      "城市历史",
+      "室内",
+      "雨天备选"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "适合先看武汉两江三镇格局，再去实地走江滩和老城。它在市民之家东翼，不在市中心江边，可以和后湖方向的安排顺路组合。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江岸区金桥大道117号武汉市民之家东翼",
+    "lng": 114.295829,
+    "lat": 30.659756
+  },
+  {
+    "amap_poi_id": "B001B09T0W",
+    "name": "中国地质大学逸夫博物馆",
+    "category": "SCENIC",
+    "tags": [
+      "地质",
+      "科普",
+      "室内",
+      "亲子"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 40.0,
+    "visit_duration_min": 100,
+    "guide_text": "有孩子可把岩矿、化石当两条主线，留够提问和休息时间。和鲁磨路沿线景点比较顺，校园入校方式及场馆预约来前一起确认。",
+    "is_indoor": true,
+    "avg_cost": 40.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市洪山区鲁磨路388号",
+    "lng": 114.40047,
+    "lat": 30.517554
+  },
+  {
+    "amap_poi_id": "B0FFHCWQGI",
+    "name": "横渡长江博物馆",
+    "category": "SCENIC",
+    "tags": [
+      "长江",
+      "体育历史",
+      "室内"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 55,
+    "guide_text": "沿汉口江滩走到粤汉码头附近再进馆，看完渡江故事回到江边更容易读懂这段水面。可以和巴公房子排在同半天，入馆前先看公告。",
+    "is_indoor": true,
+    "avg_cost": 0.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江岸区沿江大道粤汉码头江滩内",
+    "lng": 114.307486,
+    "lat": 30.59077
+  },
+  {
+    "amap_poi_id": "B0H3HD08QY",
+    "name": "江夏灵山生态文化旅游区",
+    "category": "SCENIC",
+    "tags": [
+      "矿山景观",
+      "自然",
+      "近郊"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 35.0,
+    "visit_duration_min": 150,
+    "guide_text": "把矿山与湖景留给半天，地形起伏比城市公园明显。别为了照片走到封闭边缘，远郊返程先看交通，留一点机动时间。",
+    "is_indoor": false,
+    "avg_cost": 35.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江夏区乌龙泉街灵山村",
+    "lng": 114.367449,
+    "lat": 30.263754
+  },
+  {
+    "amap_poi_id": "B0FFF5XQW4",
+    "name": "紫薇都市田园",
+    "category": "SCENIC",
+    "tags": [
+      "田园",
+      "花园",
+      "亲子",
+      "近郊"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 80.0,
+    "visit_duration_min": 150,
+    "guide_text": "适合把花园、田园步道和孩子的休息时间放在一个半日行程里。花况和园内项目随季节变化，专程看花时以园方实况为准。",
+    "is_indoor": false,
+    "avg_cost": 80.0,
+    "rating": 4.5,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市新洲区仓埠街丰乐村特1号",
+    "lng": 114.607516,
+    "lat": 30.815284
+  },
+  {
+    "amap_poi_id": "BZA7PF01YA",
+    "name": "粮道街",
+    "category": "FOOD",
+    "tags": [
+      "过早",
+      "小吃"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "从胭脂路口沿粮道街边走边吃，油饼包烧麦分着尝，给糊汤粉和面窝留点胃口。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 0.0,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武昌区粮道街",
+    "lng": 114.310451,
+    "lat": 30.547408
+  },
+  {
+    "amap_poi_id": "B0LAGRAG9F",
+    "name": "凌波门",
+    "category": "SCENIC",
+    "tags": [
+      "湖景",
+      "散步"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 60,
+    "guide_text": "沿东湖南路走到湖边，从岸上看栈桥伸向湖心。日落前适合拍剪影，遇到封闭就留在岸边。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 0.0,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "东湖南路与凌波路交叉口北20米",
+    "lng": 114.370732,
+    "lat": 30.543449
+  },
+  {
+    "amap_poi_id": "B0FFID01CO",
+    "name": "楚河汉街",
+    "category": "SCENIC",
+    "tags": [
+      "步行街",
+      "夜景"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 90,
+    "guide_text": "傍晚沿街看红砖建筑亮灯，走到临水处再回看楚河两岸。想吃晚饭可从主街转进支路。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 0.0,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市武昌区水果湖松竹路",
+    "lng": 114.340697,
+    "lat": 30.557103
+  },
+  {
+    "amap_poi_id": "B0FFGHFMO8",
+    "name": "万松园雪松路美食街",
+    "category": "FOOD",
+    "tags": [
+      "小龙虾",
+      "美食街"
+    ],
+    "source_platforms": [
+      "高德"
+    ],
+    "ticket_price": 0.0,
+    "visit_duration_min": 75,
+    "guide_text": "从雪松路沿街挑店，几个人可以合点一锅油焖虾配凉面。饭点先取号，再去附近逛一圈。",
+    "is_indoor": false,
+    "avg_cost": 0.0,
+    "rating": 0.0,
+    "open_hours": "",
+    "nearest_subway": "",
+    "subway_dist_m": 0,
+    "address": "武汉市江汉区雪松路61号",
+    "lng": 114.267992,
+    "lat": 30.59255
+  }
+]

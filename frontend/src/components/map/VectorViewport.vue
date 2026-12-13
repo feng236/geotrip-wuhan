@@ -30,7 +30,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import {
   initialVectorView, MIN_VECTOR_ZOOM, panVectorView, vectorViewBox, zoomVectorView,
-} from '../../data/vectorViewport'
+} from '../../map/vectorViewport'
 
 const props = defineProps({
   svg: { type: String, required: true },

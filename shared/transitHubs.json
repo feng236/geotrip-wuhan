@@ -1,0 +1,236 @@
+[
+  {
+    "poiId": "WH_HUB_TIANHE",
+    "name": "武汉天河国际机场（T3）",
+    "category": "hub",
+    "hubTag": "机场枢纽",
+    "lines": "地铁2号线直达 · 机场大巴",
+    "address": "武汉市黄陂区天河机场T3航站楼",
+    "zoneCode": "HUANGPI",
+    "location": {
+      "lng": 114.2081,
+      "lat": 30.7838
+    }
+  },
+  {
+    "poiId": "WH_HUB_WUHAN",
+    "name": "武汉站（高铁站）",
+    "category": "hub",
+    "hubTag": "高铁站",
+    "lines": "地铁4/5/19号线",
+    "address": "武汉市洪山区杨春湖路与团结大道交汇处",
+    "zoneCode": "HONGSHAN",
+    "location": {
+      "lng": 114.424322,
+      "lat": 30.607257
+    }
+  },
+  {
+    "poiId": "WH_HUB_HANKOU",
+    "name": "汉口站",
+    "category": "hub",
+    "hubTag": "火车站",
+    "lines": "地铁2/10号线",
+    "address": "武汉市江汉区发展大道195号",
+    "zoneCode": "HANKOU",
+    "location": {
+      "lng": 114.255479,
+      "lat": 30.619471
+    }
+  },
+  {
+    "poiId": "WH_HUB_WUCHANG",
+    "name": "武昌站",
+    "category": "hub",
+    "hubTag": "火车站",
+    "lines": "地铁4/7号线",
+    "address": "武汉市武昌区中山路555号",
+    "zoneCode": "WUCHANG",
+    "location": {
+      "lng": 114.317726,
+      "lat": 30.528422
+    }
+  },
+  {
+    "poiId": "WH_HUB_WUHANDONG",
+    "name": "武汉东站",
+    "category": "hub",
+    "hubTag": "火车站",
+    "lines": "地铁2/11号线",
+    "address": "武汉市洪山区光谷大道与高新大道交汇处",
+    "zoneCode": "HONGSHAN",
+    "location": {
+      "lng": 114.444965,
+      "lat": 30.483619
+    }
+  },
+  {
+    "poiId": "WH_FERRY_ZHONGHUALU",
+    "name": "中华路1号码头",
+    "category": "ferry",
+    "hubTag": "轮渡码头",
+    "lines": "武昌轮渡 · 往返武汉关",
+    "address": "武汉市武昌区临江大道72号",
+    "zoneCode": "WUCHANG",
+    "location": {
+      "lng": 114.294366,
+      "lat": 30.551531
+    }
+  },
+  {
+    "poiId": "WH_FERRY_WUHANGUAN",
+    "name": "武汉关码头",
+    "category": "ferry",
+    "hubTag": "轮渡码头",
+    "lines": "汉口轮渡 · 近江汉路",
+    "address": "武汉市江汉区沿江大道131号旁",
+    "zoneCode": "HANKOU",
+    "location": {
+      "lng": 114.293297,
+      "lat": 30.576293
+    }
+  },
+  {
+    "poiId": "WH_METRO_SIMENKOU",
+    "name": "司门口黄鹤楼地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁5号线（C口红墙机位）",
+    "address": "武汉市武昌区解放路与民主路交汇处",
+    "zoneCode": "WUCHANG",
+    "location": {
+      "lng": 114.303923,
+      "lat": 30.541926
+    }
+  },
+  {
+    "poiId": "WH_METRO_SHENGBO",
+    "name": "省博湖北日报地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁8号线（近省博/东湖）",
+    "address": "武汉市武昌区东湖路与黄鹂路交汇处",
+    "zoneCode": "WUCHANG",
+    "location": {
+      "lng": 114.361202,
+      "lat": 30.562171
+    }
+  },
+  {
+    "poiId": "WH_METRO_LIYUAN",
+    "name": "梨园地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁8号线（东湖绿道入口）",
+    "address": "武汉市洪山区东湖路与梨园广场北路交汇处",
+    "zoneCode": "DONGHU",
+    "location": {
+      "lng": 114.371284,
+      "lat": 30.578458
+    }
+  },
+  {
+    "poiId": "WH_METRO_JIANGHANLU",
+    "name": "江汉路地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁2/6号线",
+    "address": "武汉市江汉区江汉路步行街口",
+    "zoneCode": "HANKOU",
+    "location": {
+      "lng": 114.291326,
+      "lat": 30.580174
+    }
+  },
+  {
+    "poiId": "WH_METRO_JIEDAOKOU",
+    "name": "街道口地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁2/8号线（近武大）",
+    "address": "武汉市洪山区珞喻路与珞狮路交汇处",
+    "zoneCode": "WUCHANG",
+    "location": {
+      "lng": 114.351975,
+      "lat": 30.528408
+    }
+  },
+  {
+    "poiId": "WH_METRO_GUANGGU",
+    "name": "光谷广场地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁2/11号线",
+    "address": "武汉市洪山区珞喻路光谷广场",
+    "zoneCode": "HONGSHAN",
+    "location": {
+      "lng": 114.398229,
+      "lat": 30.506081
+    }
+  },
+  {
+    "poiId": "WH_METRO_HONGSHAN",
+    "name": "洪山广场地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁2/4号线",
+    "address": "武汉市武昌区中北路与民主路交汇处",
+    "zoneCode": "WUCHANG",
+    "location": {
+      "lng": 114.335834,
+      "lat": 30.551889
+    }
+  },
+  {
+    "poiId": "WH_METRO_ZHONGNAN",
+    "name": "中南路地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁2/4号线",
+    "address": "武汉市武昌区中南路与武珞路交汇处",
+    "zoneCode": "WUCHANG",
+    "location": {
+      "lng": 114.332459,
+      "lat": 30.540376
+    }
+  },
+  {
+    "poiId": "WH_METRO_HUANGPULU",
+    "name": "黄浦路地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁1/8号线（近古德寺/江滩）",
+    "address": "武汉市江岸区解放大道与芦沟桥路交汇处",
+    "zoneCode": "HANKOU",
+    "location": {
+      "lng": 114.316879,
+      "lat": 30.608378
+    }
+  },
+  {
+    "poiId": "WH_METRO_PANGXIEJIA",
+    "name": "螃蟹岬地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁2/7号线（近粮道街/昙华林）",
+    "address": "武汉市武昌区友谊大道与中山路交汇处",
+    "zoneCode": "WUCHANG",
+    "location": {
+      "lng": 114.316885,
+      "lat": 30.553511
+    }
+  },
+  {
+    "poiId": "WH_METRO_ZHONGJIACUN",
+    "name": "钟家村地铁站",
+    "category": "metro",
+    "hubTag": "地铁站",
+    "lines": "地铁4/6号线（近归元寺/晴川阁）",
+    "address": "武汉市汉阳区汉阳大道与鹦鹉大道交汇处",
+    "zoneCode": "HANYANG",
+    "location": {
+      "lng": 114.265416,
+      "lat": 30.547692
+    }
+  }
+]

@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
 import http from '../api/http'
-import { useTripStore } from './tripStore'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -46,7 +45,6 @@ export const useAuthStore = defineStore('auth', {
       this.isDemoMode = false
       localStorage.removeItem('geotrip_token')
       localStorage.removeItem('geotrip_username')
-      useTripStore().resetSession()
     },
   },
 })

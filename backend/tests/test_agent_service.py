@@ -15,6 +15,7 @@ from app.agent_service.travelogue_extractor import (
     extract_alias_candidates_fallback, extract_place_mentions, expired_activities, extract_travelogue)
 from app.agent_service.travel_tools import resolve_places
 from app.agent_service import planner_service as service
+from app.services.itinerary import assemble_formatted_days
 from app.agent_service.llm_client import LlmClient, LlmUnavailableError
 
 REAL_NOTE = """本人在武汉招待朋友已有SOP（秋天P人版）
@@ -426,6 +427,21 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TravelConstraintError):
             await service.generate_guide_by_prompt("从不明酒店出发，武汉一天，去黄鹤楼")
 
+    async def test_hub_aliases_resolve_offline_without_stealing_scenic_names(self):
+        from app.agent_service.travel_tools import _hub_location, resolve_trip_endpoints
+        from app.services.pois import transit_hubs
+
+        with patch("app.agent_service.travel_tools.AmapClient", side_effect=AssertionError("online lookup")):
+            for hub in transit_hubs():
+                name = hub["name"]
+                alias = name.replace("地铁站", "站")
+                intent = TravelIntent(origin_name=alias, destination_name=name)
+                await resolve_trip_endpoints(intent)
+                self.assertEqual(intent.origin.lng, hub["location"]["lng"])
+                self.assertEqual(intent.destination.lat, hub["location"]["lat"])
+        self.assertIsNone(_hub_location("江汉路"))
+        self.assertIsNone(_hub_location("江汉路步行街"))
+
     async def test_form_origin_override_does_not_move_the_textual_return_station(self):
         client = SimpleNamespace(api_key="mock", get_route=AsyncMock(return_value=None),
             search_poi=AsyncMock(return_value=[{"name": "武汉站", "cityname": "武汉市",
@@ -579,7 +595,7 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         from app.agent_service.intent_service import StartLocation
         nodes = [dict(service._enrich(p), visitDurationMin=duration)
                  for p, duration in zip(service.load_seed_pois()[:2], [480, 15])]
-        result = service._assemble_formatted_days([nodes], origin=StartLocation(lng=114.3, lat=30.5,
+        result = assemble_formatted_days([nodes], origin=StartLocation(lng=114.3, lat=30.5,
             departureTime="20:00"), origin_route={"durationMin": 10, "estimatedCost": 2, "source": "amap", "polyline": "old"})
         day = result["days"][0]
         self.assertEqual(day["nodes"][0]["name"], nodes[1]["name"])
@@ -644,7 +660,26 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         scenic = [node["name"] for day in result["days"] for node in day["nodes"] if node["nodeType"] == "SCENIC"]
         self.assertEqual(scenic, ["黄鹤楼公园"])
 
-    async def test_overpacked_ai_draft_is_rejected_for_relaxed_trip(self):
+    async def test_relaxed_draft_keeps_user_evening_and_model_clock(self):
+        nodes = [{"poiId": key, "startTime": time, "visitDurationMin": 45}
+                 for key, time in (("WH_SEED_019", "10:00"), ("WH_SEED_020", "14:00"), ("WH_SEED_016", "19:40"))]
+        llm = FakeLlm([{}, {"days": [{"dayIndex": 1, "nodes": nodes}]}], True)
+        with patch.object(service, "LlmClient", return_value=llm):
+            result = await service.generate_guide_by_prompt(
+                "武汉一天，行程不要太赶，第一天晚上想去江滩，推荐附近景点", plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "ai_direct")
+        self.assertEqual(result["days"][0]["nodes"][-1]["startTime"], "19:40")
+
+    async def test_fallback_keeps_named_days_and_periods(self):
+        with patch.object(service, "LlmClient", return_value=FakeLlm()):
+            result = await service.generate_guide_by_prompt(
+                "玩三天，行程不要太赶，第一天晚上想去江滩，第三天上午十点去解放公园。", plan_mode="ai_direct")
+        stops = {n["name"]: (d["dayIndex"], n["startTime"]) for d in result["days"] for n in d["nodes"]}
+        self.assertEqual(stops["汉口江滩公园"][0], 1)
+        self.assertGreaterEqual(stops["汉口江滩公园"][1], "18:00")
+        self.assertEqual(stops["解放公园"], (3, "10:00"))
+
+    async def test_empty_days_not_pace_trigger_fallback(self):
         llm = FakeLlm([{}, {"days": [
             {"dayIndex": 1, "nodes": [
                 {"poiId": poi_id, "startTime": time, "visitDurationMin": 45}
@@ -654,7 +689,7 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(service, "LlmClient", return_value=llm):
             result = await service.generate_guide_by_prompt("武汉三天，和父母去黄鹤楼，行程不要太赶", plan_mode="ai_direct")
         self.assertEqual(result["effectivePlanMode"], "spatial_algo")
-        self.assertEqual(result["planFallbackReason"], "LLM_INVALID_RESPONSE")
+        self.assertEqual(result["planFallbackReason"], "AI_EMPTY_DAY")
         self.assertTrue(all(1 <= sum(n["nodeType"] == "SCENIC" for n in day["nodes"]) <= 2
                             for day in result["days"]))
 
@@ -681,6 +716,43 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([n["name"] for n in result["days"][1]["nodes"]],
                          ["黄鹤楼公园", "昙华林历史文化街区", "黎黄陂路历史风貌街"])
         self.assertTrue(result["preservesSourceOrder"])
+
+    async def test_note_keeps_body_order_durations_and_repeated_visits(self):
+        note = """Day 1 老城：江汉路 → 省博
+上午：粮道街（约1.5h）吃地道过早，随后游览湖北省博物馆（约3h）。
+下午：黄鹤楼公园（约2h）外围红墙打卡，漫步武汉长江大桥（约1.5h）。
+晚上：从中华路码头坐长江轮渡（约0.5h）看夜景，前往江汉路吃夜宵。
+Day 2 东湖漫游：听涛景区 → 磨山景区 → 凌波门
+上午：前往东湖听涛景区（约2h）徒步赏秋色。
+下午：前往磨山景区（约3h），随后去凌波门（约1h）。
+晚上：前往楚河汉街（约2h）。
+Day 3 汉口
+上午：黎黄陂路（约2h），打卡巴公房子（约1h）。
+下午：午餐在万松园吃小龙虾，随后逛江汉路步行街（约2h），去汉口江滩（约1.5h）。"""
+        with patch.object(service, "LlmClient", return_value=FakeLlm()):
+            result = await service.convert_xiaohongshu_to_map(note)
+        first, second, third = [d["nodes"] for d in result["days"]]
+        self.assertEqual(result["transportMode"], "transit")
+        self.assertEqual([len(first), len(second), len(third)], [6, 4, 5])
+        self.assertEqual(first[0]["mealSlot"], "BREAKFAST")
+        self.assertNotIn("门票", first[0]["guideText"])
+        self.assertEqual(first[1]["visitDurationMin"], 180)
+        self.assertIsNone(first[2]["ticketPrice"])
+        self.assertEqual(first[-1]["poiId"], third[-2]["poiId"])
+        self.assertEqual([n["visitDurationMin"] for n in second], [120, 180, 60, 120])
+        self.assertGreaterEqual(first[-2]["startTime"], "18:00")
+        self.assertGreaterEqual(second[-1]["startTime"], "18:00")
+        self.assertFalse(result["unscheduledPlaces"])
+
+    async def test_evening_floor_does_not_replace_later_clock(self):
+        for clock, expected in [("16:30", "18:00"), ("17:59", "18:00"), ("18:00", "18:00"), ("19:40", "19:40")]:
+            llm = FakeLlm([{"entities": [{"raw_name": "江滩", "period": "晚上", "time": clock,
+                                         "day": 1, "minutes": 55}]}], True)
+            with self.subTest(clock=clock), patch.object(service, "LlmClient", return_value=llm):
+                result = await service.convert_xiaohongshu_to_map("第一天晚上去江滩")
+                node = result["days"][0]["nodes"][0]
+                self.assertEqual(node["startTime"], expected)
+                self.assertEqual(node["visitDurationMin"], 55)
 
     async def test_copy_lunch_reservation_and_address_qualifier(self):
         result = await service.convert_xiaohongshu_to_map(
@@ -741,12 +813,33 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(sum(len(d["nodes"]) for d in other["days"]),
                            sum(len(d["nodes"]) for d in result["days"]))
 
-    async def test_hotel_request_does_not_auto_insert_a_seed_hotel(self):
+    async def test_hotel_recommendations_are_per_night_and_outside_budget_when_requested(self):
         result = await service.generate_guide_by_prompt("武汉3天，2个人，人均预算800，需要住宿，住宿另算，去黄鹤楼")
-        self.assertEqual(result["budgetSummary"]["breakdown"]["hotel"], 0)
-        self.assertEqual(result["budgetSummary"]["hotelCostOutsideBudget"], 0)
-        self.assertFalse(any(n["nodeType"] == "HOTEL" for d in result["days"] for n in d["nodes"]))
-        self.assertTrue(any("周边酒店检索" in w for w in result["warnings"]))
+        days = result["days"]
+        budget = result["budgetSummary"]
+        self.assertEqual([len(d.get("lodgings", [])) for d in days], [1, 1, 0])
+        self.assertFalse(any(n["nodeType"] == "HOTEL" for d in days for n in d["nodes"]))
+        rate = days[0]["lodgings"][0]["estimatedCost"]
+        self.assertGreater(rate, 0)
+        self.assertEqual(budget["breakdown"]["hotel"], 0)
+        self.assertEqual(budget["hotelCostOutsideBudget"], 2 * rate)
+        self.assertTrue(any("尚未预订" in w for w in result["warnings"]))
+
+    async def test_lodging_does_not_change_visits_and_uses_room_count(self):
+        base = "武汉三天，三个人，去黄鹤楼、湖北省博物馆和武汉大学"
+        result = await service.generate_guide_by_prompt(base + "，住一晚酒店")
+        days = result["days"]
+        self.assertEqual([len(d.get("lodgings", [])) for d in days], [1, 0, 0])
+        hotel = days[0]["lodgings"][0]
+        self.assertTrue(hotel["recommended"])
+        self.assertIsNone(hotel["ticketPrice"])
+        self.assertEqual(result["budgetSummary"]["breakdown"]["hotel"], 2 * hotel["estimatedCost"])
+        self.assertFalse(any(n["nodeType"] == "HOTEL" for d in days for n in d["nodes"]))
+
+    def test_hotel_exclusions_override_positive_keywords(self):
+        for text in ["别安排住宿", "不用推荐酒店", "住宿自理", "已经订好酒店", "酒店已订", "不需要酒店", "不要安排住宿"]:
+            with self.subTest(text=text):
+                self.assertIs(explicit_intent("武汉两天，" + text).get("needs_hotel"), False)
 
     async def test_ai_mode_is_real_validated_plan(self):
         llm = FakeLlm([{}, {"itineraryDraft": "第一天游览省博，第二天游览黄鹤楼。", "days": [
@@ -911,7 +1004,7 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_time_overflow_is_reported_and_route_not_pointing_to_skipped_node(self):
         nodes = [dict(service._enrich(p), poiId=p["amap_poi_id"], visitDurationMin=480) for p in service.load_seed_pois()[:3]]
-        result = service._assemble_formatted_days([nodes])
+        result = assemble_formatted_days([nodes])
         self.assertTrue(result["unscheduledPlaces"])
         self.assertIsNone(result["days"][0]["nodes"][-1]["nextRoute"])
 

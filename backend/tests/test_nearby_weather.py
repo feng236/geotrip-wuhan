@@ -10,7 +10,7 @@ for p in (str(ROOT_DIR), str(BACKEND_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from app.routers.spatial import _to_nearby_item
+from app.services.nearby import indoor_alternatives, search_nearby, to_nearby_item
 from app.spatial_engine.amap_client import (
     AmapClient,
     NEARBY_KIND_SPECS,
@@ -212,7 +212,7 @@ class TestNearbyPostgisRow(unittest.IsolatedAsyncioTestCase):
             "lng": 114.31,
             "lat": 30.55,
         }
-        item = _to_nearby_item(row, "food")
+        item = to_nearby_item(row, "food")
         self.assertEqual(item["poiId"], "WH_SEED_012")
         self.assertEqual(item["rating"], 4.5)
         self.assertEqual(item["cost"], 88.0)
@@ -222,10 +222,41 @@ class TestNearbyPostgisRow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(item["location"], {"lng": 114.31, "lat": 30.55})
 
     def test_row_without_amap_id_falls_back_to_local_id(self):
-        item = _to_nearby_item({"id": 7, "name": "某酒店", "dist_m": 100, "lng": 114.3, "lat": 30.5}, "hotel")
+        item = to_nearby_item({"id": 7, "name": "某酒店", "dist_m": 100, "lng": 114.3, "lat": 30.5}, "hotel")
         self.assertEqual(item["poiId"], "local_7")
         self.assertEqual(item["nodeType"], "HOTEL")
         self.assertIsNone(item["rating"])
+
+
+class NearbyServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_auto_preserves_amap_failure_and_sorts_local_food(self):
+        amap = SimpleNamespace(search_nearby_kind=AsyncMock(return_value=[]), last_error="AMAP_TIMEOUT")
+        rows = [{"id": 1, "rating": 4.1, "dist_m": 10}, {"id": 2, "rating": 4.9, "dist_m": 50}]
+        with patch("app.services.nearby.find_nearby_by_category_postgis", return_value=rows):
+            result = await search_nearby(None, amap, lng=114.3, lat=30.5, kind="food",
+                                         meal_slot="BREAKFAST", radius=800, limit=2, source="auto")
+        self.assertEqual(result["dataSource"], "postgis")
+        self.assertEqual(result["fallbackReason"], "AMAP_TIMEOUT")
+        self.assertEqual(result["mealSlot"], "BREAKFAST")
+        self.assertEqual([p["poiId"] for p in result["items"]], ["local_2", "local_1"])
+
+    async def test_explicit_amap_does_not_load_local_hotels(self):
+        amap = SimpleNamespace(search_nearby_kind=AsyncMock(return_value=[]), last_error="")
+        with patch("app.services.nearby.find_nearby_by_category_postgis") as local:
+            result = await search_nearby(None, amap, lng=114.3, lat=30.5, kind="hotel",
+                                         meal_slot="LUNCH", radius=800, limit=2, source="amap")
+        local.assert_not_awaited()
+        self.assertEqual(result["dataSource"], "empty")
+        self.assertIsNone(result["mealSlot"])
+
+    async def test_indoor_passes_exclusions_to_detected_zone(self):
+        with patch("app.services.nearby.detect_zone_postgis", return_value=("WUCHANG", "east")), \
+             patch("app.services.nearby.find_indoor_replacement_postgis", return_value=[]) as lookup:
+            result = await indoor_alternatives(None, lng=114.3, lat=30.5, exclude=" a, ,b ",
+                                               zone_code=None, limit=2)
+        lookup.assert_awaited_once_with(None, 114.3, 30.5, "WUCHANG", exclude_poi_ids=["a", "b"], limit=2)
+        self.assertEqual(result["riverBank"], "east")
+        self.assertEqual(result["excludedCount"], 2)
 
 
 if __name__ == "__main__":

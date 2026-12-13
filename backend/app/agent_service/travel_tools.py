@@ -1,7 +1,7 @@
 import asyncio
 import math
 import re
-from db.seed_helper import load_seed_pois
+from app.services.pois import load_seed_pois, transit_hubs
 from app.agent_service.travelogue_extractor import compact, normalize_wuhan_place_name
 from app.spatial_engine.amap_client import AmapClient
 from app.spatial_engine.transport_estimate import estimate_transport_cost
@@ -105,17 +105,40 @@ async def resolve_places(mentions):
         seen.add(key)
         poi.update(poiId=identifier, sourceDay=mention.day_index, sourceOrder=mention.source_order,
                    sourceName=mention.raw_name, requestedStartTime=mention.start_time, planningRole=mention.role)
+        if mention.earliest:
+            poi["visitNotBefore"] = mention.earliest
+        if mention.duration_min:
+            poi["visit_duration_min"] = mention.duration_min
         if poi["source"] == "amap":
             poi["category"] = mention.category
+        if mention.meal:
+            poi["category"] = mention.meal
+        if poi.get("category") in {"FOOD", "BREAKFAST"} and not poi.get("avg_cost"):
+            poi["avg_cost"] = None
+        if mention.exterior_only:
+            poi.update(exteriorOnly=True, ticket_price=0, avg_cost=0,
+                       guide_text="按游记在外围拍照，不进园参观。")
         resolved.append(poi)
     return resolved, unresolved, transit
+
+
+def _hub_location(name):
+    # Require a station suffix so 江汉路 still resolves to the pedestrian street.
+    key = compact(name)
+    for hub in transit_hubs():
+        full = hub["name"]
+        if key == compact(full):
+            return hub["location"]
+        if hub["category"] == "metro" and key == compact(full.removesuffix("地铁站") + "站"):
+            return hub["location"]
+    return None
 
 
 async def resolve_trip_endpoints(intent):
     cache = {}
     async def locate(name):
         if name not in cache:
-            found = _seed_match(name, load_seed_pois())
+            found = _hub_location(name) or _seed_match(name, load_seed_pois())
             if not found:
                 client = AmapClient()
                 if client.api_key:

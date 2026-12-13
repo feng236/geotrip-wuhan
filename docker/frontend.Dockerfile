@@ -3,6 +3,7 @@ WORKDIR /web
 COPY frontend/package*.json ./
 RUN npm install
 COPY frontend/ ./
+COPY shared/ /shared/
 RUN npm run build
 
 FROM nginx:1.27-alpine

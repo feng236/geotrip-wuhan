@@ -178,9 +178,9 @@ import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
 import { formatApiError } from '../../api/http'
-import { HHMM_RE, getTripOrigin } from '../../data/tripEdits'
-import { WUHAN_TRANSIT_HUBS, getUserBrowserPosition, findNearestBuiltinTransit } from '../../data/wuhanPlaces'
-import { reverseGeocodeByAmap } from '../../data/nearbyHotels'
+import { HHMM_RE } from '../../domain/tripEdits'
+import { WUHAN_TRANSIT_HUBS, getUserBrowserPosition, findNearestBuiltinTransit } from '../../domain/places'
+import { reverseGeocodeByAmap } from '../../api/nearbyPlaces'
 
 const emit = defineEmits(['generated', 'pick-origin'])
 const props = defineProps({ confirmReplace: { type: Function, required: true } })
@@ -206,8 +206,8 @@ const presets = [
 const prompt = ref('')
 const totalBudget = ref('')
 const transportMode = ref('')
-const startDate = ref(tripStore.currentTrip.startDate || '')
-const people = ref(tripStore.currentTrip.parsedIntent?.people ? Number(tripStore.currentTrip.parsedIntent.people) : '')
+const startDate = ref('')
+const people = ref('')
 
 const locatingOrigin = ref(false)
 const originSelectKey = ref('')
@@ -254,15 +254,15 @@ function applyOriginToForm(origin, preferredKey = '') {
   originForm.departureTime = HHMM_RE.test(String(origin.departureTime || '')) ? origin.departureTime : '08:00'
 }
 
-watch(() => tripStore.currentTrip.startDate, (val) => {
-  startDate.value = val || ''
-})
-watch(() => tripStore.currentTrip.parsedIntent?.people, (val) => {
-  if (val != null && Number.isFinite(Number(val))) people.value = Number(val)
-})
-watch(() => getTripOrigin(tripStore.currentTrip), (origin) => {
-  if (origin) applyOriginToForm(origin)
-}, { immediate: true })
+// Only the current draft may supply overrides to the intent parser.
+function resetTripOptions() {
+  startDate.value = ''
+  people.value = ''
+  totalBudget.value = ''
+  transportMode.value = ''
+  clearOriginSelection()
+}
+
 watch(() => mapStore.aiOriginDraft, async (draft) => {
   if (!draft) return
   const pickedNewPosition = originForm.lng !== draft.lng || originForm.lat !== draft.lat
@@ -404,6 +404,7 @@ async function onGenerateGuide() {
     }
     if (res?.offlineDemo) ElMessage.info('在线规划暂不可用，正在展示离线示例')
     else ElMessage.success('攻略与路线已生成')
+    resetTripOptions()
     emit('generated')
   } catch (error) {
     feedback.value = formatApiError(error, '攻略生成失败')
@@ -444,6 +445,7 @@ async function onExtractXhs() {
     }
     if (res?.offlineDemo) ElMessage.info('在线整理暂不可用，正在展示离线示例')
     else ElMessage.success('已将游记整理成行程')
+    resetTripOptions()
     emit('generated')
   } catch (error) {
     feedback.value = formatApiError(error, '游记整理失败')
