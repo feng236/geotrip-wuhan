@@ -1,35 +1,72 @@
 # 智迹·武汉（GeoTrip-Wuhan）
 
-基于 FastAPI + PostgreSQL/PostGIS + Vue 3 + 高德 LBS + 大模型的武汉旅游行程规划系统。
+武汉旅游行程规划系统。用户可输入出行需求或粘贴攻略，生成分日行程，在地图上查看路线、调整日程、核算费用并保存或导出行程。
 
-## 快速启动
+## 项目入口
 
-### 1. 环境配置
-复制 `.env.example` 为 `.env`，填入数据库连接、高德 Key 与大模型 API Key。
+| 要查找的内容 | 入口 |
+| --- | --- |
+| 登录页与工作台 | [路由](frontend/src/router/index.js) · [登录页](frontend/src/views/LoginView.vue) · [工作台](frontend/src/views/WorkspaceView.vue) |
+| 规划、日程与地图 | [规划面板](frontend/src/components/ai/AiPlannerPanel.vue) · [日程面板](frontend/src/components/trip/TripSchedulePanel.vue) · [地图](frontend/src/components/map/MapStage.vue) |
+| 前端状态与请求 | [行程状态](frontend/src/stores/tripStore.js) · [日程编辑与费用计算](frontend/src/data/tripEdits.js) · [HTTP 客户端](frontend/src/api/http.js) |
+| 后端接口 | [FastAPI 入口](backend/app/main.py) · [路由](backend/app/routers/) · [请求与响应模型](backend/app/schemas/) |
+| 需求解析与行程生成 | [需求解析](backend/app/agent_service/intent_service.py) · [行程编排](backend/app/agent_service/planner_service.py) |
+| 空间分析与路径规划 | [空间调度](backend/app/spatial_engine/scheduler.py) · [高德服务](backend/app/spatial_engine/amap_client.py) |
+| 行程保存与导出 | [行程接口](backend/app/routers/trips.py) · [导出逻辑](backend/app/core/exporter.py) |
+| 数据准备与部署 | [数据库脚本](db/) · [Docker Compose](docker/docker-compose.yml) |
 
-### 2. 初始化数据库（PostgreSQL 16 + PostGIS 3.4）
-依次执行 `db/01_init_schema.sql`、`db/02_seed_wuhan_zones.sql`，再导入景点数据与底图：
+## 本地运行
+
+以下命令均从仓库根目录执行。项目使用 Python、Node.js 和带 PostGIS 的 PostgreSQL。容器配置使用 Python 3.12、Node.js 22 和 PostgreSQL 16 / PostGIS 3.4。
+
+### 1. 安装依赖并配置环境
+
+激活项目的 Python 虚拟环境，在 PowerShell 中运行以下命令。已有的 `.env` 会保留。
+
+```powershell
+python -m pip install -r backend/requirements.txt
+npm ci --prefix frontend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+按 [.env.example](.env.example) 配置数据库连接、登录签名密钥、高德地图和大模型服务。高德在线底图使用浏览器端 JS API 配置，后端路线查询使用 Web 服务配置。不要将后端密钥写入以 `VITE_` 开头的变量。
+
+### 2. 初始化数据库
+
+已有可用数据库时，可跳过此步骤。首次运行时，先创建目标数据库，在该库中按顺序执行以下脚本。
+
+1. [01_init_schema.sql](db/01_init_schema.sql) 启用 PostGIS 并建表。
+2. [02_seed_wuhan_zones.sql](db/02_seed_wuhan_zones.sql) 写入旅游片区。
+3. [03_seed_wuhan_pois.py](db/03_seed_wuhan_pois.py) 导入点位和攻略模板。相同编号的点位会更新原记录。
+
+后端从根目录的 `.env` 加载配置，点位导入脚本直接读取进程环境变量 `DATABASE_URL`。请确保当前终端已设置该变量，并与目标数据库一致，再执行导入。
+
 ```powershell
 python db/03_seed_wuhan_pois.py
-python db/export_vector_map.py
 ```
 
-### 3. 启动后端（端口 8000）
+新增点位时，先修改 [点位和模板清单](db/03_seed_wuhan_pois.py)，再同步数据库。后端部分功能通过 [seed_helper.py](db/seed_helper.py) 直接读取清单，仅修改数据库不会更新这些功能。需重新生成内置底图时运行 `python db/export_vector_map.py`，该命令会重写 `db/wuhan_vector_map.geojson`。
+
+### 3. 启动服务
+
+在两个终端分别启动后端和前端。
+
 ```powershell
-cd backend
-pip install -r requirements.txt
-cd ..
-uvicorn app.main:app --app-dir backend --reload --port 8000
+python -m uvicorn app.main:app --app-dir backend --reload --port 8000
 ```
 
-### 4. 启动前端
 ```powershell
-cd frontend
-npm install
-npm run dev
+npm --prefix frontend run dev
 ```
 
-### 5. 运行测试
-```powershell
-cd frontend && npm test
-```
+打开[工作台](http://127.0.0.1:5173/)，未登录时会进入登录页。可通过[健康检查](http://127.0.0.1:8000/api/health)核对数据库连接和 PostGIS 版本。
+
+## 验证
+
+| 检查项 | 在仓库根目录执行 |
+| --- | --- |
+| 前端自动化测试 | `npm --prefix frontend test` |
+| 后端自动化测试 | `python -m pytest -q backend/tests` |
+| 前端生产构建 | `npm --prefix frontend run build` |
+
+上述测试未包含浏览器操作和大批量规划审查。[浏览器脚本](frontend/tests/)以 `browser_` 开头。[后端测试目录](backend/tests/)另含按版本保留的用例生成和审查脚本。运行涉及外部服务的脚本前，先确认调用范围与额度。
