@@ -8,12 +8,12 @@
 | --- | --- |
 | 登录页与工作台 | [路由](frontend/src/router/index.js) · [登录页](frontend/src/views/LoginView.vue) · [工作台](frontend/src/views/WorkspaceView.vue) |
 | 规划、日程与地图 | [规划面板](frontend/src/components/ai/AiPlannerPanel.vue) · [日程面板](frontend/src/components/trip/TripSchedulePanel.vue) · [地图](frontend/src/components/map/MapStage.vue) |
-| 前端状态与请求 | [行程状态](frontend/src/stores/tripStore.js) · [日程编辑与费用计算](frontend/src/data/tripEdits.js) · [HTTP 客户端](frontend/src/api/http.js) |
+| 前端状态与请求 | [行程状态](frontend/src/stores/tripStore.js) · [日程编辑与费用计算](frontend/src/data/tripEdits.js) · [行程操作](frontend/src/stores/trip/) · [行程请求](frontend/src/api/trips.js) · [HTTP 客户端](frontend/src/api/http.js) |
 | 后端接口 | [FastAPI 入口](backend/app/main.py) · [路由](backend/app/routers/) · [请求与响应模型](backend/app/schemas/) |
-| 需求解析与行程生成 | [需求解析](backend/app/agent_service/intent_service.py) · [行程编排](backend/app/agent_service/planner_service.py) |
-| 空间分析与路径规划 | [空间调度](backend/app/spatial_engine/scheduler.py) · [高德服务](backend/app/spatial_engine/amap_client.py) |
-| 行程保存与导出 | [行程接口](backend/app/routers/trips.py) · [导出逻辑](backend/app/core/exporter.py) |
-| 数据准备与部署 | [数据库脚本](db/) · [Docker Compose](docker/docker-compose.yml) |
+| 需求解析与行程生成 | [需求解析](backend/app/agent_service/intent_service.py) · [规划流程](backend/app/agent_service/planner_service.py) · [日程编排](backend/app/services/itinerary.py) |
+| 空间分析与路径规划 | [空间调度](backend/app/spatial_engine/scheduler.py) · [路径查询](backend/app/services/routing.py) · [高德服务](backend/app/spatial_engine/amap_client.py) |
+| 行程保存与导出 | [行程接口](backend/app/routers/trips.py) · [行程服务](backend/app/services/trips.py) · [数据读写](backend/app/repositories/trips.py) · [导出逻辑](backend/app/core/exporter.py) |
+| 数据准备与部署 | [数据库脚本](db/) · [点位和模板](db/seeds/) · [Docker Compose](docker/docker-compose.yml) |
 
 ## 本地运行
 

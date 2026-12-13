@@ -1,7 +1,5 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
-import router from '../router'
-import { useAuthStore } from '../stores/authStore'
 
 const http = axios.create({
   baseURL: '/api',
@@ -62,12 +60,17 @@ http.interceptors.request.use((config) => {
   return config
 })
 
+let sessionExpired
+
+export function onSessionExpired(handler) {
+  sessionExpired = handler
+}
+
 function expireSession(config) {
   const token = localStorage.getItem('geotrip_token')
   const sent = config?.headers?.get?.('Authorization') || config?.headers?.Authorization
   if (!token || token.startsWith('demo_token_') || sent !== `Bearer ${token}` || config?.url?.startsWith('/auth/')) return
-  useAuthStore().logout()
-  router.replace('/login')
+  sessionExpired?.()
 }
 
 http.interceptors.response.use(
