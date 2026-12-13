@@ -273,3 +273,52 @@ def assemble_formatted_days(raw_days, transport_mode="transit", people=1, warnin
     return {"days": days, "summaryText": "\n".join(summary), "breakdown": {k: round(v, 2) for k, v in breakdown.items()},
             "estimatedTotalCost": round(sum(breakdown.values()), 2), "unknownCostPlaces": list(dict.fromkeys(unknown)),
             "unscheduledPlaces": unscheduled}
+
+
+def recommend_lodging(assembled, hotels, intent, warnings):
+    """Choose one base for the stay without adding a stop or changing travel times."""
+    days = assembled["days"]
+    nights = min(len(days) - 1, intent.hotel_nights if intent.hotel_nights is not None else len(days) - 1)
+    if not intent.needs_hotel or nights <= 0:
+        return
+    anchors = []
+    for index in range(nights):
+        for day, edge in ((days[index], -1), (days[index + 1], 0)):
+            stops = day["nodes"]
+            if stops:
+                anchors.append(stops[edge]["location"])
+    if not anchors or not hotels:
+        warnings.append("没有合适的住宿候选，可从景点附近自行选择酒店。")
+        return
+
+    rooms = math.ceil(intent.people / 2)
+    remaining = intent.total_budget - assembled["estimatedTotalCost"]
+
+    def rank(hotel):
+        rate = _money(hotel.get("avg_cost"))
+        cost = rate * rooms * nights if rate is not None else math.inf
+        excess = max(0, cost - remaining) if intent.budget_includes_hotel else 0
+        distance = sum(haversine_km(point["lng"], point["lat"], hotel["lng"], hotel["lat"])
+                       for point in anchors)
+        return excess, distance, cost
+
+    hotel = min(hotels, key=rank)
+    name = hotel["name"]
+    rate = _money(hotel.get("avg_cost"))
+    for day in days[:nights]:
+        day["lodgings"] = [{
+            "nodeType": "HOTEL", "poiId": hotel.get("poiId") or hotel.get("amap_poi_id"),
+            "name": name, "address": hotel.get("address", ""), "zoneCode": hotel.get("zone_code", ""),
+            "location": {"lng": hotel["lng"], "lat": hotel["lat"]},
+            "estimatedCost": rate, "ticketPrice": None, "rooms": None, "recommended": True,
+            "visitDurationMin": 0, "guideText": hotel.get("guide_text", ""),
+            "navUri": build_amap_marker_uri(hotel["lng"], hotel["lat"], name),
+            "bookingLinks": build_ota_booking_links(name, "HOTEL"),
+        }]
+    if rate is None:
+        assembled["unknownCostPlaces"].append(name)
+    else:
+        cost = round(rate * rooms * nights, 2)
+        assembled["breakdown"]["hotel"] = cost
+        assembled["estimatedTotalCost"] = round(assembled["estimatedTotalCost"] + cost, 2)
+    warnings.append(f"住宿建议已放入住宿页，共{nights}晚。房价仅供参考，尚未预订。")

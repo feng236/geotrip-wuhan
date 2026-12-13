@@ -17,7 +17,7 @@ from app.agent_service.travel_tools import (
     resolve_places, prepare_route_details, resolve_trip_endpoints, append_trip_destination, return_arrival_window)
 from app.services.itinerary import (
     _enrich, _leg_minutes, _money, _requested_start,
-    assemble_formatted_days,
+    assemble_formatted_days, recommend_lodging,
 )
 from app.core.planning_context import FirstStop, PlanningContext
 from app.spatial_engine.amap_client import AmapClient
@@ -183,7 +183,7 @@ def _validate_ai_plan(data, pois, intent, visit_order=()):
     return plan
 
 
-def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, **extra):
+def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, lodging_options=None, **extra):
     start_date = intent.start_date or china_today()
     raw_days = [[dict(node, poiFacts=poi_facts(node, today=start_date + timedelta(days=index)))
                  for node in day] for index, day in enumerate(raw_days)]
@@ -200,6 +200,8 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
             warnings.append(f"第{day['dayIndex']}天已确认地点超过每日游览上限，需调整；未擅自删除指定地点。")
     if assembled["unscheduledPlaces"]:
         metrics = {}
+    if lodging_options is not None:
+        recommend_lodging(assembled, lodging_options, intent, warnings)
     hotel_outside = 0.0
     if not intent.budget_includes_hotel:
         hotel_outside = assembled["breakdown"]["hotel"]
@@ -240,6 +242,8 @@ def _response(raw_days, intent, mode, metrics, warnings, *, origin_route=None, *
                 "isOverBudget": over_budget > 0, "overBudgetAmount": over_budget,
                 "breakdown": assembled["breakdown"], "hotelCostOutsideBudget": hotel_outside,
                 "budgetIncludesHotel": intent.budget_includes_hotel,
+                **({"hotelNights": sum(bool(d.get("lodgings")) for d in assembled["days"])}
+                   if any(d.get("lodgings") for d in assembled["days"]) else {}),
                 "isCostComplete": not assembled["unknownCostPlaces"] and not any(d["mealBreaks"] for d in assembled["days"]),
                 "unknownCostPlaces": assembled["unknownCostPlaces"]},
             "vectorMapSvg": render_route_svg(assembled["days"], title=title),
@@ -366,8 +370,6 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
         offset = len(mentions)
         mentions.extend(PlaceMention(raw_name=p["name"], name=p["name"], source_order=offset+i+1) for i, p in enumerate(seeds))
         warnings.append("未指定具体地点，已从本地种子数据推荐候选地点。")
-    if intent.needs_hotel:
-        warnings.append("酒店不自动加入行程或预估房费，请在确定行程后使用景点周边酒店检索自行选择。")
     recommended_names = set()
     recommends_meals = re.search(r"推荐[^，,。；;]{0,20}(?:餐饮|餐馆|餐厅|小吃|美食|早餐|过早)", prompt)
     declines_meals = re.search(r"不(?:用|要|需要)?推荐[^，,。；;]{0,20}(?:餐饮|餐馆|餐厅|小吃|美食|早餐|过早)", prompt)
@@ -381,6 +383,11 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                 recommended_names.add(seed["name"])
                 mentions.append(PlaceMention(raw_name=seed["name"], name=seed["name"], source_order=len(mentions)+1))
     pois, unresolved, transit = await resolve_places(mentions)
+    named_hotels = [p for p in pois if p.get("category") == "HOTEL"]
+    pois = [p for p in pois if p.get("category") != "HOTEL"]
+    lodging_options = None
+    if intent.needs_hotel and intent.days > 1:
+        lodging_options = named_hotels or [p for p in load_seed_pois() if p["category"] == "HOTEL"]
     named_scenics = sum(p.get("category") == "SCENIC" and p.get("planningRole") != "area" for p in pois)
     automatic_nearby = (1 <= named_scenics < intent.days and not unresolved
                         and "recommend_nearby" not in intent.model_fields_set)
@@ -472,7 +479,7 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
     raw_days = append_trip_destination(raw_days, intent)
     raw_days, origin_route = await prepare_route_details(raw_days, intent, warnings)
     result = _response(raw_days, intent, plan_mode, metrics, warnings, origin_route=origin_route, effectivePlanMode=effective_mode,
-                     planFallbackReason=plan_fallback_reason, unresolvedPlaces=unresolved, transitHints=transit,
+                     planFallbackReason=plan_fallback_reason, lodging_options=lodging_options, unresolvedPlaces=unresolved, transitHints=transit,
                      modelPlan=model_plan, planningWeather=forecasts)
     if intent.recommend_nearby:
         empty_days = [str(d["dayIndex"]) for d in result["days"] if not any(n["nodeType"] == "SCENIC" for n in d["nodes"])]

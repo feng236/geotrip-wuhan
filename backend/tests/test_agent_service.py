@@ -757,12 +757,33 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(sum(len(d["nodes"]) for d in other["days"]),
                            sum(len(d["nodes"]) for d in result["days"]))
 
-    async def test_hotel_request_does_not_auto_insert_a_seed_hotel(self):
+    async def test_hotel_recommendations_are_per_night_and_outside_budget_when_requested(self):
         result = await service.generate_guide_by_prompt("武汉3天，2个人，人均预算800，需要住宿，住宿另算，去黄鹤楼")
-        self.assertEqual(result["budgetSummary"]["breakdown"]["hotel"], 0)
-        self.assertEqual(result["budgetSummary"]["hotelCostOutsideBudget"], 0)
-        self.assertFalse(any(n["nodeType"] == "HOTEL" for d in result["days"] for n in d["nodes"]))
-        self.assertTrue(any("周边酒店检索" in w for w in result["warnings"]))
+        days = result["days"]
+        budget = result["budgetSummary"]
+        self.assertEqual([len(d.get("lodgings", [])) for d in days], [1, 1, 0])
+        self.assertFalse(any(n["nodeType"] == "HOTEL" for d in days for n in d["nodes"]))
+        rate = days[0]["lodgings"][0]["estimatedCost"]
+        self.assertGreater(rate, 0)
+        self.assertEqual(budget["breakdown"]["hotel"], 0)
+        self.assertEqual(budget["hotelCostOutsideBudget"], 2 * rate)
+        self.assertTrue(any("尚未预订" in w for w in result["warnings"]))
+
+    async def test_lodging_does_not_change_visits_and_uses_room_count(self):
+        base = "武汉三天，三个人，去黄鹤楼、湖北省博物馆和武汉大学"
+        result = await service.generate_guide_by_prompt(base + "，住一晚酒店")
+        days = result["days"]
+        self.assertEqual([len(d.get("lodgings", [])) for d in days], [1, 0, 0])
+        hotel = days[0]["lodgings"][0]
+        self.assertTrue(hotel["recommended"])
+        self.assertIsNone(hotel["ticketPrice"])
+        self.assertEqual(result["budgetSummary"]["breakdown"]["hotel"], 2 * hotel["estimatedCost"])
+        self.assertFalse(any(n["nodeType"] == "HOTEL" for d in days for n in d["nodes"]))
+
+    def test_hotel_exclusions_override_positive_keywords(self):
+        for text in ["别安排住宿", "不用推荐酒店", "住宿自理", "已经订好酒店", "酒店已订", "不需要酒店", "不要安排住宿"]:
+            with self.subTest(text=text):
+                self.assertIs(explicit_intent("武汉两天，" + text).get("needs_hotel"), False)
 
     async def test_ai_mode_is_real_validated_plan(self):
         llm = FakeLlm([{}, {"itineraryDraft": "第一天游览省博，第二天游览黄鹤楼。", "days": [

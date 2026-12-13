@@ -104,6 +104,7 @@ class TravelIntent(BaseModel):
     budget_provided: bool = False
     transport_mode: Literal["transit", "driving", "walking"] = "transit"
     needs_hotel: bool = False
+    hotel_nights: int | None = Field(default=None, ge=0, le=6)
     budget_includes_hotel: bool = True
     start_date: Optional[date] = None
     origin: Optional[StartLocation] = None
@@ -260,8 +261,18 @@ def explicit_intent(prompt: str) -> dict:
         result["transport_mode"] = "driving"
     elif re.search(r"公共交通|地铁|公交", prompt):
         result["transport_mode"] = "transit"
-    if re.search(r"住宿|酒店|住一晚", prompt):
-        result["needs_hotel"] = not bool(re.search(r"不(?:用|需要|安排)?(?:住宿|酒店)|无需住宿", prompt))
+    stay = re.search(r"(?:住|住宿|连住)\s*([0-9一二两三四五六七八九十]+)\s*晚", prompt)
+    if re.search(r"(?:不需要|不想|不用|不要|无需|别|不)(?:再|帮我|给我)?(?:安排|找|预订|订|推荐|考虑|管)?(?:住宿|酒店|宾馆|民宿)"
+                 r"|(?:酒店|住宿|宾馆|民宿)(?:我|我们)?(?:已经|已|自己|自行|自理|不用|不需要|别|先别)"
+                 r"|(?:自己|自行|已经|已)(?:安排|订|预订|找)(?:了|好|好了)?(?:住宿|酒店|宾馆|民宿)|回家住|不住酒店", prompt):
+        result["needs_hotel"] = False
+    elif stay:
+        result["hotel_nights"] = min(6, number(stay[1]))
+        result["needs_hotel"] = result["hotel_nights"] > 0
+    elif re.search(r"(?:需要|想要|安排|推荐|帮我找|想住|住)(?:一[家间个]|附近的?|个)?(?:住宿|酒店|宾馆|民宿)", prompt):
+        result["needs_hotel"] = True
+    elif not re.search(r"住|酒店|宾馆|民宿|过夜|旅馆", prompt):
+        result["needs_hotel"] = False
     if re.search(r"住宿另算|不含住宿|酒店另算", prompt):
         result["budget_includes_hotel"] = False
     preferences = [tag for tag in ("历史文化", "过早", "赏樱", "父母友好", "拍照", "夜景")

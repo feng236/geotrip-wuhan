@@ -64,7 +64,10 @@ def build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
     unknown_places = []
     ordered_nodes = sorted(nodes, key=lambda x: (x.day_index, x.sort_order))
 
-    for i, n in enumerate(ordered_nodes):
+    # Saved lodging and station references share storage with visits, not itinerary legs.
+    reference_types = {"HOTEL", "TRANSIT"}
+    last_visit = {n.day_index: n.sort_order for n in ordered_nodes if n.node_type.upper() not in reference_types}
+    for n in ordered_nodes:
         cost = float(n.estimated_cost)
         rooms = lodging_rooms.get(f"{n.day_index}:{n.sort_order}") if n.node_type.upper() == "HOTEL" else None
         key = "food" if n.node_type.upper() in {"FOOD", "BREAKFAST"} else n.node_type.lower()
@@ -72,7 +75,7 @@ def build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
             breakdown[key] += max(_nonnegative_money(cost), _nonnegative_money(n.ticket_price)) * (rooms or 1)
         route = dict(n.next_route_json) if isinstance(n.next_route_json, dict) else {}
         breakdown["transport"] += _nonnegative_money(route.get("estimatedCost"))
-        if i + 1 < len(ordered_nodes) and ordered_nodes[i+1].day_index == n.day_index:
+        if n.node_type.upper() not in reference_types and n.sort_order < last_visit[n.day_index]:
             if route.get("estimatedCost") is None or (historical and not route.get("costStatus")
                                                       and not _nonnegative_money(route.get("estimatedCost"))
                                                       and route.get("mode") != "walking"):
@@ -90,7 +93,7 @@ def build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
                 missing.add("cost")
         if n.node_type.upper() == "DESTINATION":
             missing.clear()
-        if missing:
+        if missing - ({"ticket"} if n.node_type.upper() in reference_types else set()):
             unknown_places.append(n.name)
 
         day_map.setdefault(n.day_index, []).append(
@@ -131,7 +134,7 @@ def build_trip_payload(trip: Trip, nodes: List[TripNode]) -> Dict[str, Any]:
     warnings = []
     if context:
         context.dayConstraints = constraints
-        first_nodes = day_map.get(1, [])
+        first_nodes = [n for n in day_map.get(1, []) if n["nodeType"].upper() not in reference_types]
         if context.origin and first_nodes:
             try:
                 first_stop = FirstStop.from_node(first_nodes[0])

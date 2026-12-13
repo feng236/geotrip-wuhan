@@ -108,6 +108,10 @@ async def plan_checks(text, f):
     elif rule in {"no_hotel", "hotel_outside"}:
         assert not any(p["nodeType"] == "HOTEL" for day in days for p in day["nodes"])
         assert result["budgetSummary"]["budgetIncludesHotel"] == (rule == "no_hotel")
+        nights = sum(len(d.get("lodgings", [])) for d in days)
+        assert nights == (len(days) - 1 if rule == "hotel_outside" else 0)
+        if rule == "hotel_outside":
+            assert result["budgetSummary"]["hotelCostOutsideBudget"] > 0
     elif rule == "date":
         assert days[0]["date"] == "2027-01-02"
     elif rule == "cap":

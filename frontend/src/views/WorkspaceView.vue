@@ -141,9 +141,10 @@
                 <h3>第 {{ day.dayIndex }} 晚 <small>{{ day.date || '' }}</small></h3>
                 <article v-for="(hotel, index) in day.lodgings" :key="hotel.poiId || hotel.name">
                   <strong>{{ hotel.name }}</strong>
+                  <span v-if="hotel.recommended">（推荐，未预订）</span>
                   <p>{{ hotel.address || '地址待确认' }}</p>
                   <label class="lodging-price">
-                    每间每晚
+                    {{ hotel.recommended ? '参考房价（每间每晚）' : '每间每晚' }}
                     <input type="text" inputmode="decimal" :aria-label="`${hotel.name}每间每晚房价`"
                       :value="hotel.estimatedCost ?? ''" placeholder="待确认"
                       @change="onLodgingPriceChange(day.dayIndex, index, hotel, $event)" />

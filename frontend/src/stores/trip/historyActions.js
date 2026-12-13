@@ -34,6 +34,7 @@ export const historyActions = {
           if (!extra || typeof extra !== 'object') return node
           return {
             ...node,
+            ...(extra.recommended && node.nodeType === 'HOTEL' ? { recommended: true } : {}),
             ...(extra.specialtyDishes ? { specialtyDishes: String(extra.specialtyDishes) } : {}),
             ...(extra.miniProgramName ? { miniProgramName: String(extra.miniProgramName) } : {}),
             ...(extra.officialUrl ? { officialUrl: String(extra.officialUrl) } : {}),
@@ -111,7 +112,7 @@ export const historyActions = {
           lat: pos[1],
           startTime: String(n.startTime ?? ''),
           requestedStartTime: n.requestedStartTime || null,
-          visitDurationMin: ['ORIGIN', 'TRANSIT', 'DESTINATION'].includes(n.nodeType)
+          visitDurationMin: ['ORIGIN', 'TRANSIT', 'DESTINATION', 'HOTEL'].includes(n.nodeType)
             ? 0 : Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 90,
           ticketPrice: n.ticketPrice == null || ticketStatus === 'unknown' ? null : (Number.isFinite(ticket) && ticket >= 0 ? ticket : 0),
           estimatedCost: n.estimatedCost == null ? null : (Number.isFinite(estCost) && estCost >= 0 ? estCost : 0),
@@ -179,8 +180,9 @@ export const historyActions = {
     )
     const nodeExtras = {}
     days.forEach((day) => {
-      ;(day.nodes || []).forEach((n, idx) => {
+      ;[...(day.nodes || []), ...(day.lodgings || [])].forEach((n, idx) => {
         const extra = {}
+        if (n.nodeType === 'HOTEL' && n.recommended) extra.recommended = true
         if (n?.specialtyDishes) extra.specialtyDishes = String(n.specialtyDishes)
         if (n?.miniProgramName) extra.miniProgramName = String(n.miniProgramName)
         if (n?.officialUrl) extra.officialUrl = String(n.officialUrl)

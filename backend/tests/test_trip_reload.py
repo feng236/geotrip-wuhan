@@ -65,6 +65,18 @@ def _node(idx, kind, cost, zone="WUCHANG", route=None):
 
 
 class TestSavedTripReload(unittest.TestCase):
+    def test_lodging_and_transit_references_have_neither_ticket_nor_extra_leg(self):
+        trip = _trip(290, _unknownNodeCosts={"1:2": ["ticket"], "1:3": ["ticket"]},
+                     _budgetSnapshot={"people": 1, "breakdown": {
+                         "scenic": 30, "hotel": 260, "transport": 0, "food": 0}})
+        nodes = [_node(1, "SCENIC", 30), _node(2, "HOTEL", 260), _node(3, "TRANSIT", 0)]
+        result = build_trip_payload(trip, nodes)
+        self.assertEqual(result["budgetSummary"]["missingTransportLegs"], 0)
+        self.assertEqual(result["budgetSummary"]["unknownCostPlaces"], [])
+        self.assertIsNone(result["days"][0]["nodes"][1]["ticketPrice"])
+        trip.metrics_json["_unknownNodeCosts"]["1:2"].append("cost")
+        self.assertIn("站点 2", build_trip_payload(trip, nodes)["budgetSummary"]["unknownCostPlaces"])
+
     def test_room_counts_are_per_night_and_exported_with_the_saved_hotel(self):
         trip = _trip(800, _lodgingRooms={"1:1": 1, "2:1": 3})
         trip.days_count = 3

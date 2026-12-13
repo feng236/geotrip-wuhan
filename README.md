@@ -18,6 +18,12 @@
 | 行程保存与导出 | [行程接口](backend/app/routers/trips.py) · [行程服务](backend/app/services/trips.py) · [数据读写](backend/app/trip_repository.py) · [导出逻辑](backend/app/core/exporter.py) |
 | 数据准备与部署 | [初始化脚本与数据](db/) · [Docker Compose](docker/docker-compose.yml) |
 
+## 行程规划规则
+
+- 出行设置只对本次提交生效。手动填写的值优先于文字，生成成功后清空。打开存档不会把原行程的人数、日期和起点带入下一份规划。
+- [交通枢纽](shared/transitHubs.json)由前端选站和后端起终点定位共用。地铁站支持全称和简称，例如“街道口地铁站”和“街道口站”。“江汉路”仍可作为游览地点。
+- 用户明确需要住宿时，多日行程按晚在住宿页给出建议。默认按每两人一间估算，参考房价来自点位资料，实际价格及余房需另行确认。选择“住宿另算”时，房费单列。酒店不占用游览时间。
+
 ## 本地运行
 
 以下命令均从仓库根目录执行。项目使用 Python、Node.js 和带 PostGIS 的 PostgreSQL。容器配置使用 Python 3.12、Node.js 22 和 PostgreSQL 16 / PostGIS 3.4。
