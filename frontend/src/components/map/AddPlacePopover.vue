@@ -246,19 +246,20 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
-import { PRESET_TRIPS, inWuhanBounds } from '../../data/wuhanScenicCards'
+import { PRESET_TRIPS } from '../../data/presets'
+import { inWuhanBounds } from '../../map/vectorMap'
 import {
   WUHAN_TRANSIT_HUBS,
   findNearestBuiltinTransit,
   getNodeTypeMeta,
   getUserBrowserPosition,
   searchLocalPlaces,
-} from '../../data/wuhanPlaces'
+} from '../../domain/places'
 import {
   buildAmapKeywordSearchUri,
   reverseGeocodeByAmap,
   searchKeywordPlacesByAmap,
-} from '../../data/nearbyHotels'
+} from '../../api/nearbyPlaces'
 
 const props = defineProps({
   jsKey: { type: String, default: '' },

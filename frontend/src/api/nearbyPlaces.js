@@ -1,11 +1,11 @@
-import { inWuhanBounds } from './wuhanScenicCards.js'
+import { inWuhanBounds } from '../map/vectorMap.js'
 
 const nearbyCache = new Map()
 
 const backendCache = new Map()
 
 async function loadHttp() {
-  const mod = await import('../api/http.js')
+  const mod = await import('./http.js')
   return mod.default
 }
 

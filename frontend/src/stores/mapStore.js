@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { markRaw } from 'vue'
-import { DAY_PALETTE, inWuhanBounds, nodePosition, routeLeg } from '../data/wuhanScenicCards'
-import { getNodeTypeMeta } from '../data/wuhanPlaces'
-import { normalizeOrigin } from '../data/tripEdits'
+import { DAY_PALETTE, inWuhanBounds, nodePosition, routeLeg } from '../map/vectorMap'
+import { getNodeTypeMeta } from '../domain/places'
+import { normalizeOrigin } from '../domain/tripEdits'
 
 export const DAY_COLORS = DAY_PALETTE
 

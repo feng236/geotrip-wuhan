@@ -178,9 +178,9 @@ import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
 import { formatApiError } from '../../api/http'
-import { HHMM_RE, getTripOrigin } from '../../data/tripEdits'
-import { WUHAN_TRANSIT_HUBS, getUserBrowserPosition, findNearestBuiltinTransit } from '../../data/wuhanPlaces'
-import { reverseGeocodeByAmap } from '../../data/nearbyHotels'
+import { HHMM_RE, getTripOrigin } from '../../domain/tripEdits'
+import { WUHAN_TRANSIT_HUBS, getUserBrowserPosition, findNearestBuiltinTransit } from '../../domain/places'
+import { reverseGeocodeByAmap } from '../../api/nearbyPlaces'
 
 const emit = defineEmits(['generated', 'pick-origin'])
 const props = defineProps({ confirmReplace: { type: Function, required: true } })

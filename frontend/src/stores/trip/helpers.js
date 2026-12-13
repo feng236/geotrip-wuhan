@@ -1,5 +1,6 @@
-import { PRESET_TRIPS, buildWuhanMapSvg } from '../../data/wuhanScenicCards'
-import { rebuildEditedDay } from '../../data/tripEdits'
+import { PRESET_TRIPS } from '../../data/presets'
+import { buildWuhanMapSvg } from '../../map/vectorMap'
+import { rebuildEditedDay } from '../../domain/tripEdits'
 
 export function addMinutesToHhmm(hhmm, deltaMin = 0) {
   const match = String(hhmm || '').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/)

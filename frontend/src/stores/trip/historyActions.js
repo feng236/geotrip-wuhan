@@ -1,6 +1,6 @@
-import { DAY_PALETTE, buildWuhanMapSvg, nodePosition } from '../../data/wuhanScenicCards'
+import { DAY_PALETTE, buildWuhanMapSvg, nodePosition } from '../../map/vectorMap'
 import { useAuthStore } from '../authStore'
-import { dayTransportMode, resolveTripStartDate, sanitizeBookingLinks } from '../../data/tripEdits'
+import { dayTransportMode, resolveTripStartDate, sanitizeBookingLinks } from '../../domain/tripEdits'
 import { tripApi } from '../../api/trips'
 import { clone, splitLodgings, makeInitialTrip } from './helpers'
 

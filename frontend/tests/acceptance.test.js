@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildWuhanMapSvg, isValidWuhanPosition, PRESET_TRIPS, unprojectVectorPoint } from '../src/data/wuhanScenicCards.js'
+import { buildWuhanMapSvg, isValidWuhanPosition, unprojectVectorPoint } from '../src/map/vectorMap.js'
+import { PRESET_TRIPS } from '../src/data/presets.js'
 import {
   buildFirstStopSignature,
   chooseAutoExpandedCards,
@@ -19,9 +20,9 @@ import {
   swapExpansionMap,
   syncPlanningContextOriginRoute,
   updateSummaryTextForDay,
-} from '../src/data/tripEdits.js'
-import { normalizeAmapHotelPoi, normalizeAmapNearbyPoi } from '../src/data/nearbyHotels.js'
-import { WUHAN_TRANSIT_HUBS, findNearestBuiltinTransit, searchLocalPlaces } from '../src/data/wuhanPlaces.js'
+} from '../src/domain/tripEdits.js'
+import { normalizeAmapHotelPoi, normalizeAmapNearbyPoi } from '../src/api/nearbyPlaces.js'
+import { WUHAN_TRANSIT_HUBS, findNearestBuiltinTransit, searchLocalPlaces } from '../src/domain/places.js'
 
 const localNodes = [
   { name: '昙华林', location: { lng: 114.3016, lat: 30.5548 }, nextRoute: { source: 'amap', polyline: '114.3016,30.5548;114.301,30.550;114.3026,30.5446' } },
@@ -292,10 +293,10 @@ test('buildWuhanMapSvg shares identical projection padding across basemap, route
   assert.deepEqual([circles[0][1], circles[0][2]], [bx1, by1])
   assert.deepEqual([circles[1][1], circles[1][2]], [bx2, by2])
 })
-import { initialVectorView, panVectorView, vectorViewBox, zoomVectorView } from '../src/data/vectorViewport.js'
-import { applyCatalogToPreset, ticketLabel } from '../src/data/poiFacts.js'
-import { mapLoadMessage, modelFallbackMessage } from '../src/data/serviceFailure.js'
-import { formatWeekLabel, isRainyCast, resolveDayIso, weatherIcon } from '../src/data/weather.js'
+import { initialVectorView, panVectorView, vectorViewBox, zoomVectorView } from '../src/map/vectorViewport.js'
+import { applyCatalogToPreset, ticketLabel } from '../src/domain/poiFacts.js'
+import { mapLoadMessage, modelFallbackMessage } from '../src/api/serviceFailure.js'
+import { formatWeekLabel, isRainyCast, resolveDayIso, weatherIcon } from '../src/api/weather.js'
 
 test('service recovery labels distinguish known causes and do not echo SDK diagnostics', () => {
   assert.match(mapLoadMessage({}, false), /已离线/)

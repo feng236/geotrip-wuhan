@@ -633,16 +633,16 @@ import { ElMessage } from 'element-plus'
 import { useTripStore } from '../../stores/tripStore'
 import { useMapStore } from '../../stores/mapStore'
 import http, { formatApiError } from '../../api/http'
-import { fetchDayWeather, formatWeekLabel, isRainyCast, resolveDayIso, weatherIcon } from '../../data/weather'
+import { fetchDayWeather, formatWeekLabel, isRainyCast, resolveDayIso, weatherIcon } from '../../api/weather'
 import {
   formatDayDate,
   formatTransitRoute,
   getTripOrigin,
   sanitizeHttpUrl,
-} from '../../data/tripEdits'
-import { ticketLabel } from '../../data/poiFacts'
-import { DAY_PALETTE, nodePosition } from '../../data/wuhanScenicCards'
-import { NON_TICKET_NODE_TYPES, buildAmapMarkerUri } from '../../data/wuhanPlaces'
+} from '../../domain/tripEdits'
+import { ticketLabel } from '../../domain/poiFacts'
+import { DAY_PALETTE, nodePosition } from '../../map/vectorMap'
+import { NON_TICKET_NODE_TYPES, buildAmapMarkerUri } from '../../domain/places'
 
 const tripStore = useTripStore()
 const mapStore = useMapStore()

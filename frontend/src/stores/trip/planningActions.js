@@ -1,4 +1,5 @@
-import { PRESET_TRIPS, DAY_PALETTE, buildWuhanMapSvg, nodePosition } from '../../data/wuhanScenicCards'
+import { PRESET_TRIPS } from '../../data/presets'
+import { DAY_PALETTE, buildWuhanMapSvg, nodePosition } from '../../map/vectorMap'
 import { useAuthStore } from '../authStore'
 import {
   ISO_DATE_RE,
@@ -12,8 +13,8 @@ import {
   rebuildEditedDay,
   rescheduleEditedDay,
   resolveTripStartDate,
-} from '../../data/tripEdits'
-import { buildAmapMarkerUri } from '../../data/wuhanPlaces'
+} from '../../domain/tripEdits'
+import { buildAmapMarkerUri } from '../../domain/places'
 import { tripApi } from '../../api/trips'
 import { clone, splitLodgings, addMinutesToHhmm, maxHhmm } from './helpers'
 

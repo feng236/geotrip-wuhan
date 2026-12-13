@@ -1,5 +1,5 @@
-import { nodePosition } from '../../data/wuhanScenicCards'
-import { sanitizeBookingLinks } from '../../data/tripEdits'
+import { nodePosition } from '../../map/vectorMap'
+import { sanitizeBookingLinks } from '../../domain/tripEdits'
 
 export const lodgingActions = {
   addHotelToDay(dayIndex, hotel) {

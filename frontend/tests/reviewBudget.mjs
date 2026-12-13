@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { computeBudgetSummary } from '../src/data/tripEdits.js'
+import { computeBudgetSummary } from '../src/domain/tripEdits.js'
 
 const cases = JSON.parse(readFileSync(0, 'utf8'))
 const results = {}

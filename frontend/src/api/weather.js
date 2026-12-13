@@ -71,7 +71,7 @@ export async function fetchDayWeather(isoDate, { force = false } = {}) {
     const hit = cache.get(key)
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.data
   }
-  const { default: http } = await import('../api/http')
+  const { default: http } = await import('./http')
   const data = await http.get('/spatial/weather', {
     params: { date: key },
     silentError: true,

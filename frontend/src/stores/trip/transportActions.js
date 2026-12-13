@@ -1,4 +1,4 @@
-import { isValidWuhanPosition, nodePosition } from '../../data/wuhanScenicCards'
+import { isValidWuhanPosition, nodePosition } from '../../map/vectorMap'
 import { useAuthStore } from '../authStore'
 import {
   buildFirstStopSignature,
@@ -10,7 +10,7 @@ import {
   preservePlanningMetrics,
   rescheduleEditedDay,
   updateSummaryTextForDay,
-} from '../../data/tripEdits'
+} from '../../domain/tripEdits'
 import { tripApi } from '../../api/trips'
 import { addMinutesToHhmm, maxHhmm } from './helpers'
 

@@ -364,8 +364,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import AMapLoader from '@amap/amap-jsapi-loader'
 import { useMapStore } from '../../stores/mapStore'
 import { useTripStore } from '../../stores/tripStore'
-import { buildWuhanMapSvg, DAY_PALETTE, inWuhanBounds, nodePosition, unprojectVectorPoint } from '../../data/wuhanScenicCards'
-import { formatTransitRoute, getTripOrigin } from '../../data/tripEdits'
+import { buildWuhanMapSvg, DAY_PALETTE, inWuhanBounds, nodePosition, unprojectVectorPoint } from '../../map/vectorMap'
+import { formatTransitRoute, getTripOrigin } from '../../domain/tripEdits'
 
 const emit = defineEmits(['show-lodging'])
 import {
@@ -373,13 +373,13 @@ import {
   buildAmapNearbySearchUri,
   reverseGeocodeByAmap,
   searchNearbyPlacesByAmap,
-} from '../../data/nearbyHotels'
-import { findNearestBuiltinTransit, getNodeTypeMeta } from '../../data/wuhanPlaces'
+} from '../../api/nearbyPlaces'
+import { findNearestBuiltinTransit, getNodeTypeMeta } from '../../domain/places'
 import AddPlacePopover from './AddPlacePopover.vue'
 import VectorViewport from './VectorViewport.vue'
-import { entranceNavUri, evidenceLink, reservationLabel, ticketLabel } from '../../data/poiFacts'
-import { NON_TICKET_NODE_TYPES } from '../../data/wuhanPlaces'
-import { mapLoadMessage } from '../../data/serviceFailure'
+import { entranceNavUri, evidenceLink, reservationLabel, ticketLabel } from '../../domain/poiFacts'
+import { NON_TICKET_NODE_TYPES } from '../../domain/places'
+import { mapLoadMessage } from '../../api/serviceFailure'
 import http, { formatApiError } from '../../api/http'
 
 const amapRef = ref(null)

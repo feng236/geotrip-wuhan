@@ -1,4 +1,4 @@
-import { buildWuhanMapSvg, isValidWuhanPosition, nodePosition } from '../../data/wuhanScenicCards'
+import { buildWuhanMapSvg, isValidWuhanPosition, nodePosition } from '../../map/vectorMap'
 import {
   ISO_DATE_RE,
   computeBudgetSummary,
@@ -12,8 +12,8 @@ import {
   sanitizeHttpUrl,
   syncPlanningContextOriginRoute,
   updateSummaryTextForDay,
-} from '../../data/tripEdits'
-import { buildAmapMarkerUri, getNodeTypeMeta, NON_TICKET_NODE_TYPES } from '../../data/wuhanPlaces'
+} from '../../domain/tripEdits'
+import { buildAmapMarkerUri, getNodeTypeMeta, NON_TICKET_NODE_TYPES } from '../../domain/places'
 
 export const editingActions = {
   updateTripTitle(title) {
