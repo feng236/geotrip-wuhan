@@ -139,6 +139,13 @@ async def main(url):
         await tab.wait('document.querySelector(".mode-feature-card").getAttribute("aria-pressed") === "true"', 'guide returns to schedule')
         await tab.screenshot('guide-desktop')
 
+        async def check_new_plan_options():
+            values = await tab.js("""['trip-people', 'trip-budget', 'trip-start-date',
+                'trip-transport', 'trip-origin-hub'].map(id => document.getElementById(id).value)""")
+            assert values == [""] * 5, f"Previous trip overrides leaked into new plan: {values}"
+
+        await check_new_plan_options()
+
         await tab.button('保存行程')
         saved = await result(tab, 'trips')
         trip_id = saved['tripId']
@@ -155,6 +162,7 @@ async def main(url):
         await tab.wait(f'!window.previousDocument && !!document.querySelector(".preset-select option[value=saved-{trip_id}]")', 'saved item listed after reload')
         await set_input(tab, '.preset-select', f'saved-{trip_id}')
         await tab.wait(f'document.querySelector(".preset-select").value === "saved-{trip_id}" && document.querySelector(".trip-save-state").textContent.includes("已保存")', 'reopen in browser')
+        await check_new_plan_options()
         await tab.click('.nav-pill-btn')
         await tab.button('导出表格')
         for _ in range(60):
