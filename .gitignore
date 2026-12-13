@@ -34,6 +34,7 @@ Thumbs.db
 
 # 日志与导出产物
 *.log
+/backend/exports/wuhan_vector_map.geojson
 *.pdf
 *.xlsx
 !docs/*.pdf

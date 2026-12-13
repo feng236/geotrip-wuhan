@@ -13,7 +13,7 @@
 | 需求解析与行程生成 | [需求解析](backend/app/agent_service/intent_service.py) · [规划流程](backend/app/agent_service/planner_service.py) · [日程编排](backend/app/services/itinerary.py) |
 | 空间分析与路径规划 | [空间调度](backend/app/spatial_engine/scheduler.py) · [路径查询](backend/app/services/routing.py) · [高德服务](backend/app/spatial_engine/amap_client.py) |
 | 行程保存与导出 | [行程接口](backend/app/routers/trips.py) · [行程服务](backend/app/services/trips.py) · [数据读写](backend/app/repositories/trips.py) · [导出逻辑](backend/app/core/exporter.py) |
-| 数据准备与部署 | [数据库脚本](db/) · [点位和模板](db/seeds/) · [Docker Compose](docker/docker-compose.yml) |
+| 数据准备与部署 | [初始化脚本与数据](db/) · [Docker Compose](docker/docker-compose.yml) |
 
 ## 本地运行
 
@@ -45,9 +45,9 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 python db/03_seed_wuhan_pois.py
 ```
 
-新增点位时，先修改[点位清单](db/seeds/pois.json)，再同步数据库。[攻略模板](db/seeds/guide_templates.json)按地点编号引用点位。后端部分功能通过 [seed_helper.py](db/core/seed_helper.py) 直接读取清单，仅修改数据库不会更新这些功能。
+新增点位时，先修改[点位清单](db/pois.json)，再同步数据库。[攻略模板](db/guide_templates.json)按地点编号引用点位。后端部分功能通过 [点位服务](backend/app/services/pois.py) 直接读取清单，仅修改数据库不会更新这些功能。
 
-点位复核资料保存在 [poi_review.json](db/seeds/poi_review.json)。在仓库根目录运行 `python -m db.tools.audit_poi_facts` 可列出待核实的景点。需重新生成内置底图时运行 `python db/tools/export_vector_map.py`，该命令会重写 `db/exports/wuhan_vector_map.geojson`。
+点位复核资料保存在 [poi_review.json](db/poi_review.json)。在仓库根目录运行 `python backend/tests/audit_poi_facts.py` 可列出待核实的景点。工作台根据点位实时生成内置地图。如需单独导出，运行 `python backend/scripts/export_vector_map.py`，结果写入 `backend/exports/wuhan_vector_map.geojson`，不纳入版本控制。
 
 ### 3. 启动服务
 

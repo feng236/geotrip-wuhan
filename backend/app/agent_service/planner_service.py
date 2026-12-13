@@ -11,9 +11,8 @@ _ROOT = Path(__file__).resolve().parents[3]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from db.core.seed_helper import load_seed_pois
-from db.core.poi_review import poi_facts
-from db.core.coord_transform import haversine_km
+from app.services.pois import load_seed_pois, poi_facts
+from app.spatial_engine.coord_transform import haversine_km
 from app.agent_service.intent_service import TravelIntent, parse_intent, explicit_breakfast, explicit_intent, explicit_trip_constraints, china_today, validate_destination
 from app.agent_service.llm_client import LlmClient, LlmUnavailableError, llm_failure_label, llm_failure_reason
 from app.agent_service.travelogue_extractor import (

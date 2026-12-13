@@ -1,7 +1,7 @@
 import asyncio
 import math
 import re
-from db.core.seed_helper import load_seed_pois
+from app.services.pois import load_seed_pois
 from app.agent_service.travelogue_extractor import compact, normalize_wuhan_place_name
 from app.spatial_engine.amap_client import AmapClient
 from app.spatial_engine.transport_estimate import estimate_transport_cost

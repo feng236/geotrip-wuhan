@@ -20,8 +20,8 @@ from app.schemas.ai import GenerateGuideRequest
 from app.schemas.trip import SaveNodeInput
 from app.spatial_engine.scheduler import order_fixed_stops
 from app.spatial_engine.transport_estimate import estimate_transport_cost
-from db.core.coord_transform import haversine_km
-from db.core.seed_helper import load_seed_pois
+from app.spatial_engine.coord_transform import haversine_km
+from app.services.pois import load_seed_pois
 from pydantic import ValidationError
 
 

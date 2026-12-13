@@ -4,10 +4,10 @@ import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT_DIR))
+sys.path.insert(0, str(ROOT_DIR / "backend" if (ROOT_DIR / "backend").is_dir() else ROOT_DIR))
 
-from db.core.coord_transform import is_in_wuhan_bbox
-from db.core.seed_helper import load_raw_pois, load_seed_templates
+from app.spatial_engine.coord_transform import is_in_wuhan_bbox
+from app.services.pois import load_raw_pois, load_seed_templates
 
 WUHAN_SEED_POIS = load_raw_pois()
 WUHAN_GUIDE_TEMPLATES = load_seed_templates()

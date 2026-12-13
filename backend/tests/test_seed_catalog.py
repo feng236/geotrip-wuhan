@@ -1,5 +1,10 @@
 """Seed files are shared by the importer and the offline planner."""
-from db.core.seed_helper import load_raw_pois, load_seed_pois, load_seed_templates
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.services.pois import load_raw_pois, load_seed_pois, load_seed_templates
 
 
 def test_catalog_ids_and_template_references():

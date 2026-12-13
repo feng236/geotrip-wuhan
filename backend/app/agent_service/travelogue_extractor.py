@@ -57,7 +57,7 @@ class PlaceMention(BaseModel):
 
 @lru_cache(maxsize=1)
 def _names():
-    from db.core.seed_helper import load_seed_pois
+    from app.services.pois import load_seed_pois
     names = dict(WUHAN_ALIASES)
     for poi in load_seed_pois():
         names[poi["name"]] = poi["name"]

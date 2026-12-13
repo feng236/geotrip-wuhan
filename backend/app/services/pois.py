@@ -1,14 +1,21 @@
+"""读取内置点位和攻略模板，补充门票、预约与入口资料。"""
 from functools import lru_cache
 from datetime import date
 import json
 from pathlib import Path
+from typing import Any
 
-from db.core.coord_transform import is_in_wuhan_bbox
+from app.spatial_engine.coord_transform import is_in_wuhan_bbox
+
+
+# 本地源码位于 backend/app，容器将其复制到 /app/app。
+_BACKEND = Path(__file__).resolve().parents[2]
+_DB = (_BACKEND.parent if _BACKEND.name == "backend" else _BACKEND) / "db"
 
 
 @lru_cache(maxsize=1)
 def _read_review():
-    return json.loads((Path(__file__).resolve().parents[1] / "seeds" / "poi_review.json").read_text(encoding="utf-8"))
+    return json.loads((_DB / "poi_review.json").read_text(encoding="utf-8"))
 
 
 def resolve_review_window(fact, source, today):
@@ -66,3 +73,15 @@ def with_route_access(poi, facts=None):
     if access:
         result.update(lng=access["lng"], lat=access["lat"])
     return result
+
+
+def load_raw_pois() -> list[dict[str, Any]]:
+    return json.loads((_DB / "pois.json").read_text(encoding="utf-8"))
+
+
+def load_seed_pois() -> list[dict[str, Any]]:
+    return [attach_poi_facts(poi) for poi in load_raw_pois()]
+
+
+def load_seed_templates() -> list[dict[str, Any]]:
+    return json.loads((_DB / "guide_templates.json").read_text(encoding="utf-8"))

@@ -1,7 +1,12 @@
 import argparse
 from datetime import date, timedelta
 
-from db.core.seed_helper import load_seed_pois
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.services.pois import load_seed_pois
 
 
 def main():
