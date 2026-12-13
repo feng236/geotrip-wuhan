@@ -58,6 +58,8 @@ python db/03_seed_wuhan_pois.py
 
 点位复核资料保存在 [poi_review.json](db/poi_review.json)。在仓库根目录运行 `python backend/tests/audits/audit_poi_facts.py` 可列出待核实的景点。工作台根据点位实时生成内置地图。如需单独导出，运行 `python backend/scripts/export_vector_map.py`，结果写入 `backend/exports/wuhan_vector_map.geojson`，不纳入版本控制。
 
+门票按普通成人单人价记录。免费入园、无门票项、限时参考价和未定价分别标注。更新票价时同步核对 `pois.json` 中的门票与人均费用，并在 `poi_review.json` 记录来源、核对日期和适用期限。年度价格表到期后需重新核对。更新后重启后端，刷新票价缓存。
+
 ### 3. 启动服务
 
 在两个终端分别启动后端和前端。

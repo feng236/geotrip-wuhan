@@ -390,11 +390,11 @@
       "携程",
       "百度"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 13.0,
     "visit_duration_min": 75,
     "guide_text": "融合哥特式与东南亚风格的独一无二建筑，需在门口购买香火券（或免票预约），上午光线最出片。",
     "is_indoor": false,
-    "avg_cost": 15.0,
+    "avg_cost": 13.0,
     "rating": 4.8,
     "open_hours": "08:30-16:30",
     "nearest_subway": "头道街站",
@@ -906,11 +906,11 @@
       "美团",
       "小红书"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 13.0,
     "visit_duration_min": 120,
     "guide_text": "东湖最东端的湿地秘境，人少景野，芦苇荡与落雁岛适合慢走；建议自驾或打车前往。",
     "is_indoor": false,
-    "avg_cost": 0.0,
+    "avg_cost": 13.0,
     "rating": 4.6,
     "open_hours": "08:00-18:00",
     "nearest_subway": "光谷广场站",
@@ -1702,11 +1702,11 @@
     "source_platforms": [
       "高德"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 290.0,
     "visit_duration_min": 180,
     "guide_text": "金银潭方向的亲子半日游，可先看孩子最感兴趣的动物展区，再决定要不要等演出。园区含室外路线，演出时间和套票内容以当天公示为准。",
     "is_indoor": true,
-    "avg_cost": 0.0,
+    "avg_cost": 290.0,
     "rating": 4.5,
     "open_hours": "",
     "nearest_subway": "",
@@ -1727,11 +1727,11 @@
     "source_platforms": [
       "高德"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 70.0,
     "visit_duration_min": 210,
     "guide_text": "导航到正门游客中心再决定走多远。想看峡谷和高处水景要预留大半天；带长辈或小朋友可走到合适位置折返，雨后把湿滑路面算进去。",
     "is_indoor": false,
-    "avg_cost": 0.0,
+    "avg_cost": 70.0,
     "rating": 4.5,
     "open_hours": "",
     "nearest_subway": "",
@@ -1752,11 +1752,11 @@
     "source_platforms": [
       "高德"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 70.0,
     "visit_duration_min": 210,
     "guide_text": "开阔草地适合按半天到一天留白，先散步拍照，再按体力选项目。不要把市区博物馆硬塞进同半天，返程时间与园内活动另行确认。",
     "is_indoor": false,
-    "avg_cost": 0.0,
+    "avg_cost": 70.0,
     "rating": 4.5,
     "open_hours": "",
     "nearest_subway": "",
@@ -1777,11 +1777,11 @@
     "source_platforms": [
       "高德"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 70.0,
     "visit_duration_min": 180,
     "guide_text": "想看村落与历史展陈就把村内段作为主线，想亲水则另外留时间。离市区较远，建议专门排半天以上，返程前确认车辆和接驳。",
     "is_indoor": false,
-    "avg_cost": 0.0,
+    "avg_cost": 70.0,
     "rating": 4.5,
     "open_hours": "",
     "nearest_subway": "",
@@ -1953,11 +1953,11 @@
     "source_platforms": [
       "高德"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 40.0,
     "visit_duration_min": 100,
     "guide_text": "有孩子可把岩矿、化石当两条主线，留够提问和休息时间。和鲁磨路沿线景点比较顺，校园入校方式及场馆预约来前一起确认。",
     "is_indoor": true,
-    "avg_cost": 0.0,
+    "avg_cost": 40.0,
     "rating": 4.5,
     "open_hours": "",
     "nearest_subway": "",
@@ -2003,11 +2003,11 @@
     "source_platforms": [
       "高德"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 35.0,
     "visit_duration_min": 150,
     "guide_text": "把矿山与湖景留给半天，地形起伏比城市公园明显。别为了照片走到封闭边缘，远郊返程先看交通，留一点机动时间。",
     "is_indoor": false,
-    "avg_cost": 0.0,
+    "avg_cost": 35.0,
     "rating": 4.5,
     "open_hours": "",
     "nearest_subway": "",
@@ -2029,11 +2029,11 @@
     "source_platforms": [
       "高德"
     ],
-    "ticket_price": 0.0,
+    "ticket_price": 80.0,
     "visit_duration_min": 150,
     "guide_text": "适合把花园、田园步道和孩子的休息时间放在一个半日行程里。花况和园内项目随季节变化，专程看花时以园方实况为准。",
     "is_indoor": false,
-    "avg_cost": 0.0,
+    "avg_cost": 80.0,
     "rating": 4.5,
     "open_hours": "",
     "nearest_subway": "",

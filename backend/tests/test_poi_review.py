@@ -28,7 +28,24 @@ class TestPoiReview(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(pois[identifier]["name"], name)
                 self.assertEqual(pois[identifier]["open_hours"], "")
-                self.assertEqual(pois[identifier]["poiFacts"]["ticket"]["status"], "unknown")
+                self.assertEqual(pois[identifier]["poiFacts"]["ticket"]["status"], "not_applicable")
+
+    def test_published_tickets_match_seed_and_keep_sources(self):
+        for poi in load_seed_pois():
+            if poi["category"] != "SCENIC":
+                continue
+            with self.subTest(name=poi["name"]):
+                ticket = poi_facts(poi, today=date(2026, 12, 13))["ticket"]
+                if ticket["status"] in {"verified", "free"}:
+                    self.assertEqual(ticket["amount"], poi["ticket_price"])
+                    self.assertTrue(ticket["source"]["url"].startswith("https://"))
+                    self.assertEqual(ticket["status"] == "free", ticket["amount"] == 0)
+
+    def test_moshan_admission_excludes_cherry_garden(self):
+        for name, status, amount in (("东湖磨山景区", "free", 0), ("东湖磨山樱花园", "reference", 60)):
+            poi = next(p for p in load_seed_pois() if p["name"] == name)
+            ticket = poi_facts(poi, today=date(2026, 12, 13))["ticket"]
+            self.assertEqual((ticket["status"], ticket["amount"]), (status, amount))
 
     def test_zero_without_evidence_is_not_free(self):
         metadata = poi_facts({"name": "未检查景点", "ticket_price": 0, "category": "SCENIC"})

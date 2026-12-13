@@ -3,7 +3,7 @@
     "wuhanPrice2026": {
       "title": "武汉市2026年度政府定价景区门票及景区内配套交通运输价格清单",
       "url": "https://fgw.wuhan.gov.cn/zfxxgk/zfxxgk_4/sysf/202604/P020260518549310243435.pdf",
-      "checkedOn": "2026-12-08",
+      "checkedOn": "2026-12-13",
       "validUntil": "2026-12-31"
     },
     "yellowCraneVisit": {
@@ -62,19 +62,14 @@
       "checkedOn": "2026-12-08"
     },
     "ferryFare": {
-      "title": "武汉市文旅局 · 夜游武汉综合服务信息",
-      "url": "https://wlj.wuhan.gov.cn/whly/yhwh/202308/P020230802546986231620.pdf",
-      "checkedOn": "2026-12-08"
+      "title": "武汉本地宝·2026年国庆轮渡票价",
+      "url": "https://wh.bendibao.com/traffic/2026930/201240.shtm",
+      "checkedOn": "2026-12-13"
     },
     "garden2026": {
-      "title": "武汉市人民政府 · 武汉园博园门票优惠及原价说明",
-      "url": "https://www.wuhan.gov.cn/sy/whyw/202605/t20260503_2760178.shtml",
-      "checkedOn": "2026-12-08"
-    },
-    "wuhanArtClosure": {
-      "title": "武汉美术馆 · 汉口馆与琴台馆闭馆通知",
-      "url": "https://www.wuhan.gov.cn/zwgk/tzgg/202608/t20260829_2840574.shtml",
-      "checkedOn": "2026-12-08"
+      "title": "武汉本地宝·武汉园博园成人票",
+      "url": "https://wh.bendibao.com/jingdian/wuhanyuanboyuan/",
+      "checkedOn": "2026-12-13"
     },
     "publicTourStreets": {
       "title": "武汉市商务局 · 江汉路、黎黄陂路及光谷步行街导览",
@@ -85,6 +80,147 @@
       "title": "武汉市人民政府 · 昙华林历史风貌区",
       "url": "https://www.wuhan.gov.cn/sy/whyw/202311/t20231108_2296966.shtml",
       "checkedOn": "2026-12-08"
+    },
+    "campus": {
+      "title": "武汉市公安局·武汉大学赏樱预约",
+      "url": "https://gaj.wuhan.gov.cn/jmzx/jfts/202503/t20250314_2552019.html",
+      "checkedOn": "2026-12-13"
+    },
+    "gude": {
+      "title": "武汉市政府·古德寺参观",
+      "url": "https://3g.wuhan.gov.cn/zjwh/whly/202506/t20250628_2602209.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "hankouBank": {
+      "title": "武汉市水务局·汉口江滩樱园",
+      "url": "https://swj.wuhan.gov.cn/mlsw/202303/t20230320_2172530.html",
+      "checkedOn": "2026-12-13"
+    },
+    "biennale": {
+      "title": "2026武汉双年展·购票须知（搜狐转载）",
+      "url": "https://www.sohu.com/a/1087729926_121106908",
+      "checkedOn": "2026-12-13",
+      "validUntil": "2027-05-30"
+    },
+    "guiyuan": {
+      "title": "武汉本地宝·归元禅寺购票",
+      "url": "https://wh.bendibao.com/tour/jingdianbao/",
+      "checkedOn": "2026-12-13"
+    },
+    "hanyang": {
+      "title": "武汉市发改委·汉阳工业长廊",
+      "url": "https://fgw.wuhan.gov.cn/xwzx/mtgz/202001/t20200116_864814.html",
+      "checkedOn": "2026-12-13"
+    },
+    "hankouli": {
+      "title": "澎湃政务·汉口里街区游览",
+      "url": "https://www.thepaper.cn/newsDetail_forward_29987614",
+      "checkedOn": "2026-12-13"
+    },
+    "jiangAn": {
+      "title": "武汉市政府·江岸区历史街区游线",
+      "url": "https://www.wuhan.gov.cn/ztzl/25zt/zjwhxq/202505/t20250521_2584437.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "pinghe": {
+      "title": "武汉市商务局·一元街区漫步",
+      "url": "https://sw.wuhan.gov.cn/xwdt/mtbd/202407/t20240701_2422579.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "bridgeWalk": {
+      "title": "武汉市政府·武汉长江大桥步行游览",
+      "url": "https://3g.wuhan.gov.cn/sy/whyw/202412/t20241211_2496369.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "revolution": {
+      "title": "武汉市文旅局·武汉革命博物馆免费开放",
+      "url": "https://wlj.wuhan.gov.cn/ztzl_27/zxzt/swljbmyjsjsgjfyjsxx/202410/P020241016535369683869.pdf#page=3",
+      "checkedOn": "2026-12-13"
+    },
+    "xinhai": {
+      "title": "辛亥革命博物院·免费开放声明",
+      "url": "https://www.1911museum.cn/view_2051.html",
+      "checkedOn": "2026-12-13"
+    },
+    "science": {
+      "title": "武汉科学技术馆·免费开放与预约",
+      "url": "https://www.whstm.org.cn/shownews/detail/142",
+      "checkedOn": "2026-12-13"
+    },
+    "library": {
+      "title": "湖北省图书馆·读者须知",
+      "url": "https://www.library.hb.cn/fw/dzxz/",
+      "checkedOn": "2026-12-13"
+    },
+    "centralParks": {
+      "title": "武汉市政府·中心城区免费公园",
+      "url": "https://www.wuhan.gov.cn/sy/whyw/202605/t20260529_2770919.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "longwang": {
+      "title": "武汉生活网·龙王庙公园",
+      "url": "https://www.wuhan.com/travel/34735.html",
+      "checkedOn": "2026-12-13"
+    },
+    "moonLake": {
+      "title": "武汉市月湖风景区管理处·公园免费开放",
+      "url": "https://www.wuhan.gov.cn/ztzl/yjs/2023/drz/whsylhlyj_37012/sndjs_37014/202310/P020260228601912046179.pdf#page=25",
+      "checkedOn": "2026-12-13"
+    },
+    "polar": {
+      "title": "东西湖区政府·武汉极地海洋度假区成人票",
+      "url": "https://www.dxh.gov.cn/tzwg/zxkh/rmywd/202606/t20260604_2773244.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "birds": {
+      "title": "武汉市政府·柏泉府河湿地观鸟台",
+      "url": "https://www.wuhan.gov.cn/sy/whyw/202612/t20261210_2892497.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "flowers": {
+      "title": "同程旅行·花博汇含夜游成人票",
+      "url": "https://m.ly.com/scenery_1/detail/?from=&refid=313643637&sceneryId=232197",
+      "checkedOn": "2026-12-13"
+    },
+    "longling": {
+      "title": "武汉经开区·龙灵山生态公园",
+      "url": "https://www.whkfq.gov.cn/xxgk/fdzdgk/shgysy/ly/202401/t20240123_2348693.html",
+      "checkedOn": "2026-12-13"
+    },
+    "panlong": {
+      "title": "盘龙城遗址博物院·参观须知",
+      "url": "https://www.plcsmuseum.com.cn/Account/Visit",
+      "checkedOn": "2026-12-13"
+    },
+    "planning": {
+      "title": "武汉文明网·武汉规划展示馆",
+      "url": "https://hbwh.wenming.cn/zt2025/wcnrxwhdcs/jianganqu/202509/t20250922_9031825.html",
+      "checkedOn": "2026-12-13"
+    },
+    "geology": {
+      "title": "中国地质大学逸夫博物馆·参观指南",
+      "url": "https://mus.cug.edu.cn/",
+      "checkedOn": "2026-12-13"
+    },
+    "swimming": {
+      "title": "汉阳区政府·横渡长江博物馆开放公告",
+      "url": "https://www.hanyang.gov.cn/bmxxgk/zfgzjg/qjsj/fdzdgknr/zdjsxm/ssqk/202001/t20200112_728685.shtml",
+      "checkedOn": "2026-12-13"
+    },
+    "lingshan": {
+      "title": "武汉市农业农村局·灵山游览价格",
+      "url": "https://nyncj.wuhan.gov.cn/xwzx_25/whsn/202308/t20230821_2250483.html",
+      "checkedOn": "2026-12-13"
+    },
+    "ziwei": {
+      "title": "武汉市农业农村局·紫薇都市田园",
+      "url": "https://nyncj.wuhan.gov.cn/xwzx_25/whsn/202609/t20260916_2848920.html",
+      "checkedOn": "2026-12-13"
+    },
+    "qintaiShows": {
+      "title": "武汉本地宝·琴台大剧院演出购票指南",
+      "url": "https://wh.bendibao.com/tour/202489/181747.shtm",
+      "checkedOn": "2026-12-13"
     }
   },
   "pois": {
@@ -99,8 +235,9 @@
       "reservation": {"status": "required", "source": "museumVisit", "note": "通过馆方公布渠道实名预约。"}
     },
     "WH_SEED_003": {
-      "access": {"label": "武汉大学珞珈门（国立武汉大学牌楼）", "lng": 114.358238, "lat": 30.533340, "amapPlaceId": "B0FFHS4NWX", "checkedOn": "2026-12-08"},
-      "reservation": {"status": "not_required", "source": "wuhanUniversityVisit", "note": "普通校园参访持身份证，从珞珈门或弘毅门步行入校。樱花季须看当年的校方通知。"}
+      "access": {"label": "武汉大学珞珈门（国立武汉大学牌楼）", "lng": 114.358238, "lat": 30.53334, "amapPlaceId": "B0FFHS4NWX", "checkedOn": "2026-12-08"},
+      "reservation": {"status": "not_required", "source": "wuhanUniversityVisit", "note": "普通校园参访持身份证，从珞珈门或弘毅门步行入校。樱花季须看当年的校方通知。"},
+      "ticket": {"status": "free", "amount": 0, "source": "campus", "note": "校园参观免费，赏樱期间须按学校公告预约。"}
     },
     "WH_SEED_004": {
       "access": {"label": "昙华林游客服务中心（街面集合点）", "lng": 114.315703, "lat": 30.550864, "checkedOn": "2026-12-08"},
@@ -114,7 +251,7 @@
     },
     "WH_SEED_010": {
       "access": {"label": "武汉轮渡中华路码头售票处", "lng": 114.294885, "lat": 30.550493, "amapPlaceId": "B001B0IVQC", "checkedOn": "2026-12-08"},
-      "ticket": {"status": "reference", "amount": 1.5, "source": "ferryFare", "note": "仅武中线普客船票历史参考，不适用于观光船。"},
+      "ticket": {"status": "reference", "amount": 1.5, "source": "ferryFare", "note": "武中线普通客渡参考价，夜航及观光航线另计。"},
       "reservation": {"status": "unknown", "source": "ferryGroup", "note": "旅行社团体实行预约。散客在节假日可能另有安排，请查运营方当天通知。"}
     },
     "WH_SEED_011": {
@@ -136,7 +273,8 @@
       "ticket": {"status": "verified", "amount": 30, "source": "opticsMonorail", "note": "运营介绍所列普通单次票，出闸失效；其他票种和活动价另查。"}
     },
     "WH_SEED_016": {
-      "access": {"label": "汉口江滩粤汉码头门", "lng": 114.304784, "lat": 30.590206, "amapPlaceId": "B0M279L5XN", "checkedOn": "2026-12-08"}
+      "access": {"label": "汉口江滩粤汉码头门", "lng": 114.304784, "lat": 30.590206, "amapPlaceId": "B0M279L5XN", "checkedOn": "2026-12-08"},
+      "ticket": {"status": "free", "amount": 0, "source": "hankouBank", "note": "江滩公共区域免费，游船和活动另计。"}
     },
     "WH_SEED_017": {
       "access": {"label": "江汉路地铁站 C 口（步行街入口一侧）", "lng": 114.293446, "lat": 30.579042, "amapPlaceId": "BX10013365", "checkedOn": "2026-12-08"},
@@ -149,7 +287,8 @@
       "reservation": {"status": "not_required", "source": "publicTourStreets", "note": "仅指街道步行游览，不包括沿线场馆。"}
     },
     "WH_SEED_019": {
-      "reservation": {"status": "unknown", "source": "wuhanArtClosure", "note": "馆方公告自 2026-08-29 起闭馆，恢复时间另行通知，出发前请核对最新开馆公告。"}
+      "reservation": {"status": "unknown", "source": "biennale", "note": "双年展期间凭票入场，周一通常闭馆。"},
+      "ticket": {"status": "reference", "amount": 30, "source": "biennale", "note": "双年展汉口馆成人单馆票，双馆联票60元。"}
     },
     "WH_SEED_020": {
       "ticket": {"status": "free", "amount": 0, "source": "jianghanMuseumBudget", "note": "公共博物馆免费开放项目；票务不等于免预约。"},
@@ -161,24 +300,28 @@
       "reservation": {"status": "required", "source": "qingchuanVisit", "note": "日间免费预约开放，出发前核对馆方预约时段。"}
     },
     "WH_SEED_025": {
-      "access": {"label": "归元禅寺东门小山门", "lng": 114.260731, "lat": 30.545761, "amapPlaceId": "B0FFLPE6KU", "checkedOn": "2026-12-08"}
+      "access": {"label": "归元禅寺东门小山门", "lng": 114.260731, "lat": 30.545761, "amapPlaceId": "B0FFLPE6KU", "checkedOn": "2026-12-08"},
+      "ticket": {"status": "verified", "amount": 10, "source": "guiyuan", "note": "日常成人票，节庆期间以寺方公告为准。"}
     },
     "WH_SEED_027": {
-      "access": {"label": "汉阳造广告创意园龟山北路 1 号", "lng": 114.268372, "lat": 30.556515, "amapPlaceId": "B001B16QFV", "checkedOn": "2026-12-08"}
+      "access": {"label": "汉阳造广告创意园龟山北路 1 号", "lng": 114.268372, "lat": 30.556515, "amapPlaceId": "B001B16QFV", "checkedOn": "2026-12-08"},
+      "ticket": {"status": "free", "amount": 0, "source": "hanyang", "note": "创意园公共区域免费，展览和店内消费另计。"}
     },
     "WH_SEED_028": {
       "access": {"label": "龟山公园停车场出入口", "lng": 114.275215, "lat": 30.555848, "checkedOn": "2026-12-08"},
       "ticket": {"status": "free", "amount": 0, "source": "wuhanPrice2026", "note": "公园门票免费。"}
     },
     "WH_SEED_029": {
-      "reservation": {"status": "unknown", "source": "wuhanArtClosure", "note": "馆方公告自 2026-08-29 起闭馆，恢复时间另行通知，出发前请核对最新开馆公告。"}
+      "reservation": {"status": "unknown", "source": "biennale", "note": "双年展期间凭票入场，周一通常闭馆。"},
+      "ticket": {"status": "reference", "amount": 50, "source": "biennale", "note": "双年展琴台馆成人单馆票，双馆联票60元。"}
     },
     "WH_SEED_030": {
-      "access": {"label": "武汉园博园东门游客服务中心", "lng": 114.225110, "lat": 30.617651, "checkedOn": "2026-12-08"},
-      "ticket": {"status": "reference", "amount": 60, "source": "garden2026", "note": "原价据 2026 年园博园五折活动公告换算，活动已过期，现价要核实。"}
+      "access": {"label": "武汉园博园东门游客服务中心", "lng": 114.22511, "lat": 30.617651, "checkedOn": "2026-12-08"},
+      "ticket": {"status": "verified", "amount": 60, "source": "garden2026", "note": "普通成人票，灯会等活动另查。"}
     },
     "WH_SEED_031": {
-      "access": {"label": "汉口里东门（园博园地铁站 A1 口旁）", "lng": 114.225603, "lat": 30.620168, "amapPlaceId": "B0L3AOZDS1", "checkedOn": "2026-12-08"}
+      "access": {"label": "汉口里东门（园博园地铁站 A1 口旁）", "lng": 114.225603, "lat": 30.620168, "amapPlaceId": "B0L3AOZDS1", "checkedOn": "2026-12-08"},
+      "ticket": {"status": "free", "amount": 0, "source": "hankouli", "note": "街区在园博园外，逛街无需购买园博园门票。"}
     },
     "WH_SEED_032": {
       "ticket": {"status": "free", "amount": 0, "source": "wuhanMuseumVisit", "note": "文旅局资料列明门票免费领取，临展和预约规则另查。"}
@@ -189,10 +332,94 @@
     },
     "WH_SEED_034": {
       "access": {"label": "落雁景区北门售票处", "lng": 114.438049, "lat": 30.562255, "checkedOn": "2026-12-08"},
-      "ticket": {"status": "verified", "amount": 13, "source": "wuhanPrice2026", "note": "政府定价清单所列普通门票。"}
+      "ticket": {"status": "verified", "amount": 13, "source": "wuhanPrice2026", "note": "普通门票。"}
     },
     "B001B0J05K": {
       "ticket": {"status": "verified", "amount": 40, "source": "wuhanPrice2026", "note": "政府定价清单所列普通门票，优惠及园内项目另查。"}
+    },
+    "WH_SEED_015": {
+      "ticket": {"status": "verified", "amount": 13, "source": "gude", "note": "普通票，修缮期间请先确认开放情况。"}
+    },
+    "B0FFK4IHIB": {
+      "ticket": {"status": "not_applicable", "amount": null, "source": "jiangAn", "note": "仅沿街看建筑外观，酒店内部参观另查。"}
+    },
+    "B0FFIPHLDP": {
+      "ticket": {"status": "not_applicable", "amount": null, "source": "jiangAn", "note": "仅游览街巷，店内消费和展览另计。"}
+    },
+    "B001B1ASKL": {
+      "ticket": {"status": "not_applicable", "amount": null, "source": "pinghe", "note": "仅在街边看厂房外观，入内观展另查。"}
+    },
+    "B0L62ZO812": {
+      "ticket": {"status": "not_applicable", "amount": null, "source": "bridgeWalk", "note": "仅指桥面步行，不含桥头堡电梯。"}
+    },
+    "B001B0J00B": {
+      "ticket": {"status": "free", "amount": 0, "source": "revolution", "note": "常设展免费，讲解服务另查。"}
+    },
+    "B001B0I9FF": {
+      "ticket": {"status": "free", "amount": 0, "source": "xinhai", "note": "北区基本陈列免费。"}
+    },
+    "B001B18NPG": {
+      "ticket": {"status": "free", "amount": 0, "source": "science", "note": "常设展免费，需按馆方要求预约。"}
+    },
+    "B001B0K93G": {
+      "ticket": {"status": "free", "amount": 0, "source": "library", "note": "公共阅览空间免费。"}
+    },
+    "B001B0IZT0": {
+      "ticket": {"status": "free", "amount": 0, "source": "centralParks", "note": "公园入园免费。"}
+    },
+    "B001B00022": {
+      "ticket": {"status": "free", "amount": 0, "source": "centralParks", "note": "公园入园免费，游乐设施另计。"}
+    },
+    "B0FFKSL4GE": {
+      "ticket": {"status": "free", "amount": 0, "source": "longwang", "note": "公园公共区域免费。"}
+    },
+    "B0FFF6YP9E": {
+      "ticket": {"status": "free", "amount": 0, "source": "moonLake", "note": "湖畔公园免费，不含剧院演出及周边场馆。"}
+    },
+    "B001B15T7P": {
+      "ticket": {"status": "verified", "amount": 290, "source": "polar", "note": "成人单人大门票，不含套票优惠。"}
+    },
+    "B001B0J1UY": {
+      "ticket": {"status": "verified", "amount": 70, "source": "wuhanPrice2026", "note": "普通门票，索道另计。"}
+    },
+    "B001B0B79Q": {
+      "ticket": {"status": "verified", "amount": 70, "source": "wuhanPrice2026", "note": "普通门票，骑马等体验另计。"}
+    },
+    "B0FFFWH6AT": {
+      "ticket": {"status": "verified", "amount": 70, "source": "wuhanPrice2026", "note": "普通门票，住宿另计。"}
+    },
+    "B0IBZC53AD": {
+      "ticket": {"status": "free", "amount": 0, "source": "birds", "note": "仅指大堤沿线免费观鸟台。"}
+    },
+    "B0FFI08A4G": {
+      "ticket": {"status": "reference", "amount": 78, "source": "flowers", "note": "含知音花月夜的成人票历史起价，随场次调整。"}
+    },
+    "B0FFHUFAEL": {
+      "ticket": {"status": "free", "amount": 0, "source": "longling", "note": "公园入园免费。"}
+    },
+    "B001B0J0B5": {
+      "ticket": {"status": "free", "amount": 0, "source": "wuhanPrice2026", "note": "磨山景区免费，樱花园、索道等另计。"}
+    },
+    "B0FFIJLD4I": {
+      "ticket": {"status": "free", "amount": 0, "source": "panlong", "note": "馆方目前实行预约参观，暂不收门票，观光车另计。"}
+    },
+    "B001B1CEBT": {
+      "ticket": {"status": "free", "amount": 0, "source": "planning", "note": "展馆免费，入馆需核验证件。"}
+    },
+    "B001B09T0W": {
+      "ticket": {"status": "verified", "amount": 40, "source": "geology", "note": "成人普通票，学生等优惠另计。"}
+    },
+    "B0FFHCWQGI": {
+      "ticket": {"status": "free", "amount": 0, "source": "swimming", "note": "基本展览免费。"}
+    },
+    "B0H3HD08QY": {
+      "ticket": {"status": "verified", "amount": 35, "source": "lingshan", "note": "普通成人票，观光车另计。"}
+    },
+    "B0FFF5XQW4": {
+      "ticket": {"status": "verified", "amount": 80, "source": "ziwei", "note": "普通门票，园内体验及套票另计。"}
+    },
+    "WH_SEED_026": {
+      "ticket": {"status": "unknown", "amount": null, "source": "qintaiShows", "note": "演出票按剧目、场次和座位定价，选定演出后再计费。"}
     }
   }
 }
