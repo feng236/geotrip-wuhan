@@ -6,8 +6,8 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
-from db.coord_transform import is_in_wuhan_bbox
-from db.seed_helper import load_raw_pois, load_seed_templates
+from db.core.coord_transform import is_in_wuhan_bbox
+from db.core.seed_helper import load_raw_pois, load_seed_templates
 
 WUHAN_SEED_POIS = load_raw_pois()
 WUHAN_GUIDE_TEMPLATES = load_seed_templates()

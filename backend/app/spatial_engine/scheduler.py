@@ -8,7 +8,7 @@ _ROOT = Path(__file__).resolve().parents[3]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from db.coord_transform import haversine_km
+from db.core.coord_transform import haversine_km
 from app.spatial_engine.metrics import build_optimization_metrics, split_naive_days
 from app.spatial_engine.transport_estimate import estimate_transport_cost
 from app.spatial_engine.wuhan_geo import infer_wuhan_zone_fallback
@@ -544,7 +544,7 @@ def _split_kinds(
 
     if not (breakfasts and foods and hotels):
         try:
-            from db.seed_helper import load_seed_pois
+            from db.core.seed_helper import load_seed_pois
 
             seed = load_seed_pois()
             if not breakfasts:

@@ -45,7 +45,9 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 python db/03_seed_wuhan_pois.py
 ```
 
-新增点位时，先修改[点位清单](db/seeds/pois.json)，再同步数据库。[攻略模板](db/seeds/guide_templates.json)按地点编号引用点位。后端部分功能通过 [seed_helper.py](db/seed_helper.py) 直接读取清单，仅修改数据库不会更新这些功能。需重新生成内置底图时运行 `python db/export_vector_map.py`，该命令会重写 `db/wuhan_vector_map.geojson`。
+新增点位时，先修改[点位清单](db/seeds/pois.json)，再同步数据库。[攻略模板](db/seeds/guide_templates.json)按地点编号引用点位。后端部分功能通过 [seed_helper.py](db/core/seed_helper.py) 直接读取清单，仅修改数据库不会更新这些功能。
+
+点位复核资料保存在 [poi_review.json](db/seeds/poi_review.json)。在仓库根目录运行 `python -m db.tools.audit_poi_facts` 可列出待核实的景点。需重新生成内置底图时运行 `python db/tools/export_vector_map.py`，该命令会重写 `db/exports/wuhan_vector_map.geojson`。
 
 ### 3. 启动服务
 

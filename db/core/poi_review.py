@@ -3,12 +3,12 @@ from datetime import date
 import json
 from pathlib import Path
 
-from db.coord_transform import is_in_wuhan_bbox
+from db.core.coord_transform import is_in_wuhan_bbox
 
 
 @lru_cache(maxsize=1)
 def _read_review():
-    return json.loads(Path(__file__).with_name("poi_review.json").read_text(encoding="utf-8"))
+    return json.loads((Path(__file__).resolve().parents[1] / "seeds" / "poi_review.json").read_text(encoding="utf-8"))
 
 
 def resolve_review_window(fact, source, today):

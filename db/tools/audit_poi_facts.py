@@ -1,7 +1,7 @@
 import argparse
 from datetime import date, timedelta
 
-from db.seed_helper import load_seed_pois
+from db.core.seed_helper import load_seed_pois
 
 
 def main():

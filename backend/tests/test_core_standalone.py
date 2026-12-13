@@ -8,8 +8,8 @@ for p in (str(ROOT_DIR), str(BACKEND_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from db.coord_transform import gcj02_to_wgs84, haversine_km, is_in_wuhan_bbox, wgs84_to_gcj02
-from db.seed_helper import load_seed_pois
+from db.core.coord_transform import gcj02_to_wgs84, haversine_km, is_in_wuhan_bbox, wgs84_to_gcj02
+from db.core.seed_helper import load_seed_pois
 from app.agent_service.travelogue_extractor import (
     extract_alias_candidates_fallback,
     normalize_wuhan_place_name,

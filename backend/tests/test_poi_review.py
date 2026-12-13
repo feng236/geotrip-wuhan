@@ -6,8 +6,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.routers.spatial import _use_catalog_entrances
-from db.poi_review import poi_facts
-from db.seed_helper import load_seed_pois
+from db.core.poi_review import poi_facts
+from db.core.seed_helper import load_seed_pois
 
 
 class TestPoiReview(unittest.TestCase):

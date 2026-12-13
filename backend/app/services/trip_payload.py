@@ -12,8 +12,8 @@ from app.models.trip import Trip, TripNode
 from app.schemas.trip import LegacyBudgetOrigin, TripBudgetSnapshot
 from app.spatial_engine.recommender import DAY_COLORS
 from app.spatial_engine.wuhan_geo import build_zone_summary
-from db.poi_review import poi_facts
-from db.seed_helper import load_seed_pois
+from db.core.poi_review import poi_facts
+from db.core.seed_helper import load_seed_pois
 
 
 def _nonnegative_money(value: Any) -> float:

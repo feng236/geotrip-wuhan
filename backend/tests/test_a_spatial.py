@@ -8,7 +8,7 @@ for p in (str(ROOT_DIR), str(BACKEND_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from db.seed_helper import load_seed_pois, load_seed_templates
+from db.core.seed_helper import load_seed_pois, load_seed_templates
 from app.schemas.spatial import PoiNodeInput
 from app.spatial_engine.amap_client import AmapClient, parse_route_response
 from app.spatial_engine.scheduler import plan_multi_day_trip

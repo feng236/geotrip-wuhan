@@ -8,8 +8,8 @@ _ROOT = Path(__file__).resolve().parents[3]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from db.coord_transform import haversine_km
-from db.seed_helper import load_seed_pois, load_seed_templates
+from db.core.coord_transform import haversine_km
+from db.core.seed_helper import load_seed_pois, load_seed_templates
 from app.services.itinerary import assemble_formatted_days
 from app.services.routing import calculate_route, use_catalog_entrances as _use_catalog_entrances
 from app.database import get_db

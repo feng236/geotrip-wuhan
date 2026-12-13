@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from db.poi_review import attach_poi_facts
+from db.core.poi_review import attach_poi_facts
 
-_SEEDS = Path(__file__).resolve().parent / "seeds"
+_SEEDS = Path(__file__).resolve().parents[1] / "seeds"
 
 
 def load_raw_pois() -> list[dict[str, Any]]:
