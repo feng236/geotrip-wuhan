@@ -221,7 +221,7 @@ async def check(profile):
             {mode:"walking",route:{mode:"walking",source:"amap",durationMin:38,estimatedCost:0}},
             {mode:"driving",route:null},
           ];
-          document.querySelector(".leg-options button").click();
+          document.querySelector(".travel-connector[open] .leg-options > button[aria-expanded]").click();
         })()''')
         await ready('document.querySelector(".leg-option-list")?.textContent.includes("38 分钟")')
         await js('document.querySelector(".leg-option-list > div:nth-child(2) button").click()')
@@ -258,12 +258,12 @@ async def check(profile):
         await ready('document.querySelector(".lodging-view")?.textContent.includes("本地验收酒店")')
         await js('document.querySelector(".lodging-view .section-back").click()')
         await ready('!document.querySelector(".lodging-view")')
-        print("v4.0 PASS: responsive login, cards, dates, map gesture, and isolated lodging/transit")
+        print("Workspace PASS: responsive login, cards, dates, map gesture, and isolated lodging/transit")
 
 
 if __name__ == "__main__":
     edge = Path(os.environ.get("EDGE_BINARY", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"))
-    with tempfile.TemporaryDirectory(prefix="geotrip-v4-edge-", ignore_cleanup_errors=True) as temporary:
+    with tempfile.TemporaryDirectory(prefix="geotrip-edge-", ignore_cleanup_errors=True) as temporary:
         profile = Path(temporary)
         process = subprocess.Popen([str(edge), "--headless=new", "--remote-debugging-port=0", "--no-first-run",
                                     f"--user-data-dir={profile}", "about:blank"],
