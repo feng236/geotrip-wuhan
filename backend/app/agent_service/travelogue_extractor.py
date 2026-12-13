@@ -85,7 +85,7 @@ _REQUIRED_VISIT = r"(?:必须|务必|一定要|必去)"
 def _nearby_clock(before):
     tail = re.split(r"[，,。；;！？!?\n]|然后|再去|随后|接着|最后", before)[-1]
     for m in reversed(list(_CLOCK.finditer(tail))):
-        if not re.fullmatch(r"\s*(?:(?:左右|前后|之前|前|集合)\s*)?(?:[：:]\s*)?(?:" + _REQUIRED_VISIT + r"\s*)?(?:(?:去|到|在|逛|参观|游览|打卡|抵达|前往|进入|吃|看)\s*)?", tail[m.end():]):
+        if not re.fullmatch(r"\s*(?:(?:左右|前后|之前|前|集合)\s*)?(?:[：:]\s*)?(?:想|打算|希望|" + _REQUIRED_VISIT + r"\s*)?(?:(?:去|到|在|逛|参观|游览|打卡|抵达|前往|进入|吃|看)\s*)?", tail[m.end():]):
             continue
         period, raw_hour, mm, suffix = m.groups()
         hour = number(raw_hour)

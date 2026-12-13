@@ -660,7 +660,26 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         scenic = [node["name"] for day in result["days"] for node in day["nodes"] if node["nodeType"] == "SCENIC"]
         self.assertEqual(scenic, ["黄鹤楼公园"])
 
-    async def test_overpacked_ai_draft_is_rejected_for_relaxed_trip(self):
+    async def test_relaxed_draft_keeps_user_evening_and_model_clock(self):
+        nodes = [{"poiId": key, "startTime": time, "visitDurationMin": 45}
+                 for key, time in (("WH_SEED_019", "10:00"), ("WH_SEED_020", "14:00"), ("WH_SEED_016", "19:40"))]
+        llm = FakeLlm([{}, {"days": [{"dayIndex": 1, "nodes": nodes}]}], True)
+        with patch.object(service, "LlmClient", return_value=llm):
+            result = await service.generate_guide_by_prompt(
+                "武汉一天，行程不要太赶，第一天晚上想去江滩，推荐附近景点", plan_mode="ai_direct")
+        self.assertEqual(result["effectivePlanMode"], "ai_direct")
+        self.assertEqual(result["days"][0]["nodes"][-1]["startTime"], "19:40")
+
+    async def test_fallback_keeps_named_days_and_periods(self):
+        with patch.object(service, "LlmClient", return_value=FakeLlm()):
+            result = await service.generate_guide_by_prompt(
+                "玩三天，行程不要太赶，第一天晚上想去江滩，第三天上午十点去解放公园。", plan_mode="ai_direct")
+        stops = {n["name"]: (d["dayIndex"], n["startTime"]) for d in result["days"] for n in d["nodes"]}
+        self.assertEqual(stops["汉口江滩公园"][0], 1)
+        self.assertGreaterEqual(stops["汉口江滩公园"][1], "18:00")
+        self.assertEqual(stops["解放公园"], (3, "10:00"))
+
+    async def test_empty_days_not_pace_trigger_fallback(self):
         llm = FakeLlm([{}, {"days": [
             {"dayIndex": 1, "nodes": [
                 {"poiId": poi_id, "startTime": time, "visitDurationMin": 45}
@@ -670,7 +689,7 @@ class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(service, "LlmClient", return_value=llm):
             result = await service.generate_guide_by_prompt("武汉三天，和父母去黄鹤楼，行程不要太赶", plan_mode="ai_direct")
         self.assertEqual(result["effectivePlanMode"], "spatial_algo")
-        self.assertEqual(result["planFallbackReason"], "LLM_INVALID_RESPONSE")
+        self.assertEqual(result["planFallbackReason"], "AI_EMPTY_DAY")
         self.assertTrue(all(1 <= sum(n["nodeType"] == "SCENIC" for n in day["nodes"]) <= 2
                             for day in result["days"]))
 

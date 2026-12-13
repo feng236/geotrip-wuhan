@@ -16,7 +16,7 @@ from app.agent_service.travelogue_extractor import (
 from app.agent_service.travel_tools import (
     resolve_places, prepare_route_details, resolve_trip_endpoints, append_trip_destination, return_arrival_window)
 from app.services.itinerary import (
-    _enrich, _leg_minutes, _money, _requested_start,
+    _enrich, _leg_minutes, _money, _requested_start, _schedule_day, _lunch_position,
     assemble_formatted_days, recommend_lodging,
 )
 from app.core.planning_context import FirstStop, PlanningContext
@@ -45,6 +45,38 @@ class AiPlan(BaseModel):
 
 def _metrics(raw_days, algorithm):
     return build_optimization_metrics(raw_days, raw_days, algorithm_name=algorithm)
+
+
+# 仅作时段下界，保留模型给出的更晚时间和用户明确的钟点。
+_PERIOD_START = {"早上": "08:00", "上午": "09:00", "中午": "12:00", "下午": "13:00",
+                 "傍晚": "17:00", "晚上": "18:00", "晚间": "18:00", "夜里": "19:00"}
+
+
+def _visit_period(before):
+    """只关联紧邻地点的时段，避免把抵达时间套给后面的景点。"""
+    match = re.search(r"(早上|上午|中午|下午|傍晚|晚上|晚间|夜里)\s*(?:想要?|希望|打算|计划|安排|必须|一定要)?"
+                      r"\s*(?:去|到|在|逛|参观|游览|打卡|前往|看)?\s*$", before)
+    return match[1] if match else None
+
+
+def _assign_visit_days(days):
+    """空间聚类只考虑距离。将点名地点放回指定日，优先与推荐点互换。"""
+    changed = False
+    for day in days:
+        for node in day[:]:
+            number = node.get("sourceDay")
+            if not number or number > len(days) or days[number - 1] is day:
+                continue
+            target = days[number - 1]
+            swap = next((p for p in reversed(target) if p.get("optionalCandidate")
+                         and p.get("category") == node.get("category")), None)
+            day.remove(node)
+            if swap:
+                target.remove(swap)
+                day.append(swap)
+            target.append(node)
+            changed = True
+    return changed
 
 
 def _spatial(pois, intent, weights, warnings):
@@ -92,13 +124,32 @@ def _spatial(pois, intent, weights, warnings):
                     warnings.append(f"按要求保留必去地点「{poi['name']}」，费用或时间可能超过当前设置。")
         else:
             warnings.append(f"{poi['name']}未被空间算法排入，可能受预算或时长约束；请确认。")
-    for day in days:
+    changed |= _assign_visit_days(days)
+    for day_number, day in enumerate(days, 1):
+        for node in day:
+            if node.get("visitPeriod") and not node.get("requestedStartTime"):
+                node["requestedStartTime"] = _PERIOD_START[node["visitPeriod"]]
         before = [p["name"] for p in day]
         day.sort(key=lambda p: 0 if p.get("category", p.get("nodeType")) == "BREAKFAST" else 1)
-        timed_indices = [i for i, p in enumerate(day) if _requested_start(p) is not None]
-        timed = sorted((day[i] for i in timed_indices), key=_requested_start)
-        for i, poi in zip(timed_indices, timed):
-            day[i] = poi
+        timed = sorted((p for p in day if _requested_start(p) is not None), key=_requested_start)
+        if timed:
+            flexible = [p for p in day if _requested_start(p) is None]
+            day[:] = timed
+            speed = {"walking": 4.5, "transit": 24.0, "driving": 32.0}[intent.mode_for_day(day_number)]
+            # 尽量沿用原线路，只在不挤占约定时间时插入可移动地点。
+            cursor = 0
+            for node in flexible:
+                while cursor < len(day):
+                    trial = day[:cursor] + [node] + day[cursor:]
+                    scheduled, _, _ = _schedule_day(trial, speed)
+                    lunch = _lunch_position(scheduled, len(trial))
+                    if lunch is not None:
+                        scheduled, _, _ = _schedule_day(trial, speed, lunch)
+                    if len(scheduled) == len(trial) and not any(late for *_, late in scheduled):
+                        break
+                    cursor += 1
+                day.insert(cursor, node)
+                cursor += 1
         changed |= before != [p["name"] for p in day]
         if relaxed_recommendations:
             scenic = [p for p in day if p.get("category", p.get("nodeType", "SCENIC")) == "SCENIC"]
@@ -146,11 +197,6 @@ def _validate_ai_plan(data, pois, intent, visit_order=()):
         setting = next((c for c in intent.day_constraints if c.dayIndex == day.dayIndex), None)
         earliest = setting.availableFrom if setting else None
         latest = setting.availableUntil if setting else None
-        if "轻松" in intent.preferences:
-            scenic = [known[node.poiId] for node in day.nodes if known[node.poiId].get("category") == "SCENIC"]
-            optional_count = sum(bool(poi.get("optionalCandidate")) for poi in scenic)
-            if optional_count > max(0, 2 - (len(scenic) - optional_count)):
-                raise ValueError("慢游每天最多补足两处景点，保留用户明确点名的地点")
         if day.dayIndex == 1 and intent.origin:
             earliest = max(earliest or "00:00", intent.origin.departureTime)
         if day.dayIndex == intent.days and intent.destination:
@@ -395,11 +441,16 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
         intent = intent.model_copy(update={"recommend_nearby": True})
     pois = _nearby_candidates(pois, intent, prompt, warnings, automatic=automatic_nearby)
     pois = list({p["poiId"]: _enrich(p, for_date=intent.start_date) for p in pois}.values())
+    periods = {m.source_order: _visit_period(prompt[:m.start]) for m in named_visits if not m.start_time}
+    for poi in pois:
+        period = periods.get(poi.get("sourceOrder"))
+        if period and not poi.get("optionalCandidate"):
+            poi["visitPeriod"] = period
     required_orders = {m.source_order for m in mentions if m.role == "visit" and
         re.search(r"(?:必须|务必|一定要|必去)\s*(?:去|到|逛|参观|游览|打卡|前往)?\s*$",
                   prompt[max(0, m.start - 12):m.start])}
     pois = [dict(p, optionalCandidate=True) if p.get("optionalCandidate") or generic or p["name"] in recommended_names else
-            dict(p, requiredVisit=True) if p.get("sourceOrder") in required_orders else p for p in pois]
+            dict(p, requiredVisit=True) if p.get("sourceOrder") in required_orders or p.get("sourceDay") or p.get("visitPeriod") else p for p in pois]
     if unresolved:
         warnings.append("部分地点未核验，已列入unresolvedPlaces，不用其他景点替代。")
     effective_mode = "spatial_algo"
@@ -426,6 +477,8 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
                 "weatherForecasts": forecasts,
                 "candidates": [{"poiId": p["poiId"], "name": p["name"], "riverBank": p["riverBank"],
                                 "category": p.get("category"), "optionalCandidate": bool(p.get("optionalCandidate")),
+                                "dayIndex": p.get("sourceDay"), "period": p.get("visitPeriod"),
+                                "requestedStartTime": p.get("requestedStartTime"),
                                 "isIndoor": p.get("is_indoor"),
                                 "lng": p["lng"], "lat": p["lat"],
                                 "ticketPrice": p.get("ticket_price"), "poiFacts": p.get("poiFacts"),
@@ -435,7 +488,8 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
             plan = _validate_ai_plan(data, pois, intent, visit_order)
             model_plan = plan.model_dump()
             by_id = {p["poiId"]: p for p in pois}
-            raw_days = [[dict(by_id[node.poiId], requestedStartTime=by_id[node.poiId].get("requestedStartTime") or node.startTime,
+            raw_days = [[dict(by_id[node.poiId], requestedStartTime=by_id[node.poiId].get("requestedStartTime") or
+                              max(node.startTime, _PERIOD_START.get(by_id[node.poiId].get("visitPeriod"), "")),
                               visitDurationMin=node.visitDurationMin, guideText=node.guideText)
                          for node in day.nodes] for day in sorted(plan.days, key=lambda d: d.dayIndex)]
             metrics = _metrics(raw_days, "AI-Direct-Validated")
@@ -472,9 +526,10 @@ async def generate_guide_by_prompt(prompt: str, plan_mode="spatial_algo", transp
             for (day, index), node in zip(sorted(slots), ordered_nodes):
                 raw_days[day][index] = node
         metrics = _metrics(raw_days, metrics.get("algorithm", "A-Spatial"))
-    fixed_weather_orders = {m.source_order for m in named_visits if m.start_time or m.day_index}
+    fixed_weather_orders = {m.source_order for m in named_visits if m.start_time or m.day_index or periods.get(m.source_order)}
     fixed_weather_orders.update(order for pair in visit_order for order in pair)
-    if _rebalance_weather_days(raw_days, intent, forecasts, fixed_weather_orders, warnings):
+    reassigned = effective_mode == "ai_direct" and _assign_visit_days(raw_days)
+    if _rebalance_weather_days(raw_days, intent, forecasts, fixed_weather_orders, warnings) or reassigned:
         metrics = _metrics(raw_days, metrics.get("algorithm", "A-Spatial"))
     raw_days = append_trip_destination(raw_days, intent)
     raw_days, origin_route = await prepare_route_details(raw_days, intent, warnings)
