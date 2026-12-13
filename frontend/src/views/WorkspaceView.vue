@@ -684,7 +684,7 @@ function downloadLocalFile() {
 }
 
 .left-panel {
-  width: clamp(500px, 49vw, 820px);
+  width: clamp(500px, 49vw, 800px);
   max-width: 53%;
   min-height: 0;
   display: flex;

@@ -1,10 +1,16 @@
 <template>
   <div class="schedule-shell">
-    <section class="summary-strip px-card-sm" aria-label="行程费用">
-      <header class="budget-overview">
+    <details class="summary-strip px-card-sm" aria-label="行程费用">
+      <summary class="budget-overview">
         <span>{{ budget.budgetSource === 'legacy_nodes' ? '旧档记录总额' : budget.isCostComplete === false ? '已知费用' : '预计花费' }}</span>
         <strong>¥{{ budget.estimatedTotalCost || 0 }}</strong>
-      </header>
+        <span v-if="budget.isOverBudget" class="budget-warning">超预算 ¥{{ budget.overBudgetAmount ?? Math.round(budget.estimatedTotalCost - budget.totalBudget) }}</span>
+        <span v-else class="budget-limit">预算 ¥{{ budget.totalBudget ?? 2000 }}</span>
+        <span class="budget-toggle">
+          <span class="show-budget">费用明细</span>
+          <span class="hide-budget">收起明细</span>
+        </span>
+      </summary>
 
       <div class="budget-top-row">
         <div class="budget-calc-controls">
@@ -105,7 +111,7 @@
           }"
         ></div>
       </div>
-    </section>
+    </details>
 
     <div class="day-nav-header">
       <div class="day-pills-row" role="group" aria-label="选择行程日期，可横向滑动">
@@ -138,24 +144,24 @@
             {{ activeDay.dayTitle || `第 ${activeDay.dayIndex} 天漫游行程` }}
           </h3>
         </div>
+        <button
+          v-if="dayWeatherChip"
+          type="button"
+          class="day-weather-pill"
+          :class="{
+            'is-rainy': dayWeatherChip.rainy,
+            'is-open': rainPanelOpen,
+            'is-stale': dayWeatherChip.stale,
+          }"
+          :title="dayWeatherChip.tip"
+          @click="toggleRainPanel"
+        >
+          <span class="dw-icon" aria-hidden="true">{{ dayWeatherChip.icon }}</span>
+          <span class="dw-text">{{ dayWeatherChip.text }}</span>
+          <em v-if="dayWeatherChip.temp" class="dw-temp">{{ dayWeatherChip.temp }}</em>
+          <span v-if="dayWeatherChip.rainy" class="dw-badge">雨天替补</span>
+        </button>
         <div class="route-controls">
-          <button
-            v-if="dayWeatherChip"
-            type="button"
-            class="day-weather-pill"
-            :class="{
-              'is-rainy': dayWeatherChip.rainy,
-              'is-open': rainPanelOpen,
-              'is-stale': dayWeatherChip.stale,
-            }"
-            :title="dayWeatherChip.tip"
-            @click="toggleRainPanel"
-          >
-            <span class="dw-icon" aria-hidden="true">{{ dayWeatherChip.icon }}</span>
-            <span class="dw-text">{{ dayWeatherChip.text }}</span>
-            <em v-if="dayWeatherChip.temp" class="dw-temp">{{ dayWeatherChip.temp }}</em>
-            <span v-if="dayWeatherChip.rainy" class="dw-badge">雨天替补</span>
-          </button>
           <label class="date-inline-picker" title="设置出发日期自动推算每天日期与星期">
             <span class="date-prefix">出发</span>
             <input
@@ -1448,11 +1454,52 @@ watch(
 }
 
 .summary-strip {
-  padding: 11px 14px;
+  padding: 0 14px;
   flex-shrink: 0;
+}
+.summary-strip[open] { padding-bottom: 12px; }
+.summary-strip > :not(summary) { margin-top: 8px; }
+.budget-overview {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 46px;
+  padding: 6px 0;
+  list-style: none;
+  cursor: pointer;
+  font-size: var(--text-detail);
+  color: var(--muted);
+}
+.budget-overview::-webkit-details-marker { display: none; }
+.budget-overview strong {
+  color: var(--ink);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.budget-warning { color: #a33420; font-weight: 700; }
+.budget-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  color: #235b86;
+  font-weight: 700;
+}
+.budget-toggle::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.summary-strip[open] .budget-toggle::after { transform: translateY(2px) rotate(225deg); }
+.summary-strip[open] .show-budget,
+.summary-strip:not([open]) .hide-budget,
+.summary-strip[open] .budget-limit { display: none; }
+@media (min-width: 961px) {
+  .summary-strip[open] { max-height: 32vh; overflow-y: auto; }
 }
 
 .summary-line {
@@ -1863,7 +1910,13 @@ watch(
 .edit-control { background: #EEF6FF; }
 .remove-control { background: #FFF1ED; }
 
-.route-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.route-controls {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .route-select { border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); padding: 5px 8px; font-size: var(--text-detail); font-weight: 700; }
 .date-inline-picker { display: inline-flex; align-items: center; gap: 4px; border: 2px solid var(--ink); border-radius: 10px; background: #FFFBE6; padding: 3px 7px; font-size: var(--text-detail); font-weight: 700; color: var(--ink); }
 .date-input { border: 0; background: transparent; color: var(--ink); font-size: var(--text-detail); font-weight: 700; font-family: inherit; padding: 0; }
@@ -2435,8 +2488,6 @@ watch(
 .travel-connector { margin: 1px 8px; padding: 2px 0 2px 14px; border-left: 2px solid #b6cfe2; font-size: var(--text-detail); color: #315577; }
 .travel-connector summary { cursor: pointer; padding: 6px 4px; }
 .travel-connector summary span + span { margin-left: 10px; color: var(--muted); }
-.budget-overview { display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-size: var(--text-detail); }
-.budget-overview strong { color: var(--ink); font-size: 1.55rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .summary-strip .budget-calc-controls { gap: 6px 10px; }
 .summary-strip .calc-pill { border: 1px solid #bdd0de; border-radius: 8px; padding: 4px 8px; color: #37516a; background: #f6f9fc; }
 .summary-strip .cost-chip { border-color: transparent; background: #edf3f7; color: #294761; }
