@@ -10,6 +10,8 @@
 | 规划、日程与地图 | [规划面板](frontend/src/components/ai/AiPlannerPanel.vue) · [日程面板](frontend/src/components/trip/TripSchedulePanel.vue) · [地图](frontend/src/components/map/MapStage.vue) |
 | 前端数据与地图 | [预设行程与图库](frontend/src/data/presets.js) · [交通枢纽](frontend/src/data/transitHubs.js) · [内置地图](frontend/src/map/vectorMap.js) · [周边查询](frontend/src/api/nearbyPlaces.js) |
 | 前端状态与请求 | [行程状态](frontend/src/stores/tripStore.js) · [日程编辑与费用计算](frontend/src/domain/tripEdits.js) · [行程操作](frontend/src/stores/trip/) · [行程请求](frontend/src/api/trips.js) · [HTTP 客户端](frontend/src/api/http.js) |
+| 日程与地图交互 | [天气和室内备选](frontend/src/components/trip/useDayWeather.js) · [站间交通](frontend/src/components/trip/useLegOptions.js) · [周边地点](frontend/src/components/map/useNearbyPlaces.js) · [地图选点](frontend/src/components/map/useDayRoutePicker.js) |
+| 登录与导出 | [风景画廊](frontend/src/views/useScenicGallery.js) · [导出与预览](frontend/src/views/useTripExport.js) |
 | 后端接口 | [FastAPI 入口](backend/app/main.py) · [路由](backend/app/routers/) · [请求与响应模型](backend/app/schemas/) |
 | 需求解析与行程生成 | [需求解析](backend/app/agent_service/intent_service.py) · [规划流程](backend/app/agent_service/planner_service.py) · [日程编排](backend/app/services/itinerary.py) |
 | 空间分析与路径规划 | [空间调度](backend/app/spatial_engine/scheduler.py) · [路径查询](backend/app/services/routing.py) · [周边与室内备选](backend/app/services/nearby.py) · [高德服务](backend/app/spatial_engine/amap_client.py) |
@@ -78,6 +80,7 @@ npm --prefix frontend run dev
 | --- | --- |
 | 500 条用户输入 | `python backend/tests/audits/user_cases.py --output .venv/run/user-cases` |
 | 2000 条离线规划与预算用例 | `python backend/tests/audits/review_planning.py --node node --output .venv/run/review` |
+| 工作台布局和操作 | `python frontend/tests/browser/workspace.py` |
 | 登录状态与会话过期 | `python frontend/tests/browser/session.py` |
 | 每日餐饮和住宿 | `python frontend/tests/browser/meals_lodging.py` |
 | 地图选点与路线 | `python frontend/tests/browser/map_selection.py` |
